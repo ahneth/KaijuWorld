@@ -1,3 +1,17 @@
+KAIJU WORLD v1.9.1 — GHOST PRESENCE + ROAMERS FIX
+====================================================================
+1. GHOST IN HONG KONG FIXED: leaving a city (or dying / being
+   ejected) clears your presence instantly. Pin, city card and
+   Players tab show you back on the World map and the city at its
+   real count (e.g. Hong Kong 0/4) straight away. The server was
+   already correct — the phone was showing a stale snapshot.
+2. ROAMERS: the kaiju-roamers-api worker crashed on a missing
+   kaiju.name_key column, so no CPU roamers spawned. Fixed worker
+   is in the separate server update package
+   (KaijuWorldServer_1.9.1_*.zip, roamers only, chunked paste).
+   Names worker and main kaiju-world-api worker: DO NOT TOUCH.
+Upload this package root + images/ to GitHub as usual.
+
 KAIJU WORLD v1.9.0 — CPU ROAMERS + UNIQUE NAMES (NEW SMALL WORKERS)
 ====================================================================
 Upload the root files AND the whole images/ folder to GitHub Pages /

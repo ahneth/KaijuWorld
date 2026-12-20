@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.0 — app.js: title poster, globe, city game
+/* Kaiju World v1.9.1 — app.js: title poster, globe, city game
    (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
@@ -33,8 +33,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.0':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.0':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.1':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.1':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -1304,8 +1304,27 @@ function roamerAI(p,dt){
     beam:ai.beamHoldT>0};
 }
 
+/* v1.9.1 stale-presence fix: THIS phone knows where its own kaiju
+   is better than any snapshot. Leaving HK used to keep showing
+   PapaKONG inside HK (pin 1/4, city card, Players tab) until the
+   next world poll landed, because backToWorld re-rendered the old
+   roster while the presence POST + refetch raced behind a config
+   load, and a refetch could still return the pre-leave presence.
+   Force the own roster entry to profile.location on every render
+   path, so the globe can never show you in a city you left. */
+function forceOwnPresence(){
+  if(!KW.profile)return;
+  const loc=KW.profile.location||'world';
+  let mine=null;
+  for(const r of (KW.roster||[]))if(r&&r.id===KW.profile.id){mine=r;break;}
+  if(mine)mine.location=loc;
+  else if(KW.roster&&KW.roster.length){
+    const me=Presence.publicProfile();if(me){me.location=loc;KW.roster.unshift(me);}
+  }
+}
 /* who is inside a city right now: players + CPU roamers (cap 4 total) */
 function cityOccupants(key){
+  forceOwnPresence();
   const players=(KW.roster||[]).filter(r=>r&&r.location===key);
   const cpu=cityRoamers(key).map(r=>({id:r.id,name:r.name,species:r.species,
     colour:r.colour,dp:r.dp,level:r.level,location:key,cpu:true}));
@@ -1579,6 +1598,7 @@ function locationLabel(loc){
   return cityDef(loc).name;
 }
 function refreshRoster(){
+  forceOwnPresence();
   const roster=KW.roster.length?KW.roster:[Presence.publicProfile()].filter(Boolean);
   $('player-count').textContent='('+roster.length+')';
   /* leaderboard: all-time from the permanent world when it answers,
@@ -1693,6 +1713,10 @@ function applyServerWorld(r){
   if(KW.profile&&!pres.some(p=>p.id===KW.profile.id)){
     const me=Presence.publicProfile();if(me)pres.unshift(me);
   }
+  /* v1.9.1: a snapshot taken before our leave-city presence POST
+     landed must not put us back inside the city we just left */
+  if(KW.profile)for(const p of pres)
+    if(p.id===KW.profile.id)p.location=KW.profile.location||'world';
   KW.roster=pres;
   if(Array.isArray(r.roamers)){
     KW.roamers=r.roamers.map(normalizeRoamer).filter(Boolean);
@@ -1751,7 +1775,7 @@ function startWorldSync(){
   const heartbeatMs=Math.max(1000,WORLD_CONFIG.world.heartbeatSec*1000);
   KW.worldTimer=setInterval(()=>{
     tick++;
-    if(tick%2===0)syncWorld(); /* world snapshot every two heartbeats */
+    if(KW.screen==='world'||tick%2===0)syncWorld(); /* v1.9.1: every heartbeat on the globe, every 2nd in a city */
     if(tick%4===0&&KW.screen!=='city')loadWorldConfig();
     if(KW.profile)WorldAPI.presence(KW.profile.id,KW.profile.location,
       CS&&CS.role==='host'?cityPeerId(CS.key):null,null,KW.profile.attrs);
@@ -1816,12 +1840,21 @@ function backToWorld(fromCityKey){
   KW.screen='world';
   initGlobeScene();
   if(!$('pin-layer').children.length)buildPins();
+  /* v1.9.1: clear own presence LOCALLY first (pin/card/Players show
+     World map + 0/4 at once), tell the server, THEN refetch — the
+     refetch no longer waits behind loadWorldConfig, and two
+     catch-up refetches cover a snapshot that raced the POST. */
+  forceOwnPresence();
   refreshMyCard();refreshRoster();refreshPinsAndCities();
   globeFaceCity(KW.selectedCity,false);
   Presence.update();localRoamerTick();
-  WorldAPI.presence(KW.profile.id,'world',null,hpPctNow(KW.profile),KW.profile.attrs);
+  const presenceDone=WorldAPI.presence(KW.profile.id,'world',null,
+    hpPctNow(KW.profile),KW.profile.attrs);
   refreshMyHp();
-  loadWorldConfig().then(()=>syncWorld());
+  Promise.resolve(presenceDone).then(()=>syncWorld());
+  setTimeout(()=>{if(KW.screen==='world')syncWorld();},1800);
+  setTimeout(()=>{if(KW.screen==='world')syncWorld();},4500);
+  loadWorldConfig();
   menuBGM();
 }
 
@@ -2166,6 +2199,7 @@ async function enterCity(key){
       const k=CS?CS.key:KW.selectedCity;
       setLoading(null);CS=null;
       CityLink.leave(null); /* drop the link, back to the globe, no hang */
+      KW.profile.location='world';forceOwnPresence();refreshRoster();
       WorldAPI.presence(KW.profile.id,'world',null);
       if(msg&&msg.reason==='rebuilding'){
         KW.selectedCity=k;refreshPinsAndCities();
@@ -2760,6 +2794,8 @@ async function leaveCity(fromDeath,opts){
       new Promise(r=>setTimeout(r,1200))]);
   }
   CS=null;
+  KW.profile.location='world'; /* v1.9.1: left = on globe, immediately */
+  forceOwnPresence();
   await CityLink.leave(state);
   backToWorld(leftKey);
   if(ejected)$('net-status').textContent=
