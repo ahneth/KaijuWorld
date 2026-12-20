@@ -1,4 +1,4 @@
-/* Kaiju World v1.8.0 — net.js: PeerJS presence (world lobby) + city host links.
+/* Kaiju World v1.9.0 — net.js: PeerJS presence (world lobby) + city host links.
    GitHub static hosting, no own server: PeerJS Cloud is only the phone book
    (signaling); all game data travels peer-to-peer over WebRTC.
    The shared meeting point is a deterministic PeerJS ID: the first player
@@ -128,7 +128,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
    never both host while the first is alive. */
 const Presence={
   peer:null,conn:null,isHost:false,online:false,profile:null,handlers:{},
-  roster:[],joinOrder:[],cities:{},hostConns:new Map(),seq:0,stopped:false,
+  roster:[],joinOrder:[],cities:{},roamers:[],hostConns:new Map(),seq:0,stopped:false,
   networkDown:false,mode:'idle',gen:0,hostName:null,mismatch:null,
   lastHostMsgAt:0,heartbeat:null,retryTimer:null,ackWaiter:null,
   disconnectSince:0,lastReconnectTry:0,
@@ -336,6 +336,10 @@ const Presence={
       if(msg.cities)for(const k of CITY_KEYS)mergeCityState(this.cities,k,msg.cities[k]);
       saveCityCache(this.cities);
       this.rebuildRoster();this.broadcast();
+    }else if(msg.t==='roamerReport'){
+      /* offline peer mode: a city host reports its CPU roamers
+         to the lobby host, who owns the local roamer world */
+      if(this.handlers.onRoamerReport)this.handlers.onRoamerReport(msg);
     }else if(msg.t==='update'||msg.t==='alive'){
       const rec=this.hostConns.get(conn.peer);
       if(!rec)return;
@@ -360,7 +364,8 @@ const Presence={
   broadcast(){
     if(!this.isHost)return;
     const msg={t:'world',version:WIRE_VERSION,hostName:this.profile.name,
-      roster:this.roster,joinOrder:this.joinOrder,cities:this.cities};
+      roster:this.roster,joinOrder:this.joinOrder,cities:this.cities,
+      roamers:this.roamers};
     for(const rec of this.hostConns.values()){try{rec.conn.send(msg);}catch(e){}}
     this.emitRoster();
     if(this.handlers.onCities)this.handlers.onCities(this.cities);
@@ -380,6 +385,8 @@ const Presence={
       if(msg.cities){for(const k of CITY_KEYS)mergeCityState(this.cities,k,msg.cities[k]);
         saveCityCache(this.cities);
         if(this.handlers.onCities)this.handlers.onCities(this.cities);}
+      if(Array.isArray(msg.roamers)){this.roamers=msg.roamers;
+        if(this.handlers.onRoamers)this.handlers.onRoamers(msg.roamers);}
       this.emitRoster();
       this.resolveAck('world');
     }else if(msg.t==='versionMismatch'){
@@ -433,6 +440,20 @@ const Presence={
         profile:this.publicProfile(),cities:this.cities});}catch(e){}
     }else if(this.roster.length<=1){
       this.roster=[this.publicProfile()];this.emitRoster();
+    }
+  },
+  /* offline local roamers: lobby host publishes, guests adopt */
+  setRoamers(list){
+    this.roamers=list||[];
+    if(this.isHost)this.broadcast();
+  },
+  sendRoamerReport(citySlug,reports){
+    if(this.isHost){
+      if(this.handlers.onRoamerReport)
+        this.handlers.onRoamerReport({citySlug,reports,fromId:this.profile&&this.profile.id});
+    }else if(this.conn&&this.conn.open){
+      try{this.conn.send({t:'roamerReport',citySlug,reports,
+        fromId:this.profile&&this.profile.id});}catch(e){}
     }
   },
   reportCity(key,state){
@@ -1405,6 +1426,12 @@ const CityLink={
    Gameplay in cities stays peer-to-peer either way. */
 const WorldAPI={
   base:'',configured:false,online:false,checked:false,device:null,
+  /* v1.9.0: two NEW workers beside the untouched main one,
+     same D1: kaiju-names-api (name check) and
+     kaiju-roamers-api (CPU roamers). Independent fallbacks. */
+  namesBase:'',namesConfigured:false,namesOnline:false,namesChecked:false,
+  roamersBase:'',roamersConfigured:false,roamersOnline:false,
+  roamersChecked:false,lastRoamersError:null,
   lastWorld:null,lastError:null,lastConfig:null,configChecked:false,
   /* v1.5.4: deviceEnsured caches the /api/device round trip (it was
      repeated before EVERY list/create/delete call, doubling the
@@ -1417,12 +1444,23 @@ const WorldAPI={
     const raw=(typeof window!=='undefined'&&window.KAIJU_WORLD_API)||'';
     this.base=String(raw).replace(/\/+$/,'');
     this.configured=/^https:\/\//.test(this.base);
+    const nraw=(typeof window!=='undefined'&&window.KAIJU_NAMES_API)||'';
+    this.namesBase=String(nraw).replace(/\/+$/,'');
+    this.namesConfigured=/^https:\/\//.test(this.namesBase);
+    const rraw=(typeof window!=='undefined'&&window.KAIJU_ROAMERS_API)||'';
+    this.roamersBase=String(rraw).replace(/\/+$/,'');
+    this.roamersConfigured=/^https:\/\//.test(this.roamersBase);
     this.device=loadDevice();
     return this.configured;
   },
   async request(path,opts){
-    if(!this.configured)return null;
     opts=opts||{};
+    const api=opts.api||'main';
+    const base=api==='names'?this.namesBase
+      :api==='roamers'?this.roamersBase:this.base;
+    const configured=api==='names'?this.namesConfigured
+      :api==='roamers'?this.roamersConfigured:this.configured;
+    if(!configured)return null;
     const ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
     /* v1.5.4: 15s, not 7s — a slow route to the Worker must not
        abort the kaiju list while quicker calls still get through,
@@ -1443,7 +1481,7 @@ const WorldAPI={
          has 6 kaiju" while the phone showed 1/6. no-store plus a
          unique query on every GET makes each answer fresh. */
       const method=opts.method||'GET';
-      const url=this.base+path+(method==='GET'
+      const url=base+path+(method==='GET'
         ?(path.includes('?')?'&':'?')+'_kw='+Date.now().toString(36)+
           Math.random().toString(36).slice(2,8):'');
       const res=await fetch(url,{
@@ -1453,17 +1491,28 @@ const WorldAPI={
       let data=null;
       try{data=await res.json();}catch(e){}
       this.lastStatus=res.status;
-      if(res.ok&&data&&data.ok){this.online=true;this.checked=true;this.lastError=null;return data;}
+      if(res.ok&&data&&data.ok){
+        if(api==='names'){this.namesOnline=true;this.namesChecked=true;}
+        else if(api==='roamers'){this.roamersOnline=true;
+          this.roamersChecked=true;this.lastRoamersError=null;}
+        else{this.online=true;this.checked=true;this.lastError=null;}
+        return data;}
       this.lastError=(data&&data.error)||('HTTP '+res.status);
+      this.lastErrorCode=(data&&data.code)||null;
       /* auth rejected: forget the cached device registration so
          the next call re-registers before retrying */
       if(res.status===401&&opts.auth!==false)this.deviceEnsured=false;
       /* a reachable server that says no is still "online" */
-      if(data)this.online=true;
-      this.checked=true;
+      if(api==='names'){if(data)this.namesOnline=true;this.namesChecked=true;}
+      else if(api==='roamers'){if(data)this.roamersOnline=true;
+        this.roamersChecked=true;this.lastRoamersError=this.lastError;}
+      else{if(data)this.online=true;this.checked=true;}
       return null;
     }catch(e){
-      this.online=false;this.checked=true;this.lastError='unreachable';
+      if(api==='names'){this.namesOnline=false;this.namesChecked=true;}
+      else if(api==='roamers'){this.roamersOnline=false;
+        this.roamersChecked=true;this.lastRoamersError='unreachable';}
+      else{this.online=false;this.checked=true;this.lastError='unreachable';}
       this.lastStatus=null;
       return null;
     }finally{if(to)clearTimeout(to);}
@@ -1550,6 +1599,22 @@ const WorldAPI={
     this.lastMyKaijuError=null;
     return out;
   },
+  /* v1.9.0 unique names live in the kaiju-names-api worker (the main
+     kaiju-world-api worker is untouched): GET /api/name-check
+     reads the shared kaiju table + living roamers. If it is
+     unreachable this returns null and the caller says the check
+     is unavailable instead of faking it from the leaderboard.
+     Note: create itself still goes to the main worker, which
+     does not validate names, so two phones creating the same
+     name in the same second could both succeed (tiny race,
+     accepted). Returns {valid,available,taken} or null. */
+  async checkName(name){
+    if(!this.namesConfigured)return null;
+    const r=await this.request('/api/name-check?name='+
+      encodeURIComponent(name),{api:'names',auth:false,timeout:8000});
+    if(!r||typeof r.available!=='boolean')return null;
+    return r;
+  },
   async createKaiju(name,species,colour){
     if(!await this.ensureDevice())return null;
     let r=await this.request('/api/kaiju',{method:'POST',
@@ -1596,6 +1661,29 @@ const WorldAPI={
     if(!this.configured)return null;
     return this.request('/api/city/state',{method:'POST',
       body:{kaijuId,citySlug,standingPct,empty:!!empty,cityAttrs:cityAttrs||undefined}});
+  },
+  /* v1.9.0 CPU roamers live in kaiju-roamers-api. fetchRoamers
+     also ticks the roamer world (movement, empty-city damage,
+     respawn, regen are timestamp maths there). Any failure =>
+     null and the game falls back to local roamers. */
+  async fetchRoamers(){
+    if(!this.roamersConfigured)return null;
+    return this.request('/api/roamers',{api:'roamers',auth:false,timeout:10000});
+  },
+  async claimRoamers(kaijuId,citySlug){
+    if(!this.roamersConfigured)return null;
+    return this.request('/api/roamers/claim',{api:'roamers',method:'POST',
+      body:{kaijuId,citySlug}});
+  },
+  async reportRoamers(kaijuId,citySlug,reports){
+    if(!this.roamersConfigured)return null;
+    return this.request('/api/roamers/report',{api:'roamers',method:'POST',
+      body:{kaijuId,citySlug,reports}});
+  },
+  async releaseRoamers(kaijuId,citySlug,reports){
+    if(!this.roamersConfigured)return null;
+    return this.request('/api/roamers/release',{api:'roamers',method:'POST',
+      body:{kaijuId,citySlug,reports:reports||[]}});
   },
   async progress(kaijuId,citySlug,entries,standingPct,peerId,cityAttrs){
     if(!this.configured)return null;

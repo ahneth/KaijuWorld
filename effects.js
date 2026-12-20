@@ -1,4 +1,4 @@
-/* Kaiju World v1.8.0 — effects.js: particles, beams, explosions */
+/* Kaiju World v1.9.0 — effects.js: particles, beams, explosions */
 "use strict";
 /* ============ PARTICLES / FLOATERS / BEAMS ============ */
 const PMAX=2800;

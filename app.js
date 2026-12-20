@@ -1,8 +1,8 @@
-/* Kaiju World v1.8.0 — app.js: title poster, globe, city game
-   (host-authoritative + shadow host hot standby, see net.js) */
+/* Kaiju World v1.9.0 — app.js: title poster, globe, city game
+   (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
-const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],
+const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],roamers:[],localRoamers:null,roamerTimer:null,
   selectedCity:'hk',muted:false,selSpecies:'godzilla',selColour:'grey',
   peerStatus:'',peerOpts:{},deleteTarget:null,createBusy:false,worldTimer:null};
 let CS=null; /* city session */
@@ -22,7 +22,7 @@ const cfgN=(path,fallback,min,max)=>{
   return Number.isFinite(n)?clamp(n,min==null?-1e12:min,max==null?1e12:max):fallback;
 };
 const energyMax=()=>cfgN('combat.beam.energyMax',100,1,10000);
-/* ---- v1.8.0 painted icons (images/ folder) ----
+/* ---- v1.8.1 painted icons (images/ folder) ----
    IMG base is derived from the banner <img> so the same code works
    in the flat package (images/) and the Muse space (assets/images/).
    Unknown/config species or cities fall back to their emoji. */
@@ -33,8 +33,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.8.0':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.8.0':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.0':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.0':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -348,8 +348,15 @@ async function retryPendingKaiju(){
         break;
       }
       const configGap=/unknown (species|colour)/i.test(err);
+      const nameTaken=WorldAPI.lastErrorCode==='name_taken'||
+        /already taken|name taken/i.test(err);
       upsertLocalKaiju(Object.assign({},cur,{server:false,pendingSync:true,
-        syncError:configGap
+        syncError:nameTaken
+          ?'🚫 The name '+cur.name+' is already used by another kaiju in '+
+           'the permanent world, so this phone-only kaiju cannot sync. '+
+           'Delete it and create a kaiju with a different name to join '+
+           'the permanent world.'
+          :configGap
           ?'⚠️ The permanent world does not know '+speciesDef(cur.species).name+
            ' yet — the world config needs updating (run the species SQL). '+
            cur.name+' is safe on this phone and will sync after that.'
@@ -374,7 +381,8 @@ function renderKaijuList(){
     :list.length>=MAX_KAIJU
     ?'🥚 PHONE FULL ('+MAX_KAIJU+' KAIJU MAX)':'🥚 CREATE NEW KAIJU';
   const createBtn=$('btn-create');
-  if(createBtn){createBtn.disabled=!!createBlocked;
+  if(createBtn){createBtn.disabled=!!createBlocked||
+      nameCheckState.takenFor===nameKeyOf($('input-name').value);
     createBtn.textContent=createBlocked?'🥚 CREATE SWITCHED OFF':'🥚 CREATE & PLAY';}
   for(const k of list){
    try{ /* one odd record must never hide the rest of the list */
@@ -544,6 +552,90 @@ function buildCreateOptions(){
   }
   $('colour-name').textContent='— '+colourById(KW.selColour).name;
 }
+/* ---- v1.8.1 unique kaiju names ----
+   Live availability check as the player types (debounced), plus a
+   final check inside createKaijuFlow, plus the Worker's own
+   create-time validation — a taken name can never hatch. Names
+   compare case-insensitively with spaces collapsed, matching the
+   Worker. An unreachable / pre-v1.2.1 world is reported honestly
+   ("couldn't check"), never faked from the leaderboard. */
+const nameKeyOf=name=>String(name||'').trim().replace(/\s+/g,' ').toLowerCase();
+const nameCheckState={seq:0,timer:null,takenFor:null};
+function setNameCheck(state,text){
+  const el=$('name-check');if(!el)return;
+  el.hidden=!text;
+  el.className='name-check'+(state?' '+state:'');
+  el.textContent=text||'';
+  const btn=$('btn-create');
+  if(btn&&!KW.createBusy&&!liveopsBlockReason('create'))
+    btn.disabled=state==='taken';
+}
+function localNameOwner(name){
+  const key=nameKeyOf(name);
+  return loadKaijuList().find(k=>nameKeyOf(k.name)===key)||null;
+}
+async function runNameCheck(name,seq){
+  const key=nameKeyOf(name);
+  const own=localNameOwner(name);
+  if(own){
+    nameCheckState.takenFor=key;
+    setNameCheck('taken','⚠️ You already have a kaiju called '+own.name+
+      ' on this phone — pick a different name.');
+    return 'taken';
+  }
+  if(!WorldAPI.configured){
+    nameCheckState.takenFor=null;
+    setNameCheck('unknown','📱 Offline world — this name is only checked '+
+      'against kaiju on this phone.');
+    return 'unknown';
+  }
+  setNameCheck('checking','🔎 Checking “'+name+'” in the permanent world…');
+  const r=await WorldAPI.checkName(name);
+  if(seq!==nameCheckState.seq||nameKeyOf($('input-name').value)!==key)
+    return 'stale'; /* player kept typing; newer check owns the UI */
+  if(!r){
+    nameCheckState.takenFor=null;
+    setNameCheck('unknown',
+      '🌍 Couldn’t reach the name-check service right now — '+
+      'the name will be checked again when you hatch.');
+    return 'unknown';
+  }
+  if(r.valid===false){
+    nameCheckState.takenFor=null;
+    setNameCheck('unknown','⚠️ That name isn’t allowed — use '+
+      WORLD_CONFIG.rules.nameMinLength+'–'+WORLD_CONFIG.rules.nameMaxLength+
+      ' letters or numbers.');
+    return 'invalid';
+  }
+  if(r.taken||r.available===false){
+    nameCheckState.takenFor=key;
+    setNameCheck('taken','🚫 “'+name+'” is already taken by another '+
+      'kaiju in the permanent world — pick a different name.');
+    return 'taken';
+  }
+  nameCheckState.takenFor=null;
+  setNameCheck('available','✅ “'+name+'” is available!');
+  return 'available';
+}
+function scheduleNameCheck(){
+  clearTimeout(nameCheckState.timer);
+  const seq=++nameCheckState.seq;
+  const name=($('input-name').value||'').trim().replace(/\s+/g,' ');
+  nameCheckState.takenFor=null;
+  if(!name){setNameCheck('','');return;}
+  if(name.length<WORLD_CONFIG.rules.nameMinLength||
+      name.length>WORLD_CONFIG.rules.nameMaxLength||
+      !/^[\p{L}\p{N} ._'’-]+$/u.test(name)){
+    setNameCheck('unknown','⚠️ Name must be '+
+      WORLD_CONFIG.rules.nameMinLength+'–'+WORLD_CONFIG.rules.nameMaxLength+
+      ' letters or numbers (e.g. GODZZZ).');
+    return;
+  }
+  /* own-phone duplicate is instant, no need to wait for debounce */
+  if(localNameOwner(name)){runNameCheck(name,seq);return;}
+  setNameCheck('checking','🔎 Checking “'+name+'”…');
+  nameCheckState.timer=setTimeout(()=>runNameCheck(name,seq),450);
+}
 function buildStartup(){
   const saved=loadProfile();
   if(saved){KW.selSpecies=saved.species;KW.selColour=saved.colour;}
@@ -566,6 +658,7 @@ function buildStartup(){
   const switchBtn=$('btn-switch-kaiju');
   if(switchBtn)switchBtn.addEventListener('click',()=>{initAudio();backToSelection();});
   $('btn-create').addEventListener('click',createKaijuFlow);
+  $('input-name').addEventListener('input',scheduleNameCheck);
   renderKaijuList();
 }
 async function createKaijuFlow(){
@@ -583,6 +676,15 @@ async function createKaijuFlow(){
       !/^[\p{L}\p{N} ._'’-]+$/u.test(name)){
     warn.textContent='⚠️ Name must be '+WORLD_CONFIG.rules.nameMinLength+'–'+
       WORLD_CONFIG.rules.nameMaxLength+' letters or numbers (e.g. GODZZZ).';
+    warn.hidden=false;return;
+  }
+  /* v1.8.1 final name check (the live check may be stale or the
+     name may have been taken since): a taken name never hatches.
+     Unknown (unreachable / old Worker) falls through to the
+     create call, whose server-side validation is authoritative. */
+  const nameVerdict=await runNameCheck(name,++nameCheckState.seq);
+  if(nameVerdict==='taken'){
+    warn.textContent='🚫 “'+name+'” is already taken — pick a different name.';
     warn.hidden=false;return;
   }
   if(loadKaijuList().length>=MAX_KAIJU){
@@ -610,6 +712,15 @@ async function createKaijuFlow(){
       }
       if(WorldAPI.online){
         const err=String(WorldAPI.lastError||'');
+        if(WorldAPI.lastErrorCode==='name_taken'||/already taken|name taken/i.test(err)){
+          /* taken between the check and the hatch (or by a kaiju
+             the check could not see): block, say so clearly */
+          nameCheckState.takenFor=nameKeyOf(name);
+          setNameCheck('taken','🚫 “'+name+'” is already taken by another '+
+            'kaiju in the permanent world — pick a different name.');
+          warn.textContent='🚫 “'+name+'” is already taken — pick a different name.';
+          warn.hidden=false;setSelectStatus();return;
+        }
         if(/unknown (species|colour)/i.test(err)){
           /* v1.5.2: species not registered in the world config yet
              (e.g. Kong/Mothra before the species SQL). Hatch on
@@ -737,7 +848,7 @@ function continueFromTitle(){
   if(loadKaijuList().length)$('create-box').hidden=true;
   syncSelection();
 }
-/* mini kaiju icons: painted medallion + player-colour ring (v1.8.0);
+/* mini kaiju icons: painted medallion + player-colour ring (v1.8.1);
    silhouette paths remain only as the config-only species fallback */
 const MINI_KAIJU_PATHS={
   godzilla:'M7 41 L13 31 L12 21 L16 12 L19 17 L22 9 L25 16 L29 10 L31 17 L37 15 L43 20 L38 25 L34 24 L35 33 L38 41 L31 41 L29 35 L24 35 L22 41 L15 41 L13 36 Z',
@@ -747,14 +858,16 @@ const MINI_KAIJU_PATHS={
   mothra:'M24 14 L27 24 L44 12 Q47 24 36 30 L45 38 Q34 44 27 34 L25 44 L22 44 L20 34 Q13 44 2 38 L11 30 Q0 24 3 12 L20 24 Z',
   kong:'M13 42 L12 26 L8 18 L15 12 L20 16 L28 16 L33 12 L40 18 L36 26 L35 42 L28 42 L27 34 L21 34 L20 42 Z'
 };
-function miniKaijuIcon(species,colourId,name){
+function miniKaijuIcon(species,colourId,name,cpu){
   const hex=colourById(colourId).hex;
   const span=document.createElement('span');
-  span.className='mini-kaiju';
-  span.title=name||'';
+  span.className='mini-kaiju'+(cpu?' cpu':'');
+  span.title=(cpu?'🤖 CPU ':'')+(name||'');
   span.style.boxShadow='0 0 0 2px '+hex+',0 2px 6px rgba(0,0,0,.55)';
   const src=kaijuIconSrc(species);
-  if(src){span.appendChild(iconImg(src,(name||speciesDef(species).name)+' icon','mini-kaiju-img'));return span;}
+  if(src){span.appendChild(iconImg(src,(name||speciesDef(species).name)+' icon','mini-kaiju-img'));
+    if(cpu){const b=document.createElement('span');b.className='cpu-dot';b.textContent='🤖';span.appendChild(b);}
+    return span;}
   /* config-only species: generic winged silhouette in player colour */
   const extra='<path d="M18 27 L3 13 L15 34 Z M32 27 L47 13 L35 34 Z" fill="'+hex+'" opacity=".72"/>'+
      '<path d="M20 13 L15 4 M30 13 L35 4" stroke="'+shadeHex(hex,.55)+'" stroke-width="2"/>'+
@@ -765,9 +878,438 @@ function miniKaijuIcon(species,colourId,name){
     '" stroke="'+shadeHex(hex,.55)+'" stroke-width="1.8" stroke-linejoin="round"/>'+extra+'</svg>';
   return span;
 }
-/* who is inside a city right now, live from the world presence roster */
+
+/* ================= v1.9.0 CPU ROAMERS =================
+   6-8 wild CPU kaiju roam the world (config roamers.count,
+   default 7), max 2 per city, city cap 4 kaiju TOTAL. Permanent
+   world: the server owns them (lazy tick, birth DP +/-30% of the
+   average DP of players online, empty-city damage to a 60%
+   floor, 5-10min stays, travel glide, 10min rebirth re-roll,
+   HP regen off-screen) and the city host claims + simulates +
+   reports them. Offline peer mode: the lobby host (or solo
+   player) runs the same rules locally and broadcasts them.
+   Roamers fight to the death, never flee, and never rank on
+   the leaderboard. Killing one transfers 20% of its DP; a
+   roamer that kills you gains your 20% and grows. */
+const roamerCfg=()=>WORLD_CONFIG.roamers||{};
+const isCpuId=id=>typeof id==='string'&&id.indexOf('cpu')===0;
+function normalizeRoamer(r){
+  if(!r||!r.id)return null;
+  return{id:r.id,slot:r.slot,name:r.name||'ROAMER',species:r.species||'godzilla',
+    colour:r.colour||'grey',dp:Math.max(0,Math.floor(r.dp||0)),
+    level:levelFromDP(r.dp||0),hpPct:r.hpPct==null?100:clamp(r.hpPct,0,100),
+    state:r.state||'city',citySlug:r.citySlug||null,fromSlug:r.fromSlug||null,
+    toSlug:r.toSlug||null,departAt:r.departAt||null,arriveAt:r.arriveAt||null,
+    stayUntil:r.stayUntil||null,respawnAt:r.respawnAt||null,cpu:true,
+    location:r.state==='city'?r.citySlug:'world'};
+}
+const aliveRoamers=()=>(KW.roamers||[]).filter(r=>r.state!=='dead');
+const cityRoamers=key=>aliveRoamers().filter(r=>r.state==='city'&&r.citySlug===key);
+
+/* ---- local (offline peer mode) roamer authority ---- */
+function localRoamerAuthority(){
+  /* roamers worker online = it owns the roamers. It down
+     (even with the main world up) = local roamers roam instead,
+     so the game still works before kaiju-roamers-api is deployed. */
+  if(WorldAPI.roamersOnline)return false;
+  if(!WorldAPI.roamersConfigured||WorldAPI.roamersChecked){
+    if(!featureEnabled('multiplayer'))return true; /* solo world */
+    /* lobby host owns them; a guest adopts the host's broadcast.
+       Still finding / offline = solo for now, so roam anyway —
+       if a lobby host appears, their roamers replace these. */
+    if(Presence.mode!=='guest')return true;
+  }
+  return false;
+}
+function localPickCity(fromSlug,rows){
+  const cfg=roamerCfg();
+  const playersIn={},cpuIn={},cpuTo={};
+  for(const r of KW.roster||[])
+    if(r.location&&r.location!=='world')playersIn[r.location]=(playersIn[r.location]||0)+1;
+  for(const r of rows){
+    if(r.state==='city')cpuIn[r.citySlug]=(cpuIn[r.citySlug]||0)+1;
+    if(r.state==='travel'&&r.toSlug)cpuTo[r.toSlug]=(cpuTo[r.toSlug]||0)+1;
+  }
+  const eligible=CITY_KEYS.filter(key=>{
+    if(key===fromSlug)return false;
+    const cpu=(cpuIn[key]||0)+(cpuTo[key]||0);
+    if(cpu>=cfg.maxPerCity)return false;
+    if((playersIn[key]||0)+cpu>=MAX_CITY_PLAYERS)return false;
+    if(cityEnterGate(key).blocked)return false;
+    return true;
+  });
+  if(!eligible.length)return null;
+  if(!fromSlug||!CITY_LATLON[fromSlug])return eligible[irnd(0,eligible.length-1)];
+  const from=CITY_LATLON[fromSlug];
+  const dist=key=>{const ll=CITY_LATLON[key];
+    let dLon=Math.abs(ll.lon-from.lon);if(dLon>180)dLon=360-dLon;
+    return Math.hypot(ll.lat-from.lat,dLon);};
+  eligible.sort((a,b)=>dist(a)-dist(b));
+  return eligible[irnd(0,Math.min(3,eligible.length)-1)];
+}
+function localTravelMs(fromSlug,toSlug){
+  const cfg=roamerCfg();
+  if(!fromSlug||!toSlug||!CITY_LATLON[fromSlug]||!CITY_LATLON[toSlug])
+    return cfg.travelMinutes*60000;
+  const a=CITY_LATLON[fromSlug],b=CITY_LATLON[toSlug];
+  let dLon=Math.abs(b.lon-a.lon);if(dLon>180)dLon=360-dLon;
+  const dist=Math.hypot(b.lat-a.lat,dLon);
+  return Math.round(cfg.travelMinutes*60000*clamp(dist/60,.5,2));
+}
+const localStayMs=()=>Math.round((roamerCfg().stayMinMinutes+
+  Math.random()*(roamerCfg().stayMaxMinutes-roamerCfg().stayMinMinutes))*60000);
+function localBirthDp(){
+  const cfg=roamerCfg();
+  const online=(KW.roster||[]).map(r=>r.dp||0);
+  if(KW.profile&&!(KW.roster||[]).some(r=>r.id===KW.profile.id))
+    online.push(KW.profile.dp||0);
+  let avg=null;
+  if(online.length)avg=online.reduce((a,b)=>a+b,0)/online.length;
+  else if(KW.profile)avg=KW.profile.dp||0;
+  if(avg==null||!(avg>0)){
+    if(!online.length&&!KW.profile)avg=cfg.fallbackDp;
+    else if(!online.length)avg=cfg.fallbackDp;
+    else avg=0;
+  }
+  const spread=cfg.birthDpSpreadPct/100;
+  return Math.max(0,Math.round(avg*(1+(Math.random()*2-1)*spread)));
+}
+function localRoamerName(rows){
+  const taken=new Set();
+  for(const r of KW.roster||[])taken.add(nameKeyOf(r.name));
+  for(const r of KW.board||[])taken.add(nameKeyOf(r.name));
+  for(const k of loadKaijuList())taken.add(nameKeyOf(k.name));
+  for(const r of rows)if(r.state!=='dead')taken.add(nameKeyOf(r.name));
+  const pool=(roamerCfg().names||[]).slice();
+  for(let i=pool.length-1;i>0;i--){const j=irnd(0,i);[pool[i],pool[j]]=[pool[j],pool[i]];}
+  for(const n of pool)if(!taken.has(nameKeyOf(n)))return n;
+  for(let n=2;n<100;n++)for(const name of pool){
+    const cand=(name+' '+n).slice(0,24);
+    if(!taken.has(nameKeyOf(cand)))return cand;
+  }
+  return 'ROAMER '+irnd(10000,99999);
+}
+function localDepart(r,rows,now){
+  const dest=localPickCity(r.citySlug||r.toSlug,rows);
+  r.fromSlug=r.citySlug||r.toSlug||dest;
+  r.citySlug=null;r.stayUntil=null;r.claimedBy=null;
+  r.state='travel';r.toSlug=dest||r.fromSlug;
+  r.departAt=now;r.arriveAt=now+(dest?localTravelMs(r.fromSlug,dest):60000);
+  r.lastTickAt=now;
+}
+function localRoamerTick(){
+  const cfg=roamerCfg();
+  if(!cfg.enabled||cfg.count<=0){KW.roamers=[];return;}
+  if(!localRoamerAuthority())return;
+  const now=Date.now();
+  if(!KW.localRoamers)KW.localRoamers=[];
+  const rows=KW.localRoamers;
+  const playersIn={};
+  for(const r of KW.roster||[])
+    if(r.location&&r.location!=='world')playersIn[r.location]=(playersIn[r.location]||0)+1;
+  if(KW.profile&&KW.profile.location&&KW.profile.location!=='world'&&
+     !(KW.roster||[]).some(r=>r.id===KW.profile.id))
+    playersIn[KW.profile.location]=(playersIn[KW.profile.location]||0)+1;
+  /* births / rebirths */
+  for(let slot=0;slot<cfg.count;slot++){
+    let r=rows.find(x=>x.slot===slot);
+    if(r&&!(r.state==='dead'&&(r.respawnAt==null||r.respawnAt<=now)))continue;
+    const dest=localPickCity(null,rows);
+    const born={id:r?r.id:'cpu-local-'+slot+'-'+now.toString(36),slot,
+      name:localRoamerName(rows),
+      species:SPECIES_ORDER[irnd(0,SPECIES_ORDER.length-1)]||'godzilla',
+      colour:COLOUR_ORDER[irnd(0,COLOUR_ORDER.length-1)]||'grey',
+      dp:localBirthDp(),hpPct:100,hpUpdatedAt:now,
+      state:dest?'city':'travel',citySlug:dest,
+      fromSlug:dest,toSlug:dest?null:(CITY_KEYS[0]||null),
+      departAt:dest?null:now,arriveAt:dest?null:now+60000,
+      stayUntil:dest?now+localStayMs():null,respawnAt:null,bornAt:now,
+      claimedBy:null,lastTickAt:now,cpu:true};
+    if(r)Object.assign(r,born);else rows.push(born);
+  }
+  for(const r of rows){
+    if(r.state==='dead')continue;
+    const elapsedMin=Math.max(0,now-(r.lastTickAt||now))/60000;
+    if(r.state==='travel'){
+      r.hpPct=clamp(r.hpPct+cfg.hpRegenPctPerMin*elapsedMin,0,100);
+      r.hpUpdatedAt=now;r.lastTickAt=now;
+      if(r.arriveAt!=null&&r.arriveAt<=now){
+        const cpuThere=rows.filter(x=>x!==r&&x.state==='city'&&x.citySlug===r.toSlug).length;
+        const total=cpuThere+(playersIn[r.toSlug]||0);
+        if(r.toSlug&&CITY_KEYS.includes(r.toSlug)&&cpuThere<cfg.maxPerCity&&
+           total<MAX_CITY_PLAYERS&&!cityEnterGate(r.toSlug).blocked){
+          r.state='city';r.citySlug=r.toSlug;r.fromSlug=null;r.toSlug=null;
+          r.departAt=null;r.arriveAt=null;
+          r.stayUntil=(playersIn[r.citySlug]||0)>0?null:now+localStayMs();
+        }else localDepart(r,rows,now);
+      }
+      continue;
+    }
+    /* in a city */
+    const playersHere=playersIn[r.citySlug]||0;
+    if(playersHere>0){r.stayUntil=null;r.lastTickAt=now;continue;}
+    r.hpPct=clamp(r.hpPct+cfg.hpRegenPctPerMin*elapsedMin,0,100);
+    r.hpUpdatedAt=now;
+    if(r.stayUntil==null){r.stayUntil=now+localStayMs();r.lastTickAt=now;continue;}
+    /* empty-city damage to the floor, then leave */
+    const st=KW.cities[r.citySlug]||{recoveryBase:100,emptySince:null,occupantCount:0,attrs:{}};
+    let standing=recoveryNow(st,now);
+    if(elapsedMin>0&&cfg.emptyCityDamagePctPerMin>0)
+      standing=Math.max(cfg.emptyCityFloorPct,
+        standing-cfg.emptyCityDamagePctPerMin*elapsedMin);
+    const cpuHere=rows.filter(x=>x.state==='city'&&x.citySlug===r.citySlug).length;
+    const newSt={recoveryBase:Math.round(standing*10)/10,emptySince:null,
+      occupantCount:cpuHere,hostName:null,updatedAt:now,attrs:st.attrs||{}};
+    KW.cities[r.citySlug]=newSt;saveCityCache(KW.cities);
+    Presence.reportCity(r.citySlug,newSt);
+    r.lastTickAt=now;
+    if(standing<=cfg.emptyCityFloorPct+.001||now>=r.stayUntil)
+      localDepart(r,rows,now);
+  }
+  KW.roamers=rows.map(r=>normalizeRoamer(Object.assign({},r,
+    {hpPct:Math.round(r.hpPct*10)/10}))).filter(Boolean);
+  Presence.setRoamers(KW.roamers);
+}
+function applyLocalRoamerReport(msg){
+  if(!localRoamerAuthority()||!KW.localRoamers)return;
+  const now=Date.now();
+  for(const rep of msg.reports||[]){
+    const r=KW.localRoamers.find(x=>x.id===rep.id);
+    if(!r||r.state==='dead')continue;
+    r.dp=Math.max(0,r.dp+Math.trunc(rep.dpDelta||0));
+    if(rep.dead){
+      r.state='dead';r.hpPct=0;r.citySlug=null;r.claimedBy=null;
+      r.respawnAt=now+roamerCfg().respawnMinutes*60000;
+    }else{
+      if(rep.hpPct!=null)r.hpPct=clamp(rep.hpPct,0,100);
+      r.hpUpdatedAt=now;r.claimedBy=msg.fromId||r.claimedBy;
+      r.stayUntil=null;r.lastTickAt=now;
+    }
+  }
+  localRoamerTick();
+  if(KW.screen==='world'){refreshRoster();refreshPinsAndCities();}
+}
+function startRoamerTimer(){
+  if(KW.roamerTimer)return;
+  KW.roamerTimer=setInterval(()=>{
+    if(WorldAPI.roamersOnline)return;
+    localRoamerTick();
+    if(KW.screen==='world'&&localRoamerAuthority()){
+      refreshRoster();refreshPinsAndCities();
+    }
+  },4000);
+}
+
+/* ---- city host: claim, spawn, report ---- */
+function spawnCityRoamer(roamer,arriving){
+  if(!CS||CS.role!=='host'||CS.players.has(roamer.id))return null;
+  if(CS.players.size>=MAX_CITY_PLAYERS)return null;
+  const profile={id:roamer.id,name:roamer.name,species:roamer.species,
+    colour:roamer.colour,dp:roamer.dp,level:levelFromDP(roamer.dp),
+    hpPct:roamer.hpPct,hpUpdatedAt:Date.now(),cpu:true,server:false};
+  let x,y;
+  if(arriving){
+    const side=irnd(0,3);
+    x=side===0?260:side===1?WORLD.w-260:rnd(600,WORLD.w-600);
+    y=side===2?260:side===3?WORLD.h-260:rnd(500,WORLD.h-500);
+  }else{
+    const spawn=cityDef(CS.key).spawn;
+    let best=null,bd=-1;
+    for(let i=0;i<10;i++){
+      const cx=clamp(spawn.x+rnd(-1500,1500),300,WORLD.w-300);
+      const cy=clamp(spawn.y+rnd(-1000,1000),300,WORLD.h-300);
+      const d=CS.me?Math.hypot(cx-CS.me.x,cy-CS.me.y):9999;
+      if(d>bd){bd=d;best={x:cx,y:cy};}
+      if(bd>900)break;
+    }
+    x=best.x;y=best.y;
+  }
+  const p=makePlayerEntity(profile,x,y);
+  p.isCpu=true;
+  p.heading=Math.atan2(WORLD.w/2-x,WORLD.h/2-y);
+  p.ai={thinkT:rnd(0,.4),atkT:rnd(.6,1.4),targetId:null,tx:x,ty:y,
+    beamHoldT:0,strafe:Math.random()<.5?-1:1,strafeT:rnd(2,4),wanderT:0};
+  CS.players.set(p.id,p);
+  ensurePlayerModel(p);
+  return p;
+}
+async function claimCityRoamers(session){
+  session=session||CS;
+  if(!session||session.role!=='host'||!roamerCfg().enabled)return;
+  let list=[];
+  if(WorldAPI.roamersOnline&&KW.profile&&KW.profile.server){
+    const r=await WorldAPI.claimRoamers(KW.profile.id,session.key);
+    if(CS!==session||session.role!=='host')return;
+    if(r&&Array.isArray(r.roamers))list=r.roamers.map(normalizeRoamer).filter(Boolean);
+    else list=cityRoamers(session.key); /* older server: globe list */
+  }else{
+    localRoamerTick();
+    list=cityRoamers(session.key);
+    if(localRoamerAuthority()&&KW.localRoamers)
+      for(const r of KW.localRoamers)
+        if(r.state==='city'&&r.citySlug===session.key){
+          r.claimedBy=KW.profile.id;r.stayUntil=null;r.lastTickAt=Date.now();
+        }
+  }
+  let spawned=0;
+  for(const roamer of list){
+    if(roamer.state!=='city')continue;
+    if(!CS.players.has(roamer.id)){
+      if(spawnCityRoamer(roamer,session.welcomed&&spawned>=0&&CS.time>5))spawned++;
+    }
+  }
+  if(spawned){
+    const names=list.filter(r=>CS.players.has(r.id)).map(r=>'🤖 '+r.name).join(', ');
+    showToast(names+' '+(list.length>1?'are':'is')+' in this city — fight to the death!',4200);
+    CS.events.push({k:'toast',txt:names+' in the city! 🤖'});
+    try{SFX.roar(list[0].species,.9);}catch(e){}
+  }
+  refreshHudPlayers();updateHudSub();
+  if(CS&&CS.role==='host')reportCityState(CS.players.size,KW.profile.name,false);
+}
+function buildRoamerReports(session){
+  const reports=[];
+  session.roamerEventSeq=session.roamerEventSeq||0;
+  for(const p of session.players.values()){
+    if(!p.isCpu&&!(p.profile&&p.profile.cpu))continue;
+    const delta=(session.dpLedger&&session.dpLedger[p.id])||0;
+    reports.push({id:p.id,dpDelta:delta,
+      hpPct:p.dead?0:Math.round(clamp(p.hp/p.maxhp*100,0,100)*10)/10,
+      dead:!!p.dead,killerId:p.killedBy||null,
+      eventId:session.key+':'+p.id+':'+(++session.roamerEventSeq)+':'+Date.now()});
+  }
+  return reports;
+}
+async function reportCityRoamers(session,release){
+  session=session||CS;
+  if(!session||session.role!=='host')return false;
+  const hasCpu=[...session.players.values()]
+    .some(p=>p.isCpu||(p.profile&&p.profile.cpu));
+  if(!hasCpu&&!(session.roamerOutbox&&session.roamerOutbox.length))return true;
+  if(!session.roamerOutbox||!session.roamerOutbox.length)
+    session.roamerOutbox=buildRoamerReports(session);
+  const reports=session.roamerOutbox;
+  if(!reports.length)return true;
+  let ack=false;
+  if(WorldAPI.roamersOnline&&KW.profile&&KW.profile.server){
+    const r=release
+      ?await WorldAPI.releaseRoamers(KW.profile.id,session.key,reports)
+      :await WorldAPI.reportRoamers(KW.profile.id,session.key,reports);
+    ack=!!r;
+  }else{
+    Presence.sendRoamerReport(session.key,reports);
+    ack=true; /* local authority / relay applies it */
+    if(release&&localRoamerAuthority()&&KW.localRoamers)
+      for(const r of KW.localRoamers)
+        if(r.state==='city'&&r.citySlug===session.key&&
+           r.claimedBy===(KW.profile&&KW.profile.id)){
+          r.claimedBy=null;r.stayUntil=null;r.lastTickAt=Date.now();
+        }
+  }
+  if(ack){
+    for(const rep of reports)
+      if(session.dpLedger&&rep.dpDelta){
+        session.dpLedger[rep.id]=(session.dpLedger[rep.id]||0)-rep.dpDelta;
+        if(!session.dpLedger[rep.id])delete session.dpLedger[rep.id];
+      }
+    session.roamerOutbox=[];
+  }
+  return ack;
+}
+
+/* ---- roamer AI: smash buildings, fight players to the death ---- */
+function roamerAI(p,dt){
+  if(!p.ai)p.ai={thinkT:0,atkT:1,targetId:null,tx:p.x,ty:p.y,
+    beamHoldT:0,strafe:1,strafeT:3,wanderT:0};
+  const ai=p.ai,cfg=roamerCfg();
+  ai.thinkT-=dt;ai.atkT-=dt;ai.strafeT-=dt;
+  if(ai.strafeT<=0){ai.strafeT=rnd(2,4.5);ai.strafe*=-1;}
+  if(ai.thinkT<=0){
+    ai.thinkT=.35;
+    /* target: whoever hurt me recently, else nearest player close */
+    let target=null,bd=1e12;
+    for(const q of CS.players.values()){
+      if(q.id===p.id||q.dead||q.isCpu||(q.profile&&q.profile.cpu))continue;
+      const d=Math.hypot(q.x-p.x,q.y-p.y);
+      const aggro=d<(cfg.aggroRange||1600)||
+        (p.lastAttacker===q.id&&CS.time-(p.lastHurt||-99)<20);
+      if(aggro&&d<bd){bd=d;target=q;}
+    }
+    ai.targetId=target?target.id:null;
+    if(!target){
+      /* smash the city: nearest building, landmarks are tasty */
+      let bb=null,bdd=1e12;
+      for(const b of buildingsNear(p.x,p.y,1500)){
+        if(!b.alive)continue;
+        const d=Math.hypot(b.x-p.x,b.y-p.y)*(b.landmark?.55:1);
+        if(d<bdd){bdd=d;bb=b;}
+      }
+      if(bb){ai.tx=bb.x;ai.ty=bb.y;ai.buildingId=bb.id;}
+      else{
+        ai.buildingId=null;ai.wanderT-=1;
+        if(ai.wanderT<=0){ai.wanderT=8;
+          ai.tx=rnd(500,WORLD.w-500);ai.ty=rnd(450,WORLD.h-450);}
+      }
+    }
+  }
+  const target=ai.targetId?CS.players.get(ai.targetId):null;
+  let tx,ty,dist;
+  if(target&&!target.dead){tx=target.x;ty=target.y;}
+  else{tx=ai.tx;ty=ai.ty;}
+  dist=Math.hypot(tx-p.x,ty-p.y);
+  const dx=dist>1?(tx-p.x)/dist:0,dy=dist>1?(ty-p.y)/dist:0;
+  let mx=0,my=0,mag=0;
+  const species=p.profile.species;
+  const desired=species==='kong'||species==='gamera'?215:
+    species==='mothra'?430:310;
+  if(ai.beamHoldT>0){
+    ai.beamHoldT-=dt;
+    mx=dx;my=dy;mag=.55; /* face the target while charging */
+  }else if(target&&!target.dead){
+    if(dist>desired+90){mx=dx;my=dy;mag=1;}
+    else if(dist<desired-80){mx=-dx*.7-dy*ai.strafe*.7;my=-dy*.7+dx*ai.strafe*.7;mag=.8;}
+    else{mx=-dy*ai.strafe;my=dx*ai.strafe;mag=.65;}
+    if(ai.atkT<=0&&p.stunT<=0&&p.liftT<=0){
+      const spRange={godzilla:395,ghidorah:500,mecha:950,gamera:270,
+        mothra:430,kong:720}[species]||420;
+      if(dist<275&&p.cds.hit<=0){hostAction(p.id,{k:'hit'});ai.atkT=rnd(.4,.95);}
+      else if(dist<245&&p.cds.stomp<=0){hostAction(p.id,{k:'stomp'});ai.atkT=rnd(.5,1.1);}
+      else if(dist<spRange&&p.cds.special<=0&&Math.random()<.75){
+        hostAction(p.id,{k:'special'});ai.atkT=rnd(.6,1.2);}
+      else if(dist>320&&dist<980&&p.energy>=28&&!p.charging){
+        ai.beamHoldT=Math.random()<.35?rnd(.1,.25):rnd(.55,1.3);
+        ai.atkT=ai.beamHoldT+rnd(.7,1.6);
+      }else ai.atkT=rnd(.25,.6);
+    }
+  }else{
+    /* building / wander mode */
+    if(dist>150){mx=dx;my=dy;mag=1;}
+    else{mx=dx;my=dy;mag=.35;}
+    if(ai.atkT<=0&&p.stunT<=0&&p.liftT<=0){
+      const b=ai.buildingId!=null?CS.buildings[ai.buildingId]:null;
+      if(b&&b.alive&&dist<speciesDef(species).stompR+70&&p.cds.stomp<=0){
+        hostAction(p.id,{k:'stomp'});ai.atkT=rnd(.5,1);
+      }else if(b&&b.alive&&dist>340&&dist<850&&p.energy>=40&&
+               Math.random()<.4&&!p.charging){
+        ai.beamHoldT=rnd(.15,.8);ai.atkT=ai.beamHoldT+rnd(.8,1.6);
+      }else if(b&&b.alive&&dist<280&&p.cds.hit<=0&&Math.random()<.5){
+        hostAction(p.id,{k:'hit'});ai.atkT=rnd(.5,1);
+      }else if(p.cds.special<=0&&Math.random()<.12){
+        hostAction(p.id,{k:'special'});ai.atkT=rnd(.8,1.6);
+      }else ai.atkT=rnd(.3,.7);
+    }
+  }
+  const mm=Math.hypot(mx,my);
+  p.input={vx:mm>0?mx/mm:0,vz:mm>0?my/mm:0,mag,
+    beam:ai.beamHoldT>0};
+}
+
+/* who is inside a city right now: players + CPU roamers (cap 4 total) */
 function cityOccupants(key){
-  return (KW.roster||[]).filter(r=>r&&r.location===key);
+  const players=(KW.roster||[]).filter(r=>r&&r.location===key);
+  const cpu=cityRoamers(key).map(r=>({id:r.id,name:r.name,species:r.species,
+    colour:r.colour,dp:r.dp,level:r.level,location:key,cpu:true}));
+  return players.concat(cpu);
 }
 function cityState(key){return KW.cities[key]||null;}
 function cityRecovery(key){return recoveryNow(cityState(key));}
@@ -861,22 +1403,26 @@ function buildPins(){
     const btn=document.createElement('button');
     btn.type='button';btn.className='city-pin pin-'+key;btn.dataset.city=key;
     btn.setAttribute('aria-label','Select '+cityDef(key).name);
+    /* v1.8.1 declutter: pins are just dot + name + % (+ occupant
+       mini kaiju); the landmark icon shows only on the SELECTED pin
+       (and in the selected-city card below the globe) */
     btn.innerHTML='<span class="pin-icons"></span><span class="pin-name"></span>'+
       '<span class="pin-bar"><span class="pin-fill"></span></span>'+
+      '<span class="pin-sel-icon"></span>'+
       '<span class="pin-dot"></span>';
-    btn.querySelector('.pin-dot').appendChild(cityIconEl(key,'pin-city-icon'));
+    btn.querySelector('.pin-sel-icon').appendChild(cityIconEl(key,'pin-city-icon'));
     btn.addEventListener('click',ev=>{ev.stopPropagation();selectCity(key,true);});
     btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
     layer.appendChild(btn);
   }
 }
-function occupantSig(occ){return occ.map(r=>r.id+':'+r.species+':'+r.colour).join('|');}
+function occupantSig(occ){return occ.map(r=>r.id+':'+r.species+':'+r.colour+':'+(r.cpu?1:0)).join('|');}
 function fillOccupantIcons(el,occ){
   const sig=occupantSig(occ);
   if(el.dataset.sig===sig)return;
   el.dataset.sig=sig;el.innerHTML='';
   for(const r of occ.slice(0,MAX_CITY_PLAYERS))
-    el.appendChild(miniKaijuIcon(r.species,r.colour,r.name));
+    el.appendChild(miniKaijuIcon(r.species,r.colour,r.name,r.cpu));
 }
 function refreshPinsAndCities(){
   document.querySelectorAll('.city-pin').forEach(btn=>{
@@ -907,7 +1453,7 @@ function refreshPinsAndCities(){
       :occ.length>=MAX_CITY_PLAYERS
       ?'FULL '+occ.length+'/'+MAX_CITY_PLAYERS+' kaiju inside'
       :occ.length?('👥 '+occ.length+'/'+MAX_CITY_PLAYERS+' inside: '+
-          occ.map(r=>r.name).join(', '))
+          occ.map(r=>(r.cpu?'🤖 ':'')+r.name).join(', '))
       :(rec>=100?'Fully rebuilt':'Rebuilding…');
     const icons=document.createElement('span');icons.className='cr-icons';
     fillOccupantIcons(icons,occ);
@@ -930,16 +1476,17 @@ function refreshCityCard(){
   $('city-card-name').textContent=cityDef(key).name;
   $('city-card-count').textContent='👥 '+occ.length+'/'+MAX_CITY_PLAYERS;
   $('city-card-fill').style.width=rec+'%';
+  const cpuN=occ.filter(r=>r.cpu).length;
   $('city-card-sub').textContent=rec+'% · '+(full
     ?'FULL ('+MAX_CITY_PLAYERS+'/'+MAX_CITY_PLAYERS+')!'
-    :occ.length?occ.length+' inside — join them!'
+    :occ.length?occ.length+' inside'+(cpuN?' ('+cpuN+' 🤖 CPU)':'')+' — join them!'
     :'Empty — first host! 👑');
   const box=$('city-card-occupants');box.innerHTML='';
   for(const r of occ.slice(0,MAX_CITY_PLAYERS)){
     const chip=document.createElement('span');chip.className='occupant-chip';
-    chip.appendChild(miniKaijuIcon(r.species,r.colour,r.name));
+    chip.appendChild(miniKaijuIcon(r.species,r.colour,r.name,r.cpu));
     const nm=document.createElement('span');nm.className='occ-name';
-    nm.textContent=r.name+' · Lv '+(r.level||levelFromDP(r.dp||0));
+    nm.textContent=(r.cpu?'🤖 ':'')+r.name+' · Lv '+(r.level||levelFromDP(r.dp||0))+(r.cpu?' · CPU':'');
     chip.appendChild(nm);box.appendChild(chip);
   }
   const enter=$('btn-enter');
@@ -979,7 +1526,53 @@ function projectPins(){
       'px) translate(-50%,-100%) scale('+scale.toFixed(3)+')';
     btn.style.zIndex=String(10+Math.round(p.facing*20));
   });
+  projectRoamers(box,w,h);
   return out;
+}
+/* travelling CPU roamers glide across the globe between cities */
+function projectRoamers(box,w,h){
+  const layer=$('roamer-layer');if(!layer)return;
+  const travelling=aliveRoamers().filter(r=>r.state==='travel'&&
+    r.fromSlug&&r.toSlug&&CITY_LATLON[r.fromSlug]&&CITY_LATLON[r.toSlug]);
+  const sig=travelling.map(r=>r.id+':'+r.fromSlug+'>'+r.toSlug).join('|');
+  if(layer.dataset.sig!==sig){
+    layer.dataset.sig=sig;layer.innerHTML='';
+    for(const r of travelling){
+      const btn=document.createElement('button');
+      btn.type='button';btn.className='roamer-pin';btn.dataset.roamer=r.id;
+      btn.title='🤖 '+r.name+' travelling to '+cityDef(r.toSlug).name;
+      btn.setAttribute('aria-label',btn.title);
+      btn.appendChild(miniKaijuIcon(r.species,r.colour,r.name,true));
+      const nm=document.createElement('span');nm.className='roamer-pin-name';
+      nm.textContent='🤖 '+r.name;
+      btn.appendChild(nm);
+      btn.addEventListener('click',ev=>{ev.stopPropagation();selectCity(r.toSlug,true);});
+      btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
+      layer.appendChild(btn);
+    }
+  }
+  const now=Date.now();
+  layer.querySelectorAll('.roamer-pin').forEach(btn=>{
+    const r=travelling.find(x=>x.id===btn.dataset.roamer);
+    if(!r){btn.style.display='none';return;}
+    const a=CITY_LATLON[r.fromSlug],b=CITY_LATLON[r.toSlug];
+    let t=.5;
+    if(r.departAt&&r.arriveAt&&r.arriveAt>r.departAt)
+      t=clamp((now-r.departAt)/(r.arriveAt-r.departAt),0,1);
+    let dLon=b.lon-a.lon;
+    if(dLon>180)dLon-=360;if(dLon<-180)dLon+=360;
+    const lat=a.lat+(b.lat-a.lat)*t;
+    const lon=a.lon+dLon*t;
+    const p=globeProjectLatLon(lat,lon,w,h);
+    if(p.facing<=.06){btn.style.opacity='0';btn.style.pointerEvents='none';
+      btn.style.visibility='hidden';return;}
+    btn.style.visibility='visible';
+    btn.style.opacity=String(clamp((p.facing-.06)*3.2,0,1));
+    btn.style.pointerEvents=p.facing>.22?'auto':'none';
+    btn.style.transform='translate('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+
+      'px) translate(-50%,-50%)';
+    btn.style.zIndex=String(8+Math.round(p.facing*20));
+  });
 }
 function locationLabel(loc){
   if(!loc||loc==='world')return'🌍 World map';
@@ -992,7 +1585,8 @@ function refreshRoster(){
      otherwise players online now (peer mode) */
   const board=$('tab-board');board.innerHTML='';
   const note=document.createElement('div');note.className='board-note';
-  note.textContent=WorldAPI.online?'🏆 All-time · permanent world 🌍':'🏆 Online now · offline world (peer mode)';
+  note.textContent=(WorldAPI.online?'🏆 All-time · permanent world 🌍':'🏆 Online now · offline world (peer mode)')+
+    ' · 🤖 CPU roamers never rank';
   board.appendChild(note);
   const sorted=(WorldAPI.online&&KW.board.length?KW.board:roster)
     .slice().sort((a,b)=>(b.dp||0)-(a.dp||0));
@@ -1027,6 +1621,37 @@ function refreshRoster(){
     row.append(chip,nm,loc);page.appendChild(row);
   }
   if(!roster.length)page.innerHTML='<div class="empty-note">Nobody online yet.</div>';
+  /* CPU roamers: separate list, never on the leaderboard */
+  const roamers=(KW.roamers||[]).slice()
+    .sort((a,b)=>(a.state==='dead')-(b.state==='dead')||b.dp-a.dp);
+  if(roamers.length){
+    const head=document.createElement('div');head.className='roamer-head';
+    head.textContent='🤖 CPU Roamers ('+roamers.filter(r=>r.state!=='dead').length+
+      ' wild) — kill one for 20% of its DP!';
+    page.appendChild(head);
+    for(const r of roamers){
+      const row=document.createElement('div');
+      row.className='player-row roamer-row'+(r.state==='dead'?' dead':'');
+      const chip=miniKaijuIcon(r.species,r.colour,r.name,true);
+      chip.classList.add('row-kaiju-icon');
+      const nm=document.createElement('span');nm.className='p-name';
+      nm.textContent='🤖 '+r.name+' · Lv '+r.level;
+      const loc=document.createElement('span');loc.className='p-loc';
+      if(r.state==='dead'){
+        const mins=r.respawnAt?Math.max(0,Math.ceil((r.respawnAt-Date.now())/60000)):0;
+        loc.textContent='💀 reborn in ~'+mins+' min';
+      }else if(r.state==='travel'){
+        loc.textContent='✈️ → '+(r.toSlug?cityDef(r.toSlug).name:'…')+
+          ' · '+r.dp.toLocaleString()+' DP · ❤️'+Math.floor(r.hpPct)+'%';
+      }else{
+        if(cityIconSrc(r.citySlug))loc.appendChild(cityIconEl(r.citySlug,'p-city-icon'));
+        const t=document.createElement('span');
+        t.textContent=cityDef(r.citySlug).name+' · '+r.dp.toLocaleString()+' DP · ❤️'+Math.floor(r.hpPct)+'%';
+        loc.appendChild(t);
+      }
+      row.append(chip,nm,loc);page.appendChild(row);
+    }
+  }
   /* occupant mini-kaiju icons on the globe pins follow the roster live */
   if(KW.screen==='world')refreshPinsAndCities();
 }
@@ -1069,6 +1694,10 @@ function applyServerWorld(r){
     const me=Presence.publicProfile();if(me)pres.unshift(me);
   }
   KW.roster=pres;
+  if(Array.isArray(r.roamers)){
+    KW.roamers=r.roamers.map(normalizeRoamer).filter(Boolean);
+    KW.localRoamers=null; /* permanent world owns the roamers now */
+  }
   if(r.cities)for(const key of Object.keys(r.cities)){
     const c=r.cities[key];if(!c)continue;
     KW.cities[key]={recoveryBase:c.baseStandingPct,emptySince:c.emptySince,
@@ -1097,9 +1726,18 @@ function applyServerWorld(r){
   refreshRoster();refreshPinsAndCities();
 }
 async function syncWorld(){
-  if(!WorldAPI.configured){updateNetStatus();return null;}
-  const r=await WorldAPI.fetchWorld();
+  if(!WorldAPI.configured&&!WorldAPI.roamersConfigured){
+    localRoamerTick();updateNetStatus();return null;}
+  const [r,roam]=await Promise.all([
+    WorldAPI.configured?WorldAPI.fetchWorld():null,
+    WorldAPI.fetchRoamers()]); /* roamers tick + list */
+  if(roam&&Array.isArray(roam.roamers)){
+    if(r)r.roamers=roam.roamers;
+    else{KW.roamers=roam.roamers.map(normalizeRoamer).filter(Boolean);
+      KW.localRoamers=null;refreshRoster();refreshPinsAndCities();}
+  }
   if(r)applyServerWorld(r);
+  if(!WorldAPI.roamersOnline)localRoamerTick(); /* graceful fallback */
   updateNetStatus();
   return r;
 }
@@ -1147,6 +1785,10 @@ async function enterWorld(profile){
     Presence.start(profile,{
       onRoster(roster){if(!WorldAPI.online){KW.roster=roster;refreshRoster();}},
       onCities(cities){if(!WorldAPI.online){KW.cities=cities;refreshPinsAndCities();}},
+      onRoamers(roamers){if(!WorldAPI.roamersOnline){
+        KW.roamers=(roamers||[]).map(normalizeRoamer).filter(Boolean);
+        refreshRoster();refreshPinsAndCities();}},
+      onRoamerReport(msg){applyLocalRoamerReport(msg);},
       onStatus(txt,online,opts){
         KW.peerStatus=txt;KW.peerOpts=opts||{};
         updateNetStatus();
@@ -1158,7 +1800,8 @@ async function enterWorld(profile){
     KW.roster=[Presence.publicProfile()].filter(Boolean);
     refreshRoster();
   }
-  startWorldSync();
+  startWorldSync();startRoamerTimer();localRoamerTick();
+  refreshRoster();refreshPinsAndCities();
   try{SFX.roar(profile.species,.9);}catch(e){}
   menuBGM();
 }
@@ -1175,7 +1818,7 @@ function backToWorld(fromCityKey){
   if(!$('pin-layer').children.length)buildPins();
   refreshMyCard();refreshRoster();refreshPinsAndCities();
   globeFaceCity(KW.selectedCity,false);
-  Presence.update();
+  Presence.update();localRoamerTick();
   WorldAPI.presence(KW.profile.id,'world',null,hpPctNow(KW.profile),KW.profile.attrs);
   refreshMyHp();
   loadWorldConfig().then(()=>syncWorld());
@@ -1218,7 +1861,8 @@ function makePlayerEntity(profile,x,y){
     spinT:0,jetHitCd:0,roarT:0,throwT:0,stompT:0,hitT:0,hitSide:1,stunT:0,kx:0,ky:0,
     slowT:0,slowPct:0,buffT:0,buffMul:1,
     liftT:0,liftH:0,input:{vx:0,vz:0,mag:0,beam:false},
-    dpLive:profile.dp||0,model:null,ring:null,label:null,hpBar:null};
+    dpLive:profile.dp||0,model:null,ring:null,label:null,hpBar:null,
+    isCpu:!!profile.cpu,killedBy:null};
 }
 function ensurePlayerModel(p){
   if(p.model)return;
@@ -1230,7 +1874,7 @@ function ensurePlayerModel(p){
     new THREE.MeshBasicMaterial({color:new THREE.Color(col.hex),transparent:true,opacity:.9}));
   p.ring.rotation.x=Math.PI/2;p.ring.position.y=5;
   p.model.group.add(p.ring);
-  p.label=nameSprite(p.profile.name,col.hex);
+  p.label=nameSprite((p.isCpu?'🤖 ':'')+p.profile.name,col.hex);
   p.label.position.y=292;p.model.group.add(p.label);
   p.hpBar=makeHpBar(122,13,116,8,.78);
   p.hpBar.position.y=258;p.model.group.add(p.hpBar);
@@ -1308,7 +1952,7 @@ function reconcileServerDP(p,serverDp,adoptExternal){
 }
 async function flushProgressOnce(session){
   const ledger=session.dpLedger||{};
-  const ids=Object.keys(ledger).filter(id=>ledger[id]);
+  const ids=Object.keys(ledger).filter(id=>ledger[id]&&!isCpuId(id));
   /* host also reports everyone's current HP% (dead = revive 50%) */
   const hpById={};
   if(session.players)for(const p of session.players.values()){
@@ -1392,7 +2036,7 @@ async function flushProgress(session){
       const res=await flushProgressOnce(session);
       if(!res.ok)return false;
       const left=Object.keys(session.dpLedger||{})
-        .some(id=>session.dpLedger[id]);
+        .some(id=>session.dpLedger[id]&&!isCpuId(id));
       if(!left||!res.sentDp)return true;
       /* earnings landed while flushing: send those too */
     }
@@ -1422,7 +2066,14 @@ function cityLiveRecoveryFor(session){
 }
 function startHostDuties(session){
   stopHostDuties(session);
-  if(!KW.profile||!KW.profile.server||!WorldAPI.configured)return;
+  if(!KW.profile||!KW.profile.server||!WorldAPI.configured){
+    /* offline peer mode: still claim + report local roamers */
+    claimCityRoamers(session);
+    session.flushTimer=setInterval(()=>{
+      reportCityRoamers(session).then(()=>claimCityRoamers(session));
+    },Math.max(1000,WORLD_CONFIG.world.progressFlushSec*1000));
+    return;
+  }
   if(!session.seededPendingDp){
     session.seededPendingDp=true;
     seedPendingDP(session);
@@ -1435,7 +2086,7 @@ function startHostDuties(session){
       (KW.cities[session.key]&&KW.cities[session.key].attrs)||{});
     session.serverHost=!!(r&&r.host);
   };
-  claim();
+  claim();claimCityRoamers(session);
   session.hostTimer=setInterval(async()=>{
     if(CS!==session||session.role!=='host')return;
     if(session.serverHost){
@@ -1444,8 +2095,10 @@ function startHostDuties(session){
     }
     if(!session.serverHost)claim();
   },Math.max(1000,WORLD_CONFIG.world.hostHeartbeatSec*1000));
-  session.flushTimer=setInterval(()=>{flushProgress(session);},
-    Math.max(1000,WORLD_CONFIG.world.progressFlushSec*1000));
+  session.flushTimer=setInterval(()=>{
+    flushProgress(session);
+    reportCityRoamers(session).then(()=>claimCityRoamers(session));
+  },Math.max(1000,WORLD_CONFIG.world.progressFlushSec*1000));
 }
 function stopHostDuties(session){
   if(!session)return;
@@ -1464,6 +2117,7 @@ async function enterCity(key){
     return;
   }
   if(WorldAPI.configured)await syncWorld(); /* registry first: fresh occupants/host */
+  if(!WorldAPI.roamersOnline)localRoamerTick();
   if(CS)return;
   const occ=cityOccupants(key);
   if(occ.length>=MAX_CITY_PLAYERS&&!occ.some(r=>KW.profile&&r.id===KW.profile.id)){
@@ -1701,7 +2355,9 @@ function finishEnterCity(toast){
 function updateHudSub(){
   if(!CS)return;
   const n=CS.players.size;
+  const cpuN=[...CS.players.values()].filter(q=>q.isCpu).length;
   $('hud-sub').textContent=cityLiveRecovery()+'% standing · 👥 '+n+'/'+MAX_CITY_PLAYERS+
+    (cpuN?' ('+cpuN+' 🤖)':'')+
     (CS.role==='host'?' · 👑 host'
       :CS.shadowId===KW.profile.id?' · 🌙 shadow host':'');
 }
@@ -1713,7 +2369,7 @@ function refreshHudPlayers(){
     const chip=miniKaijuIcon(p.profile.species,p.profile.colour,p.profile.name);
     chip.classList.add('hud-row-icon');
     const nm=document.createElement('span');nm.className='pname';
-    nm.textContent=(CS.joinOrder[0]===p.id?'👑 ':CS.shadowId===p.id?'🌙 ':'')+p.profile.name+' Lv'+levelFromDP(p.dpLive)+(levelFromDP(p.dpLive)>=LEVEL_CAP?' MAX':'');
+    nm.textContent=(p.isCpu?'🤖 CPU ':CS.joinOrder[0]===p.id?'👑 ':CS.shadowId===p.id?'🌙 ':'')+p.profile.name+' Lv'+levelFromDP(p.dpLive)+(levelFromDP(p.dpLive)>=LEVEL_CAP?' MAX':'');
     const mini=document.createElement('span');mini.className='hp-mini';
     const fill=document.createElement('div');
     fill.style.width=clamp(p.hp/p.maxhp*100,0,100)+'%';
@@ -1905,6 +2561,9 @@ function guestWelcome(data){
   WorldAPI.presence(KW.profile.id,CS.key,null);
   finishEnterCity('Entered '+cityDef(CS.key).name+' — host is '+
     ((CS.players.get(CS.joinOrder[0])||{}).profile||{}).name+' 👑');
+  const cpuHere=[...CS.players.values()].filter(q=>q.isCpu);
+  if(cpuHere.length)showToast(cpuHere.map(q=>'🤖 '+q.profile.name).join(', ')+
+    ' in this city — fight to the death!',4200);
 }
 /* Reconnected to the new host after a migration: same city, same
    kaiju — just confirm the crown moved and keep playing. */
@@ -2092,9 +2751,13 @@ async function leaveCity(fromDeath,opts){
   if(wasHost&&KW.profile.server){
     /* final DP + city state to the permanent world, then release
        the host lease so the successor can claim at once */
-    await Promise.race([flushProgress(session),
+    await Promise.race([Promise.all([flushProgress(session),
+      reportCityRoamers(session,true)]),
       new Promise(r=>setTimeout(r,2500))]);
     WorldAPI.releaseHost(KW.profile.id,leftKey,cityLiveRecoveryFor(session),others<=0);
+  }else if(wasHost){
+    await Promise.race([reportCityRoamers(session,true),
+      new Promise(r=>setTimeout(r,1200))]);
   }
   CS=null;
   await CityLink.leave(state);
@@ -2110,7 +2773,7 @@ function awardDP(p,amount,x,y,reason){
   p.dpLive+=amount;
   ledgerDP(p.id,amount);
   if(p.id===KW.profile.id)addDP(amount,reason,x,y);
-  else CityLink.sendTo(p.id,{t:'dp',amt:amount,x,y,reason});
+  else if(!p.isCpu)CityLink.sendTo(p.id,{t:'dp',amt:amount,x,y,reason});
   CS.events.push({k:'floater',x,y,txt:'+'+amount+' DP',col:'#ffd23f'});
 }
 function damageBuilding(b,dmg,attackerId){
@@ -2155,7 +2818,7 @@ function damagePlayer(p,dmg,attackerId,srcX,srcY){
   if(p.hp<=0)killPlayer(p,attackerId);
 }
 function killPlayer(victim,attackerId){
-  victim.hp=0;victim.dead=true;victim.deadT=0;
+  victim.hp=0;victim.dead=true;victim.deadT=0;victim.killedBy=attackerId||null;
   victim.beamOn=false;victim.beams=[];cancelCharge(victim,false);
   victim.blastT=0;victim.spinT=0;victim.hitT=0;
   const killer=attackerId&&attackerId!==victim.id?CS.players.get(attackerId):null;
@@ -2163,15 +2826,15 @@ function killPlayer(victim,attackerId){
   victim.dpLive-=loss;
   ledgerDP(victim.id,-loss);
   CS.events.push({k:'roar',x:victim.x,y:victim.y,species:victim.profile.species});
-  CS.events.push({k:'toast',txt:'💀 '+victim.profile.name+' was killed'+
-    (killer?' by '+killer.profile.name:' by the army')+'! (-'+loss+' DP)'});
+  CS.events.push({k:'toast',txt:'💀 '+(victim.isCpu?'🤖 ':'')+victim.profile.name+' was killed'+
+    (killer?' by '+(killer.isCpu?'🤖 ':'')+killer.profile.name:' by the army')+'! (-'+loss+' DP)'});
   if(victim.id===KW.profile.id){
     setHpPct(KW.profile,HP_REVIVE_PCT);
     addDP(-loss,'death');
-    showBanner('💀 You were killed'+(killer?' by '+killer.profile.name:'')+'!\n-'+loss+' DP',3600);
+    showBanner('💀 You were killed'+(killer?' by '+(killer.isCpu?'🤖 ':'')+killer.profile.name:'')+'!\n-'+loss+' DP',3600);
     scheduleDeathExit();
-  }else{
-    CityLink.sendTo(victim.id,{t:'dpLoss',amt:loss,killerName:killer?killer.profile.name:'the army'});
+  }else if(!victim.isCpu){
+    CityLink.sendTo(victim.id,{t:'dpLoss',amt:loss,killerName:killer?(killer.isCpu?'🤖 ':'')+killer.profile.name:'the army'});
   }
   if(killer&&loss>0){
     const gain=Math.floor(loss*WORLD_CONFIG.progression.dpAwards.killTransferPct/100);
@@ -2180,11 +2843,14 @@ function killPlayer(victim,attackerId){
       ledgerDP(killer.id,gain);
       if(killer.id===KW.profile.id){
         addDP(gain,'kill',killer.x,killer.y);
-        showToast('🏆 You killed '+victim.profile.name+'! +'+gain+' DP',4200);
-      }else CityLink.sendTo(killer.id,{t:'dpGain',amt:gain,victimName:victim.profile.name});
+        showToast('🏆 You killed '+(victim.isCpu?'🤖 ':'')+victim.profile.name+'! +'+gain+' DP',4200);
+      }else if(!killer.isCpu)CityLink.sendTo(killer.id,{t:'dpGain',amt:gain,victimName:(victim.isCpu?'🤖 ':'')+victim.profile.name});
     }
   }
   refreshHudPlayers();
+  /* roamer death/kill: report promptly so respawn + DP land */
+  if(victim.isCpu||(killer&&killer.isCpu))
+    setTimeout(()=>{if(CS)reportCityRoamers(CS);},60);
 }
 /* Generic AoE (specials, explosions). opts:
    buildingMul / armyMul / playerMul scale each target class,
@@ -2687,6 +3353,7 @@ function hostSim(dtReal){
   CS.time+=dt;
   /* players */
   const players=[...CS.players.values()];
+  for(const p of players)if(p.isCpu&&!p.dead)roamerAI(p,dt);
   for(const p of players){
     for(const k in p.cds)p.cds[k]=Math.max(0,p.cds[k]-dt);
     p.roarT=Math.max(0,p.roarT-dt);p.throwT=Math.max(0,(p.throwT||0)-dt);
@@ -3188,7 +3855,7 @@ function hostSim(dtReal){
        the city or hold a slot forever */
     CS.noConnSince=CS.noConnSince||{};
     for(const p of[...CS.players.values()]){
-      if(p.id===KW.profile.id||CityLink.conns.has(p.id)){
+      if(p.isCpu||p.id===KW.profile.id||CityLink.conns.has(p.id)){
         delete CS.noConnSince[p.id];continue;
       }
       if(!CS.noConnSince[p.id])CS.noConnSince[p.id]=Date.now();
@@ -3542,9 +4209,41 @@ function doAction(action){
   if(CS.role==='host')hostAction(KW.profile.id,action);
   else CityLink.sendAction(action);
 }
+/* explanation popup: ? button top-right of title + selection.
+   Opening it must never trigger the title tap-to-continue. */
+function openHelp(){
+  const m=$('help-modal');if(!m)return;
+  m.hidden=false;
+  const body=m.querySelector('.help-body');if(body)body.scrollTop=0;
+  try{SFX.tick();}catch(e){}
+  const close=$('btn-help-close');if(close)close.focus();
+}
+function closeHelp(){
+  const m=$('help-modal');if(m)m.hidden=true;
+}
 function bindInput(){
+  for(const id of['btn-help-title','btn-help-select']){
+    const b=$(id);if(!b)continue;
+    b.addEventListener('pointerdown',e=>{e.stopPropagation();});
+    b.addEventListener('click',e=>{
+      e.stopPropagation();e.preventDefault();initAudio();openHelp();
+    });
+  }
+  const helpModal=$('help-modal');
+  if(helpModal){
+    helpModal.addEventListener('pointerdown',e=>e.stopPropagation());
+    helpModal.addEventListener('click',e=>{
+      if(e.target===helpModal)closeHelp(); /* backdrop tap closes */
+    });
+    for(const id of['btn-help-close','btn-help-done']){
+      const b=$(id);if(b)b.addEventListener('click',e=>{
+        e.stopPropagation();closeHelp();try{SFX.tick();}catch(err){}
+      });
+    }
+  }
   /* title poster: tap anywhere to continue (unlocks audio) */
   $('screen-title').addEventListener('pointerdown',e=>{
+    if(e.target.closest('.help-btn'))return;
     e.preventDefault();continueFromTitle();
   });
   /* city joystick: Rampage stick/nub, 0.16 dead zone, nub travels 36px */
@@ -3651,8 +4350,12 @@ function bindInput(){
   },()=>{beamHeld=false;});
   addEventListener('keydown',e=>{
     if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))return;
-    /* let arrow/space keys scroll the expanded explanation box */
+    /* explanation popup: Escape closes; keys never continue the title */
+    const helpOpen=helpModal&&!helpModal.hidden;
+    if(helpOpen&&e.key==='Escape'){closeHelp();return;}
+    /* let arrow/space keys scroll the explanation popup */
     if(e.target&&e.target.closest&&e.target.closest('.about-body'))return;
+    if(helpOpen)return;
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))
       e.preventDefault();
     keys[e.key.toLowerCase()]=true;
@@ -3766,6 +4469,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   applyServerWorld,updateNetStatus,ledgerDP,flushProgress,reconcileServerDP,loadDevice,
   get MAX_KAIJU(){return MAX_KAIJU;},
   applyWorldConfig,loadWorldConfig,refreshConfigUI,refreshLiveopsBanner,
+  localRoamerTick,claimCityRoamers,reportCityRoamers,roamerAI,aliveRoamers,cityRoamers,normalizeRoamer,spawnCityRoamer,
   speciesDef,cityDef,colourById,getConfig:()=>WORLD_CONFIG,
   getConfigMeta:()=>CONFIG_META,featureEnabled,liveopsBlockReason,
   get SPECIES_ORDER(){return SPECIES_ORDER;},

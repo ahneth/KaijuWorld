@@ -1,4 +1,4 @@
-/* Kaiju World v1.6.0 — style.css */
+/* Kaiju World v1.9.0 — style.css */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1b1040;
   font-family:"Baloo 2","Comic Sans MS","Chalkboard SE",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -61,7 +61,7 @@ button{font-family:inherit;cursor:pointer}
    space layout (assets/) and the flat package (beside style.css). */
 #screen-title{background:#150a36;cursor:pointer;overflow:hidden;z-index:6}
 #screen-title::before{content:"";position:absolute;inset:-28px;pointer-events:none;
-  background:url(images/title-poster.jpg?v=1.8.0) center/cover no-repeat;
+  background:url(images/title-poster.jpg?v=1.9.0) center/cover no-repeat;
   filter:blur(24px) brightness(.52) saturate(1.2);transform:scale(1.1)}
 .title-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
   object-position:center;pointer-events:none;will-change:transform;
@@ -793,7 +793,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{
 .my-card{gap:9px}
 .switch-btn{padding:0 9px;font-size:13.5px}
 
-/* ===== v1.8.0 painted kaiju + city icons (images/) ===== */
+/* ===== v1.8.1 painted kaiju + city icons (images/) ===== */
 .kw-icon-fill{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}
 .mini-kaiju{overflow:hidden;padding:0}
 .mini-kaiju .mini-kaiju-img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
@@ -836,3 +836,139 @@ button:focus-visible,input:focus-visible,summary:focus-visible{
   #tab-cities .cr-city-icon{width:31px;height:31px}
   #tab-cities .city-row{gap:6px;padding:5px 6px}
 }
+
+/* ===== v1.8.1 declutter: floating banner, plain pins, ? help ===== */
+/* ? button: top-right corner of title + kaiju selection */
+.help-btn{position:fixed;z-index:30;
+  top:calc(10px + env(safe-area-inset-top,0px));right:12px;
+  width:44px;height:44px;border-radius:50%;border:none;padding:0;
+  font-size:24px;font-weight:900;line-height:1;color:#ffe2ae;
+  background:rgba(12,7,34,.62);backdrop-filter:blur(10px);
+  box-shadow:var(--kw-hairline),inset 0 0 0 1.5px rgba(255,179,64,.55),
+    0 10px 24px rgba(0,0,0,.45)}
+.help-btn:active{transform:scale(.94)}
+/* explanation popup dialogue */
+.help-modal{z-index:60;padding:14px}
+.help-box{width:min(560px,100%);max-height:calc(100dvh - 28px);
+  text-align:left;padding:16px 16px 14px;gap:10px}
+.help-head{display:flex;align-items:center;gap:10px;flex:none}
+.help-title{flex:1;min-width:0;font-size:19px;font-weight:800;letter-spacing:-.01em}
+.help-close{flex:none;width:40px;height:40px;border-radius:50%;border:none;
+  font-size:17px;font-weight:900;color:#ddd8f7;
+  background:rgba(255,255,255,.09);box-shadow:var(--kw-hairline)}
+.help-close:active{transform:scale(.94)}
+.help-body{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;
+  touch-action:pan-y;-webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;padding:0 8px 10px 0;
+  font-size:13.5px;line-height:1.55;color:#ddd8f7}
+.help-body p{margin:7px 0}
+.help-body .ver-line{color:var(--kw-faint);font-weight:700}
+/* banner: shrunk, overlapping the top of the globe panel */
+.map-pane{padding:8px 10px 0;gap:7px}
+.world-banner-wrap{position:absolute;z-index:6;pointer-events:none;
+  top:14px;left:50%;transform:translateX(-50%);padding:0;
+  width:min(44%,230px)}
+.world-banner{width:100%;height:46px;max-width:none;margin:0;
+  object-fit:cover;object-position:center;border-radius:13px;
+  box-shadow:0 10px 26px rgba(2,0,14,.55),0 0 20px rgba(255,100,30,.16)}
+/* globe gets the banner row's space back */
+.map-box{height:min(90vw,37dvh)}
+/* pins: dot + name + % only; landmark icon on the selected pin */
+.city-pin{min-width:48px}
+.city-pin .pin-dot{width:11px;height:11px;border-radius:50%;flex:none;
+  background:radial-gradient(circle at 35% 30%,#fff,#ffb15e 55%,#f06a1e);
+  box-shadow:0 0 0 2px rgba(255,255,255,.9),0 3px 8px rgba(0,0,0,.6)}
+.city-pin.sel .pin-dot{background:radial-gradient(circle at 35% 30%,#fff7e8,#ffc45e 55%,#ff8a3d);
+  box-shadow:0 0 0 2.5px #ffd23f,0 3px 10px rgba(0,0,0,.65)}
+.city-pin.full .pin-dot{background:radial-gradient(circle at 35% 30%,#ffcdd2,#e53935 60%,#8e0000)}
+.city-pin.locked .pin-dot{filter:none;opacity:.85;
+  background:radial-gradient(circle at 35% 30%,#d7ccc8,#8d6e63 60%,#4e342e)}
+.pin-sel-icon{display:none;line-height:0}
+.city-pin.sel .pin-sel-icon{display:block}
+.pin-sel-icon .pin-city-icon{width:42px;height:42px;border-radius:11px;
+  box-shadow:0 0 0 2.5px #ffd23f,0 5px 14px rgba(0,0,0,.65)}
+.pin-sel-icon .icon-fallback{font-size:30px;line-height:1.1}
+/* smaller fonts + tighter padding in the sections below the globe */
+.net-status{font-size:10.5px;padding:6px 9px}
+.spin-hint{font-size:10px;padding:3px 8px}
+.city-card{padding:8px 10px;gap:9px}
+.city-card-emoji{width:44px;height:44px;border-radius:12px}
+.city-card-top{font-size:14px;gap:6px}
+.city-card-count{font-size:11.5px}
+.city-card-sub{font-size:10.5px}
+.city-card .cr-bar{height:5px;margin-top:4px}
+.occupant-chip{font-size:10px}
+.occupant-chip .mini-kaiju{width:15px;height:15px}
+.enter-btn{padding:11px 13px;min-height:44px;font-size:13.5px}
+.side-pane{gap:7px;padding:8px 10px calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.my-card{padding:8px 10px;gap:8px}
+.my-emoji{width:40px;height:40px;font-size:24px}
+.my-name-row{font-size:14.5px;gap:6px}
+.level-badge{font-size:11px;padding:1px 8px}
+.dp-bar{height:15px}
+.dp-text{font-size:10px}
+.hp-text{font-size:10px}
+.switch-btn{height:40px;padding:0 8px;font-size:12.5px}
+.icon-btn{width:40px;height:40px;font-size:17px}
+.tabs{padding:3px;border-radius:14px}
+.tab{font-size:12.5px;min-height:38px;padding:7px 2px;border-radius:11px}
+.city-row{padding:6px 8px;min-height:44px;gap:7px}
+.city-row .cr-name{font-size:12.5px}
+.city-row .cr-sub{font-size:10px}
+.city-row .cr-pct{font-size:12.5px}
+.cr-city-icon{width:32px;height:32px;border-radius:9px}
+#tab-cities{gap:6px}
+#tab-cities .city-row{min-height:44px;padding:5px 7px}
+#tab-cities .cr-city-icon{width:28px;height:28px;border-radius:8px}
+#tab-cities .cr-name{font-size:11px}
+#tab-cities .cr-sub{font-size:9.5px}
+#tab-cities .cr-pct{font-size:11px}
+.board-row,.player-row{padding:6px 9px;font-size:13px;gap:7px;margin-bottom:5px}
+.board-row .rank{font-size:15px;width:26px}
+.player-row .p-loc{font-size:11.5px}
+.row-kaiju-icon{width:26px;height:26px}
+.p-city-icon{width:18px;height:18px}
+.board-note{font-size:11px;padding:1px 0 5px}
+.empty-note{font-size:12.5px;padding:12px 8px}
+@media(min-width:820px){
+  .map-pane{padding:12px 0 12px 14px}
+  .world-banner-wrap{top:20px;width:min(34%,270px)}
+  .world-banner{height:56px}
+  .map-box{height:auto}
+  .side-pane{padding:12px 14px 12px 12px}
+}
+@media(max-height:700px) and (max-width:819px){
+  .world-banner{height:42px}
+  .map-box{height:min(80vw,32dvh)}
+}
+/* v1.8.1 live name availability */
+.name-check{font-size:13px;font-weight:750;line-height:1.4;border-radius:12px;
+  padding:8px 12px;background:rgba(6,3,22,.4);color:var(--kw-muted);
+  box-shadow:var(--kw-hairline)}
+.name-check.checking{color:#a8ddff}
+.name-check.available{color:#a9f2d2;background:rgba(46,204,150,.14)}
+.name-check.taken{color:#ffc9c9;background:rgba(220,60,60,.16)}
+.name-check.unknown{color:#ffd9a0;background:rgba(255,170,60,.12)}
+/* pins draw over the floating banner so a selected northern
+   city's label/icon is never hidden behind it */
+#pin-layer{z-index:7}
+.world-banner-wrap{width:min(46%,240px)}
+.world-banner{height:48px}
+
+/* ===== v1.9.0 CPU roamers ===== */
+.mini-kaiju{position:relative}
+.mini-kaiju .cpu-dot{position:absolute;right:-5px;bottom:-5px;font-size:9px;
+  line-height:1;background:rgba(15,8,40,.92);border-radius:99px;padding:1px;
+  pointer-events:none}
+#roamer-layer{position:absolute;inset:0;pointer-events:none;z-index:2}
+.roamer-pin{position:absolute;left:0;top:0;display:flex;flex-direction:column;
+  align-items:center;gap:1px;background:none;border:none;padding:0;color:#fff;
+  pointer-events:auto;will-change:transform}
+.roamer-pin .mini-kaiju{width:26px;height:26px}
+.roamer-pin-name{font-size:9px;font-weight:900;letter-spacing:.2px;
+  background:rgba(15,8,40,.78);border-radius:99px;padding:1px 6px;
+  white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.roamer-head{font-size:12.5px;font-weight:900;color:#ffe082;
+  padding:10px 4px 4px}
+.player-row.roamer-row{background:rgba(255,112,67,.10)}
+.player-row.roamer-row.dead{opacity:.55}

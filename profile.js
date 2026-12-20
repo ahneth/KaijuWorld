@@ -1,11 +1,11 @@
-/* Kaiju World v1.8.0 — profile.js: flexible config document, colours,
+/* Kaiju World v1.9.0 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.8.0';
+const KW_VERSION='1.9.0';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -583,6 +583,71 @@ const DEFAULT_WORLD_CONFIG={
     "levelCap": 200,
     "sizeGrowthPctPerLevel": 0.5
   },
+  "roamers": {
+      "aggroRange": 1600,
+      "birthDpSpreadPct": 30,
+      "count": 7,
+      "emptyCityDamagePctPerMin": 1.5,
+      "emptyCityFloorPct": 60,
+      "enabled": true,
+      "fallbackDp": 1000,
+      "hpRegenPctPerMin": 10,
+      "maxPerCity": 2,
+      "names": [
+          "VOIDZILLA",
+          "King Bananas",
+          "Moth Queen",
+          "SIR STOMPS",
+          "Doom Turtle",
+          "CAPTAIN CRUSH",
+          "Gloomzilla",
+          "Princess Rampage",
+          "OLD MAN THUNDER",
+          "Sushi Destroyer",
+          "BARON VON BITE",
+          "Mega Noodle",
+          "QUEEN QUAKE",
+          "Turbo Tortoise",
+          "LORD LAVA",
+          "Biscuit Bandit",
+          "GENERAL GRRR",
+          "Madame Tsunami",
+          "KAIJU KEVIN",
+          "Duchess Doom",
+          "ROBO REX",
+          "Pickle Monster",
+          "SULTAN SMASH",
+          "Grannyzilla",
+          "CAPTAIN CHAOS",
+          "Moon Moth",
+          "BIG BAD BANANA",
+          "Doctor Stomp",
+          "EMPEROR EGG",
+          "Waffle Warrior",
+          "NIGHTMARE NANA",
+          "Sir Chompalot",
+          "QUEEN KONG JR",
+          "Panic Button",
+          "LORD OF SNACKS",
+          "Godzilla Auntie",
+          "MAJOR MAYHEM",
+          "Bubble Trouble",
+          "KING CRABCAKE",
+          "Volcano Vicky",
+          "SIR ROARSALOT",
+          "Donut Destroyer",
+          "MAMA QUAKE",
+          "Professor Pounce",
+          "CHIEF CHOMP",
+          "Lady Lava",
+          "BARON BUBBLES",
+          "Uncle Earthquake"
+      ],
+      "respawnMinutes": 10,
+      "stayMaxMinutes": 10,
+      "stayMinMinutes": 5,
+      "travelMinutes": 1.5
+  },
   "rules": {
     "bannedWords": [],
     "destroyedCityTimerMinutes": 5,
@@ -1013,6 +1078,27 @@ function sanitizeClientConfig(input){
   cfg.world.hostHeartbeatSec=cfgNum(cfg.world.hostHeartbeatSec,7,1,3600);
   cfg.world.progressFlushSec=cfgNum(cfg.world.progressFlushSec,5,1,3600);
   cfg.world.leaderboardSize=cfgInt(cfg.world.leaderboardSize,50,1,500);
+  /* v1.9.0 CPU roamers (config section; server document wins,
+     built-in defaults fill gaps for offline peer mode) */
+  cfg.roamers=isPlainObject(cfg.roamers)?cfg.roamers:{};
+  const rm=cfg.roamers,rmDef=DEFAULT_WORLD_CONFIG.roamers;
+  rm.enabled=cfgBool(rm.enabled,true);
+  rm.count=cfgInt(rm.count,rmDef.count,0,32);
+  rm.maxPerCity=cfgInt(rm.maxPerCity,rmDef.maxPerCity,0,16);
+  rm.birthDpSpreadPct=cfgNum(rm.birthDpSpreadPct,rmDef.birthDpSpreadPct,0,95);
+  rm.fallbackDp=cfgNum(rm.fallbackDp,rmDef.fallbackDp,0,1000000000);
+  rm.stayMinMinutes=cfgNum(rm.stayMinMinutes,rmDef.stayMinMinutes,.05,1440);
+  rm.stayMaxMinutes=cfgNum(rm.stayMaxMinutes,rmDef.stayMaxMinutes,rm.stayMinMinutes,1440);
+  rm.respawnMinutes=cfgNum(rm.respawnMinutes,rmDef.respawnMinutes,0,10080);
+  rm.travelMinutes=cfgNum(rm.travelMinutes,rmDef.travelMinutes,.05,1440);
+  rm.emptyCityFloorPct=cfgNum(rm.emptyCityFloorPct,rmDef.emptyCityFloorPct,0,100);
+  rm.emptyCityDamagePctPerMin=cfgNum(rm.emptyCityDamagePctPerMin,rmDef.emptyCityDamagePctPerMin,0,100);
+  rm.hpRegenPctPerMin=cfgNum(rm.hpRegenPctPerMin,rmDef.hpRegenPctPerMin,0,100);
+  rm.aggroRange=cfgNum(rm.aggroRange,rmDef.aggroRange,0,100000);
+  rm.names=(Array.isArray(rm.names)?rm.names:[])
+    .filter(n=>typeof n==='string'&&n.trim())
+    .map(n=>n.trim().replace(/\s+/g,' ').slice(0,24)).slice(0,200);
+  if(!rm.names.length)rm.names=rmDef.names.slice();
   cfg.liveops=isPlainObject(cfg.liveops)?cfg.liveops:{};
   cfg.liveops.announcement=typeof cfg.liveops.announcement==='string'
     ?cfg.liveops.announcement.slice(0,240):'';

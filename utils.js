@@ -1,4 +1,4 @@
-/* Kaiju World v1.8.0 — utils.js: helpers */
+/* Kaiju World v1.9.0 — utils.js: helpers */
 "use strict";
 addEventListener('error',e=>{const d=document.getElementById('err');d.style.display='block';d.textContent='⚠️ '+(e.message||'error');});
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;

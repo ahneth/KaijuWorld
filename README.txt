@@ -1,3 +1,131 @@
+KAIJU WORLD v1.9.0 — CPU ROAMERS + UNIQUE NAMES (NEW SMALL WORKERS)
+====================================================================
+Upload the root files AND the whole images/ folder to GitHub Pages /
+your web server over HTTPS, overwriting the old release. Code files
+keep their stable flat filenames; all images stay in images/.
+
+IMPORTANT — kaiju-world-api STAYS UNTOUCHED (v1.2.0)
+--------------------------------------------------------------------
+Do NOT paste anything into the existing kaiju-world-api Worker.
+New features live in TWO NEW small workers sharing the same D1
+database (separate server zip KaijuWorldServer_1.9.0):
+  1. kaiju-names-api    — unique-name check only (tiny paste)
+  2. kaiju-roamers-api  — CPU roamers only
+Create each as a Hello World worker with exactly that name, paste
+its worker-*-paste.js, bind the SAME D1 database as DB, Deploy.
+Full steps in the server zip README-DEPLOY.txt. No SQL needed.
+Until they are deployed the game still works: name check says
+unavailable, and LOCAL roamers roam instead of server roamers.
+world-config.js already points at:
+  https://kaiju-names-api.kneth-vpn.workers.dev
+  https://kaiju-roamers-api.kneth-vpn.workers.dev
+(edit those two lines only if your workers.dev subdomain differs)
+
+WHAT'S NEW
+--------------------------------------------------------------------
+- 7 WILD CPU ROAMERS (config roamers.count, 6-8 by design) roam
+  the permanent world forever, max 2 per city, and a city holds
+  4 kaiju TOTAL counting players + CPU (ENTER blocks when full).
+- Born with DP random within +/-30% of the average DP of players
+  ONLINE (one player online = that player is the average; nobody
+  online = leaderboard average, then 1000). Random species,
+  colour and fun/scary name that never collides with a player
+  kaiju or another roamer. Look for the CPU badge on globe pins,
+  city card, Players tab and city HUD. Never on the leaderboard.
+- Stay 5-10 minutes per city, then glide across the globe to a
+  nearby city (tap the gliding icon to follow). Alone, they
+  slowly smash the city but never below 60% standing, then leave.
+  If a player enters, they LOCK IN and fight to the death: smash
+  buildings, beam/HIT/STOMP/special, no fleeing. If all players
+  leave and the roamer lives, its stay timer restarts.
+- DP transfer both ways: kill one, gain 20% of its DP; it kills
+  you, IT gains your 20% and grows into a nemesis. Dead roamer is
+  reborn fully re-rolled after 10 minutes.
+- HP regen +10%/min while travelling/off-screen (timestamp maths
+  on the roamers worker — almost no processing cost), enter
+  cities at current HP.
+- LOCAL ROAMERS in offline peer mode too, same rules simplified
+  (also the fallback if kaiju-roamers-api is unreachable).
+- UNIQUE NAMES via kaiju-names-api: live check while typing,
+  taken names blocked at CREATE & PLAY, case-insensitive, living
+  roamer names count as taken, existing duplicates grandfathered.
+  Honest note: create itself still goes to the untouched main
+  worker, which does not validate names, so two phones creating
+  the same name in the same second could both succeed (tiny race).
+- Everyone should update to v1.9.0: an old-version city host
+  cannot simulate roamers for the room.
+
+UPDATE CHECK
+--------------------------------------------------------------------
+Title shows v1.9.0. Globe: city rows/pins show CPU occupants,
+Players tab lists "CPU Roamers (7 wild)" separately, Board note
+says roamers never rank. Enter a city with a roamer: HUD shows
+2/4 (1 CPU) and the roamer smashes/fights. Create screen: type an
+existing kaiju name — after kaiju-names-api deploy it must say
+"already taken". Installed app not updating? Refresh once in a
+Chrome tab (service worker then auto-updates future releases).
+
+PREVIOUS NOTES (v1.8.1 and earlier) — kept below
+====================================================================
+KAIJU WORLD v1.8.1 — DECLUTTERED GLOBE + ? HELP + UNIQUE NAMES
+====================================================================
+Upload the root files AND the whole images/ folder to GitHub Pages /
+your web server over HTTPS, overwriting the old release. Code files
+keep their stable flat filenames; all images stay in images/.
+
+IMPORTANT — ONE WORKER PASTE FOR UNIQUE NAMES
+--------------------------------------------------------------------
+Kaiju names are now unique in the permanent world. That needs the
+server update KaijuWorldServer_1.2.1 (separate zip): paste its
+worker-paste.js into the Cloudflare Worker kaiju-world-api and
+Deploy (one paste, zero indentation, no SQL required — the Worker
+adds the name column/index and grandfathers existing duplicates
+by itself; nobody is deleted). Until you deploy it, the game
+honestly shows "name check needs the world server update" on the
+create screen and still lets you hatch. After deploying, check
+https://kaiju-world-api.kneth-vpn.workers.dev/api/health says
+"version":"1.2.1".
+
+WHAT'S NEW
+--------------------------------------------------------------------
+- DECLUTTERED WORLD MAP: the banner shrank and now floats over
+  the top of the globe instead of taking its own row, so the
+  globe is bigger. Sections below (selected city, your kaiju,
+  tabs, city/board/players lists) use smaller fonts and tighter
+  padding — still readable, still tappable.
+- PLAIN GLOBE PINS: pins no longer show every city's landmark
+  icon. A pin is just dot + city name + % standing (plus mini
+  kaiju icons when somebody is inside). The landmark icon shows
+  enlarged on the SELECTED pin and in the selected-city card.
+- ? HELP BUTTON: the explanation left the globe page. A ? button
+  at the top-right of the TITLE page and the KAIJU SELECTION page
+  opens the full explanation as a scrollable popup dialogue
+  (close with ✕, "Got it!", backdrop tap or Escape). Tapping ?
+  never triggers tap-to-continue.
+- UNIQUE KAIJU NAMES (case-insensitive): creating a kaiju checks
+  the name live as you type ("✅ available" / "🚫 already taken"),
+  checks again when you tap CREATE & PLAY, and the server refuses
+  a taken name at create time (409 name_taken) — two phones
+  racing for one name cannot both hatch. Your own phone's kaiju
+  names are blocked instantly too. Kaiju that already shared a
+  name (e.g. two PapaKONG) keep theirs and all their DP —
+  grandfathered, nobody deleted. Deleting a kaiju frees its name.
+- No gameplay, DP, city, balance or config changes.
+
+UPDATE CHECK
+--------------------------------------------------------------------
+After uploading (root files + images/ folder): title shows v1.8.1
+with a ? at top-right; selection shows ? too; the globe banner
+floats small over the globe top, pins are dot+name only, tapping
+a city shows its landmark icon on the pin and card, and no
+explanation section sits under the lists. Type an existing kaiju
+name on the create screen: after the Worker v1.2.1 deploy it must
+say "already taken" and block CREATE & PLAY. Installed app not
+updating? Refresh once in a Chrome tab (the service worker then
+auto-updates future releases).
+
+PREVIOUS NOTES (v1.8.0 and earlier) — kept below
+====================================================================
 KAIJU WORLD v1.8.0 — PAINTED KAIJU + CITY ICONS, IMAGES FOLDER
 ====================================================================
 Upload the root files AND the whole images/ folder to GitHub Pages /

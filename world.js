@@ -1,4 +1,4 @@
-/* Kaiju World v1.8.0 — world.js: 3D globe + city scene (title is a painted poster) */
+/* Kaiju World v1.9.0 — world.js: 3D globe + city scene (title is a painted poster) */
 "use strict";
 function buildBoat(x,y,s,hull,sail){
   const g=new THREE.Group();
@@ -512,6 +512,15 @@ const _pinV=new THREE.Vector3(),_camDir=new THREE.Vector3();
 function globeProjectPin(key,boxW,boxH){
   const ll=CITY_LATLON[key];
   _pinV.copy(latLonVec(ll.lat,ll.lon,GLOBE_R*1.005));
+  globeGroup.localToWorld(_pinV);
+  _camDir.copy(globeCamera.position).normalize();
+  const facing=_pinV.clone().normalize().dot(_camDir);
+  const p=_pinV.clone().project(globeCamera);
+  return{x:(p.x*.5+.5)*boxW,y:(-p.y*.5+.5)*boxH,facing};
+}
+/* project any lat/lon (travelling CPU roamer glide) */
+function globeProjectLatLon(lat,lon,boxW,boxH){
+  _pinV.copy(latLonVec(lat,lon,GLOBE_R*1.02));
   globeGroup.localToWorld(_pinV);
   _camDir.copy(globeCamera.position).normalize();
   const facing=_pinV.clone().normalize().dot(_camDir);

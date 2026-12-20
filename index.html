@@ -9,26 +9,28 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.8.0"/>
-<link rel="stylesheet" href="style.css?v=1.8.0"/>
-<link rel="preload" as="image" href="images/title-poster.jpg?v=1.8.0"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.9.0"/>
+<link rel="stylesheet" href="style.css?v=1.9.0"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.9.0"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="images/title-poster.jpg?v=1.8.0" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.9.0" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
-  <div class="title-ver">v1.8.0</div>
+  <button id="btn-help-title" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
+  <div class="title-ver">v1.9.0</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
 <!-- ============ KAIJU SELECTION (config-driven species/colours) ============ -->
 <section id="screen-start" class="screen" hidden>
+  <button id="btn-help-select" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.8.0" alt="KAIJU WORLD — cracked lava-stone logo with a mini dinosaur kaiju, Mothra and planet Earth"/></h1>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.9.0" alt="KAIJU WORLD — cracked lava-stone logo with a mini dinosaur kaiju, Mothra and planet Earth"/></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
@@ -47,6 +49,7 @@
       <div class="create-title" id="create-title">✨ Create your kaiju</div>
       <label class="field-label" for="input-name">Kaiju name</label>
       <input id="input-name" type="text" maxlength="16" placeholder="e.g. GODZZZ" autocomplete="off"/>
+      <div id="name-check" class="name-check" aria-live="polite" hidden></div>
       <div class="field-label">Pick your kaiju</div>
       <div id="species-row" class="species-row" role="radiogroup" aria-label="Kaiju species"></div>
       <div id="species-moves" class="species-moves" aria-live="polite"></div>
@@ -59,7 +62,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.8.0</div>
+    <div class="ver">v1.9.0</div>
   </div>
 </section>
 
@@ -74,12 +77,249 @@
   </div>
 </div>
 
+<!-- explanation popup (? button on title + selection) -->
+<div id="help-modal" class="modal help-modal" hidden role="dialog" aria-modal="true" aria-labelledby="help-title">
+  <div class="modal-box help-box">
+    <div class="help-head">
+      <div id="help-title" class="help-title">How Kaiju World works</div>
+      <button id="btn-help-close" class="help-close" type="button" aria-label="Close explanation">✕</button>
+    </div>
+    <div class="about-body help-body" tabindex="0" aria-label="How Kaiju World works — scroll for more">
+      <p>Smash buildings, landmarks and army units to earn <b>Destruction Points (DP)</b>.
+      DP levels your kaiju up — each level needs much more DP than the last. Your kaiju grows
+      <b>0.5% bigger per level</b>, up to <b>Level 200 MAX</b> (about double size!).</p>
+      <p>If another kaiju kills you, you lose <b>20% of your DP</b> and the killer gains it. You might even drop levels!
+      A defeated kaiju revives on the globe at <b>50% HP</b>. HP is <b>kept when you leave a city</b> —
+      leave at 37%, arrive on the globe at 37% — and regenerates on the globe at
+      <b>+10% per minute</b> (50% → 100% in 5 minutes, even while the app is closed).
+      Entering a city before you are full means starting at your current HP, so rest up or risk it!</p>
+      <p>In a city: <b>👣 STOMP</b> crushes buildings and landmarks but only tickles kaiju.
+      <b>👊 HIT</b> is the opposite — big damage to kaiju, and it can swat jets and helicopters out of the sky,
+      but barely scratches buildings. Tap <b>🔥 BEAM</b> for a quick blast, hold to charge.
+      Buttons sit in a tilted diamond: <b>BEAM top, HIT left, ROAR right, STOMP bottom</b>.</p>
+      <p>Cities are <b>2× wider and 2× longer</b> than the original map (we tried 3× — too big, hehe)
+      and buildings and landmarks are much tougher — a normal building
+      takes <b>2 stomps</b>, and a landmark is a big project worth <b>300 DP</b>. You can only
+      <b>leave a city at its glowing green edge</b> — follow the edge compass at the top of the screen.</p>
+      <p><b>Drag the globe</b> to spin it and tap a city pin. Mini kaiju icons on a pin show
+      <b>who is inside that city</b> right now — their species and colour! Each city holds
+      <b>max 4 kaiju</b> for now.</p>
+      <p><b>The permanent world:</b> a tiny Cloudflare server remembers kaiju, DP, city damage
+      and the <b>all-time leaderboard</b>, so the world keeps living even when everybody goes
+      offline — cities keep rebuilding while nobody watches. Watch the status pill:
+      <b>“🌍 Permanent world”</b> means you are in it. If the server cannot be reached, the pill
+      says <b>“Offline world (peer mode)”</b> and the game still works player-to-player with
+      built-in defaults.</p>
+      <p><b>Flexible world config (new in v1.2.0):</b> species, cities, colours, DP,
+      combat, army, recovery, announcements, maintenance and feature switches live in one
+      nested <b>JSON document</b> in the database — like markup, not fixed columns. Adding a
+      species or city later only edits that document; the Worker code does not change.
+      A brand-new species gets a generic winged model in your colour, and a brand-new city
+      gets a generated layout with landmarks, until custom art is added. Announcements and
+      maintenance messages appear on the selection screen and globe.</p>
+      <p><b>Version note:</b> v1.2.0 can still meet v1.1.x players for the original
+      species/cities. Before switching on a config-only species or city for everyone, the
+      world owner should raise <b>minimumGameVersion</b> to <b>1.5.0</b> in the config so
+      older games are asked to update instead of meeting a kaiju or city they cannot draw.
+      (The package README has step-by-step D1 SQL — STEP 1 to 11, one small
+      paste at a time — that registers all 20 cities and both new species,
+      swaps Melbourne out for Sydney and raises the minimum version.
+      No Worker re-paste. The old one-paste version hit D1's
+      “too many terms in compound SELECT” limit, so do not use it.
+      <b>D1 console tip:</b> UPDATE statements always answer
+      “This query returned no data” — that is normal, not an error.
+      Only the final SELECT shows a result row. If the check shows
+      20 cities but only 4 species and minimum version 1.3.0, the
+      console only ran the first part of the paste — run the small
+      <b>KaijuWorld-SQL-fix-species.txt</b> instead (adds Mothra +
+      Kong, sets minimum version 1.5.0, safe to re-run).</p>
+      <p><b>Your kaiju live on this phone</b> (config limit, 6 by default). Tap the title to reach the
+      <b>kaiju selection screen</b>: tap a card to play, <b>CREATE NEW</b> for another kaiju,
+      🗑️ to delete one forever (it also leaves the leaderboard). On the globe,
+      <b>⇄ Kaiju</b> takes you back to selection. Lose the phone = lose the kaiju, so look
+      after them! The permanent world started <b>fresh</b>: cities at 100%, leaderboard empty,
+      old DP did not carry over.</p>
+      <p><b>Landmarks tower over the city</b> now, with a golden ring at their base and a
+      ⭐ name label — skyscraper landmarks are taller than every normal tower. Smash one for
+      <b>300 DP</b>!</p>
+      <p>The first player into a city is its <b>👑 host</b> and the second is the
+      <b>🌙 shadow host</b>, keeping a live copy of the city ready. If the host leaves,
+      dies or disconnects, the shadow becomes host <b>instantly</b> — just a
+      <b>“👑 name is now host”</b> message, no reconnecting, keep stomping.
+      (Cities with an older-version kaiju use the classic few-seconds
+      “Host left — reconnecting…” handover until everyone updates.)
+      Cities only rebuild while <b>empty</b>: full repairs take 30 minutes. The green bar shows how much of the city is standing.</p>
+      <p>Anyone with the game link can join — no account, no password. City fighting itself
+      still travels directly between players' phones; the server is only the world's memory
+      and phone book (who is online, who hosts each city).</p>
+      <p><b>Two new kaiju (v1.5.0):</b> <b>MOTHRA</b> hovers above
+      the streets (tank shells mostly miss, jets still bite), wing-slaps
+      flyers, and her charged <b>SCALE CLOUD</b> flies fast and flat
+      into a poison patch that keeps hurting and <b>slows</b> rival
+      kaiju — but she is fragile and weak to HIT. <b>KING KONG</b>
+      is the very fast ape grappler: biggest <b>double fist slam</b>,
+      no beam — he rips up a <b>building chunk</b> and hurls it fast
+      and flat, and his <b>CHEST BEAT</b> pumps a
+      <b>soft pulsing red glow</b> with
+      <b>+25% attack and +22% speed</b> while it lasts.
+      Six species total now!</p>
+      <p><b>🌍 20 cities (v1.5.0):</b> Sydney (Melbourne was a mix-up —
+      sorry, Melbourne! 🦘), Honolulu, Dubai, Buenos Aires,
+      Cape Town, Mexico City, Singapore, Cairo, Rio de Janeiro,
+      Delhi, Seoul, Beijing, Moscow and Rome join the globe —
+      each with its real river/coast, districts and landmarks (Opera House
+      sails + Harbour Bridge, Diamond Head + Waikiki, Burj Khalifa + Palm
+      Jumeirah, Obelisco + La Boca, Table Mountain, Ángel + Zócalo, Marina
+      Bay Sands + Supertrees, Giza Pyramids, Christ the Redeemer, Lotte World
+      Tower, Forbidden City, St Basil's, Colosseum…). Every continent covered
+      now — spin the globe or pick from the Cities list.</p>
+      <p><b>🏚️ Destroyed-city countdown + rebuilding gate (v1.3.0):</b>
+      when a city reaches <b>100% destroyed</b> (0% standing, every building
+      and landmark down) a <b>5:00 countdown</b> starts for everyone inside.
+      At zero, <b>all kaiju are ejected to the globe</b> — DP and HP kept, no
+      death penalty — and the empty city regrows from 0%. A city below
+      <b>25% rebuilt</b> cannot be entered (🔒 on its pin and card) until it
+      recovers to 25%. Kaiju already inside are never ejected by the gate,
+      only by the countdown. Both numbers live in the config document
+      (<b>rules.destroyedCityTimerMinutes</b> / <b>rules.minEnterRecoveryPct</b>,
+      0 switches either off).</p>
+      <p><b>v1.2.1 DP fix:</b> DP no longer resets when you leave a city.
+      The host's progress report was sending your DP gain and your HP as
+      two separate entries for the same kaiju, and the second one
+      overwrote the first on the server — so the globe adopted the old
+      DP (zero for a fresh kaiju). Reports now merge into one entry per
+      kaiju, and the globe never rewinds DP the server has not seen yet.
+      Game files only — no Worker update needed.</p>
+      <p><b>🎨 New title poster (v1.5.1):</b> the polygon-drawn title is gone —
+      the game now opens on a painted poster, lava-cracked stone logo and all,
+      with a slow zoom, twinkling stars and a pulsing TAP TO CONTINUE.
+      Tap it to roar and pick your kaiju, same as before.</p>
+      <p><b>v1.5.2 fixes:</b> a 2nd kaiju no longer vanishes from
+      the selection screen — if the permanent world has not confirmed
+      it yet (for example Kong/Mothra before the species SQL is run),
+      it stays as a <b>📱 phone-only · ⏳ unsynced</b> card with the
+      reason shown, and syncs by itself once the world config knows
+      its species. Kong also got his red chest-beat aura, a faster
+      flatter chunk throw, and agile-ape speed. If your world config
+      already lists Kong at the old speed 168, run the small
+      speed SQL in the package README to set him to 190.</p>
+      <p><b>v1.5.3 invisible-kaiju fix:</b> if the permanent
+      world held kaiju the selection screen was not showing
+      (phone said 1/6 but creating said “already has 6 kaiju”),
+      they are back. The kaiju list is now always fetched fresh
+      — never from a cache — every server kaiju becomes a card,
+      and if creating ever hits the cap the game re-fetches and
+      lists all your kaiju so you can delete one to make room.
+      No kaiju can hide and block a slot any more.</p>
+      <p><b>v1.5.4 list-load fix:</b> the world really held
+      <b>6 active kaiju</b> for the phone (PapaGODZ, two PapaKONG,
+      PapaGHID, PapaMOTH, PapaKING — all on the leaderboard), but
+      the kaiju-list request could fail silently on a slow
+      connection, selection kept its old 1-card copy, and the
+      game wrongly said “Found all 1 kaiju — delete one”. The
+      list now retries with a longer timeout, the device
+      registration is not repeated before every call, selection
+      keeps retrying in the background and says plainly when
+      the list has not loaded, and “delete one” is only said
+      when the full list really loaded. No Worker change and
+      no SQL needed — deleted kaiju never counted towards the
+      6 cap.</p>
+      <p><b>🔥 v1.5.5 lava banner:</b> a wide cracked lava-stone
+      <b>KAIJU WORLD</b> banner (mini Godzilla, Mothra and Earth,
+      matching the title poster) now tops both the kaiju
+      selection screen and the world globe page. The globe
+      shrinks a little to make room — pins, city card and tabs
+      all stay put. The banner lives in the <b>images/</b> folder since v1.8.0.</p>
+      <p><b>✨ v1.6.0 borderless interface:</b> the thick coloured
+      borders around every section are gone. Selection, creation,
+      the globe and the city HUD now use soft layered glass
+      surfaces, gentle shadows, segmented tabs and slim bars —
+      same game, calmer and more professional. No gameplay,
+      DP, city or server changes, and no SQL needed.</p>
+      <p><b>v1.6.1 speed-for-HP rebalance:</b> Kong's red rings
+      are gone — just a <b>soft pulsing red glow</b> — and the bumps
+      on his back are removed for a smooth ape back, and he now
+      <b>knuckle-walks hunched over</b> with his fists in front
+      (chest beat rises upright, then back to the hunch). <b>Kong SPEED
+      255, HP 8,200</b> and <b>Mothra SPEED 285 (fastest), HP
+      6,800</b>: much faster, much lower HP than the others.
+      Mothra's <b>SCALE CLOUD</b> now throws fast and flat like
+      Kong's chunk instead of lobbing far away, and her
+      <b>STOMP is a real body slam</b> — she dives from hover,
+      slams the ground with a shockwave, then climbs back up.
+      Existing kaiju keep their HP %; only the max changes.
+      Permanent-world owners: run the small pure-SQL snippet in
+      the package README once so the live config matches.</p>
+      <p><b>🌙 v1.7.0 shadow host (hot standby):</b> the second kaiju
+      into a city is now the <b>shadow host</b> 🌙 — connected to
+      everyone, receiving every input and every city update in real
+      time, silently keeping a live copy of the city ready. If the
+      👑 host leaves, dies or crashes, the shadow takes over in a
+      blink: no reconnecting, no frozen kaiju, buildings/DP/countdown
+      exactly as they were, and the next player becomes the new
+      shadow. Watch for 👑 = host and 🌙 = shadow in the player
+      list. Cities with an older-version kaiju use the classic
+      handover until everyone updates. No SQL, no Worker change.</p>
+      <p><b>v1.8.0 painted icons + images folder:</b> kaiju emoji are
+      gone — the six kaiju are now fierce SD lava-medallion icons
+      (angry eyes, battle poses) on selection cards, the create
+      screen, globe pins, leaderboard, players and the city HUD,
+      with your colour as the ring around the medallion. All
+      <b>20 cities</b> got square landmark icons too (Statue of
+      Liberty, Tokyo Tower + Fuji, Bank of China tower, Eiffel
+      Tower, Big Ben + London Eye, Golden Gate, Pyramids + Sphinx,
+      Christ the Redeemer, India Gate + Lotus Temple, palace +
+      Lotte Tower, Forbidden City + CCTV, St Basil's, Colosseum,
+      Opera House + Harbour Bridge, Diamond Head + Waikiki, Burj
+      Khalifa, Obelisco + La Boca, Table Mountain, Ángel + cathedral,
+      Marina Bay Sands + Merlion) — see them on the globe pins,
+      city list and selected-city card. Every image (title poster,
+      banner, desktop/home-screen icons and all 26 new icons) now
+      lives in one <b>images/</b> folder; code files stay flat.
+      Config-only species/cities still fall back to their emoji
+      until art is added. No SQL, no Worker change.</p>
+      <p><b>v1.8.1 decluttered globe:</b> the world page was getting crowded, so the banner shrank and now floats over the top of the globe, the sections below use smaller fonts, and globe pins show only the <b>pin + city name + % standing</b> (plus mini kaiju icons when somebody is inside). The city's landmark icon appears on the <b>selected</b> pin and its card. This explanation moved off the globe page — tap the <b>?</b> button at the top-right of the title or kaiju selection page to read it any time. Kaiju names are now <b>unique in the permanent world</b> (case-insensitive): creating a kaiju checks the name live as you type and again when you hatch, so no two kaiju share a name. Kaiju that already shared a name keep theirs — nobody gets deleted.</p>
+      <p><b>🤖 v1.9.0 CPU ROAMERS:</b> <b>7 wild CPU kaiju</b> now roam
+      the world forever (config <b>roamers.count</b>, 6–8 by design), max
+      <b>2 per city</b>, and a city holds <b>4 kaiju total</b> counting
+      players + CPU. A roamer is born with DP randomly within
+      <b>±30% of the average DP of players online</b> (one player online =
+      that player is the average), a random species and colour, and a
+      fun/scary name that never collides with a player kaiju's name —
+      look for the <b>🤖 CPU</b> badge on the globe, in the Players tab
+      and in the city HUD. Roamers stay <b>5–10 minutes</b> per city,
+      glide across the globe to a nearby city (tap the gliding icon to
+      follow), and slowly smash empty cities — but never below
+      <b>60% standing</b>, then they move on. If you enter their city
+      they <b>lock in and fight to the death</b>: buildings, beam/HIT/
+      STOMP/special, no fleeing. Kill one and you gain <b>20% of its
+      DP</b>; if it kills you, <b>it gains your 20%</b> and grows into a
+      nemesis. A dead roamer is <b>reborn fully re-rolled after 10
+      minutes</b>. Roamers regen <b>+10% HP/min</b> while travelling or
+      off-screen (timestamp maths on the server — almost no processing
+      cost) and enter cities at their current HP. They
+      <b>never appear on the leaderboard</b>. Server side this is a
+      <b>new separate worker</b> (<b>kaiju-roamers-api</b>, same
+      database) — the original kaiju-world-api worker stays
+      untouched. Unique-name checking is its own tiny worker too
+      (<b>kaiju-names-api</b>). If either is unreachable the game
+      still works: name check says unavailable and local roamers
+      roam instead. Offline peer mode runs local roamers with the
+      same rules.</p>
+      <p class="ver-line">Kaiju World v1.9.0</p>
+      
+    </div>
+    <button id="btn-help-done" class="ghost-btn" type="button">Got it! 🦖</button>
+  </div>
+</div>
+
 <!-- ============ WORLD GLOBE ============ -->
 <section id="screen-world" class="screen" hidden>
-  <div class="world-banner-wrap"><img class="kw-banner world-banner" src="images/banner.jpg?v=1.8.0" alt="KAIJU WORLD — cracked lava-stone logo"/></div>
   <div class="world-layout">
     <div class="map-pane">
+      <div class="world-banner-wrap" aria-hidden="true"><img class="kw-banner world-banner" src="images/banner.jpg?v=1.9.0" alt=""/></div>
       <div id="map-box" class="map-box" aria-label="3D globe — drag to spin, tap a city pin">
+        <div id="roamer-layer"></div>
         <div id="pin-layer"></div>
         <div id="net-status" class="net-status">Connecting…</div>
         <button id="btn-net-retry" class="net-retry" type="button" hidden>↻ RETRY JOIN</button>
@@ -118,205 +358,6 @@
       <div id="tab-cities" class="tab-page"></div>
       <div id="tab-board" class="tab-page" hidden></div>
       <div id="tab-players" class="tab-page" hidden></div>
-      <details class="about">
-        <summary>How Kaiju World works</summary>
-        <div class="about-body" tabindex="0" aria-label="How Kaiju World works — scroll for more">
-        <p>Smash buildings, landmarks and army units to earn <b>Destruction Points (DP)</b>.
-        DP levels your kaiju up — each level needs much more DP than the last. Your kaiju grows
-        <b>0.5% bigger per level</b>, up to <b>Level 200 MAX</b> (about double size!).</p>
-        <p>If another kaiju kills you, you lose <b>20% of your DP</b> and the killer gains it. You might even drop levels!
-        A defeated kaiju revives on the globe at <b>50% HP</b>. HP is <b>kept when you leave a city</b> —
-        leave at 37%, arrive on the globe at 37% — and regenerates on the globe at
-        <b>+10% per minute</b> (50% → 100% in 5 minutes, even while the app is closed).
-        Entering a city before you are full means starting at your current HP, so rest up or risk it!</p>
-        <p>In a city: <b>👣 STOMP</b> crushes buildings and landmarks but only tickles kaiju.
-        <b>👊 HIT</b> is the opposite — big damage to kaiju, and it can swat jets and helicopters out of the sky,
-        but barely scratches buildings. Tap <b>🔥 BEAM</b> for a quick blast, hold to charge.
-        Buttons sit in a tilted diamond: <b>BEAM top, HIT left, ROAR right, STOMP bottom</b>.</p>
-        <p>Cities are <b>2× wider and 2× longer</b> than the original map (we tried 3× — too big, hehe)
-        and buildings and landmarks are much tougher — a normal building
-        takes <b>2 stomps</b>, and a landmark is a big project worth <b>300 DP</b>. You can only
-        <b>leave a city at its glowing green edge</b> — follow the edge compass at the top of the screen.</p>
-        <p><b>Drag the globe</b> to spin it and tap a city pin. Mini kaiju icons on a pin show
-        <b>who is inside that city</b> right now — their species and colour! Each city holds
-        <b>max 4 kaiju</b> for now.</p>
-        <p><b>The permanent world:</b> a tiny Cloudflare server remembers kaiju, DP, city damage
-        and the <b>all-time leaderboard</b>, so the world keeps living even when everybody goes
-        offline — cities keep rebuilding while nobody watches. Watch the status pill:
-        <b>“🌍 Permanent world”</b> means you are in it. If the server cannot be reached, the pill
-        says <b>“Offline world (peer mode)”</b> and the game still works player-to-player with
-        built-in defaults.</p>
-        <p><b>Flexible world config (new in v1.2.0):</b> species, cities, colours, DP,
-        combat, army, recovery, announcements, maintenance and feature switches live in one
-        nested <b>JSON document</b> in the database — like markup, not fixed columns. Adding a
-        species or city later only edits that document; the Worker code does not change.
-        A brand-new species gets a generic winged model in your colour, and a brand-new city
-        gets a generated layout with landmarks, until custom art is added. Announcements and
-        maintenance messages appear on the selection screen and globe.</p>
-        <p><b>Version note:</b> v1.2.0 can still meet v1.1.x players for the original
-        species/cities. Before switching on a config-only species or city for everyone, the
-        world owner should raise <b>minimumGameVersion</b> to <b>1.5.0</b> in the config so
-        older games are asked to update instead of meeting a kaiju or city they cannot draw.
-        (The package README has step-by-step D1 SQL — STEP 1 to 11, one small
-        paste at a time — that registers all 20 cities and both new species,
-        swaps Melbourne out for Sydney and raises the minimum version.
-        No Worker re-paste. The old one-paste version hit D1's
-        “too many terms in compound SELECT” limit, so do not use it.
-        <b>D1 console tip:</b> UPDATE statements always answer
-        “This query returned no data” — that is normal, not an error.
-        Only the final SELECT shows a result row. If the check shows
-        20 cities but only 4 species and minimum version 1.3.0, the
-        console only ran the first part of the paste — run the small
-        <b>KaijuWorld-SQL-fix-species.txt</b> instead (adds Mothra +
-        Kong, sets minimum version 1.5.0, safe to re-run).</p>
-        <p><b>Your kaiju live on this phone</b> (config limit, 6 by default). Tap the title to reach the
-        <b>kaiju selection screen</b>: tap a card to play, <b>CREATE NEW</b> for another kaiju,
-        🗑️ to delete one forever (it also leaves the leaderboard). On the globe,
-        <b>⇄ Kaiju</b> takes you back to selection. Lose the phone = lose the kaiju, so look
-        after them! The permanent world started <b>fresh</b>: cities at 100%, leaderboard empty,
-        old DP did not carry over.</p>
-        <p><b>Landmarks tower over the city</b> now, with a golden ring at their base and a
-        ⭐ name label — skyscraper landmarks are taller than every normal tower. Smash one for
-        <b>300 DP</b>!</p>
-        <p>The first player into a city is its <b>👑 host</b> and the second is the
-        <b>🌙 shadow host</b>, keeping a live copy of the city ready. If the host leaves,
-        dies or disconnects, the shadow becomes host <b>instantly</b> — just a
-        <b>“👑 name is now host”</b> message, no reconnecting, keep stomping.
-        (Cities with an older-version kaiju use the classic few-seconds
-        “Host left — reconnecting…” handover until everyone updates.)
-        Cities only rebuild while <b>empty</b>: full repairs take 30 minutes. The green bar shows how much of the city is standing.</p>
-        <p>Anyone with the game link can join — no account, no password. City fighting itself
-        still travels directly between players' phones; the server is only the world's memory
-        and phone book (who is online, who hosts each city).</p>
-        <p><b>Two new kaiju (v1.5.0):</b> <b>MOTHRA</b> hovers above
-        the streets (tank shells mostly miss, jets still bite), wing-slaps
-        flyers, and her charged <b>SCALE CLOUD</b> flies fast and flat
-        into a poison patch that keeps hurting and <b>slows</b> rival
-        kaiju — but she is fragile and weak to HIT. <b>KING KONG</b>
-        is the very fast ape grappler: biggest <b>double fist slam</b>,
-        no beam — he rips up a <b>building chunk</b> and hurls it fast
-        and flat, and his <b>CHEST BEAT</b> pumps a
-        <b>soft pulsing red glow</b> with
-        <b>+25% attack and +22% speed</b> while it lasts.
-        Six species total now!</p>
-        <p><b>🌍 20 cities (v1.5.0):</b> Sydney (Melbourne was a mix-up —
-        sorry, Melbourne! 🦘), Honolulu, Dubai, Buenos Aires,
-        Cape Town, Mexico City, Singapore, Cairo, Rio de Janeiro,
-        Delhi, Seoul, Beijing, Moscow and Rome join the globe —
-        each with its real river/coast, districts and landmarks (Opera House
-        sails + Harbour Bridge, Diamond Head + Waikiki, Burj Khalifa + Palm
-        Jumeirah, Obelisco + La Boca, Table Mountain, Ángel + Zócalo, Marina
-        Bay Sands + Supertrees, Giza Pyramids, Christ the Redeemer, Lotte World
-        Tower, Forbidden City, St Basil's, Colosseum…). Every continent covered
-        now — spin the globe or pick from the Cities list.</p>
-        <p><b>🏚️ Destroyed-city countdown + rebuilding gate (v1.3.0):</b>
-        when a city reaches <b>100% destroyed</b> (0% standing, every building
-        and landmark down) a <b>5:00 countdown</b> starts for everyone inside.
-        At zero, <b>all kaiju are ejected to the globe</b> — DP and HP kept, no
-        death penalty — and the empty city regrows from 0%. A city below
-        <b>25% rebuilt</b> cannot be entered (🔒 on its pin and card) until it
-        recovers to 25%. Kaiju already inside are never ejected by the gate,
-        only by the countdown. Both numbers live in the config document
-        (<b>rules.destroyedCityTimerMinutes</b> / <b>rules.minEnterRecoveryPct</b>,
-        0 switches either off).</p>
-        <p><b>v1.2.1 DP fix:</b> DP no longer resets when you leave a city.
-        The host's progress report was sending your DP gain and your HP as
-        two separate entries for the same kaiju, and the second one
-        overwrote the first on the server — so the globe adopted the old
-        DP (zero for a fresh kaiju). Reports now merge into one entry per
-        kaiju, and the globe never rewinds DP the server has not seen yet.
-        Game files only — no Worker update needed.</p>
-        <p><b>🎨 New title poster (v1.5.1):</b> the polygon-drawn title is gone —
-        the game now opens on a painted poster, lava-cracked stone logo and all,
-        with a slow zoom, twinkling stars and a pulsing TAP TO CONTINUE.
-        Tap it to roar and pick your kaiju, same as before.</p>
-        <p><b>v1.5.2 fixes:</b> a 2nd kaiju no longer vanishes from
-        the selection screen — if the permanent world has not confirmed
-        it yet (for example Kong/Mothra before the species SQL is run),
-        it stays as a <b>📱 phone-only · ⏳ unsynced</b> card with the
-        reason shown, and syncs by itself once the world config knows
-        its species. Kong also got his red chest-beat aura, a faster
-        flatter chunk throw, and agile-ape speed. If your world config
-        already lists Kong at the old speed 168, run the small
-        speed SQL in the package README to set him to 190.</p>
-        <p><b>v1.5.3 invisible-kaiju fix:</b> if the permanent
-        world held kaiju the selection screen was not showing
-        (phone said 1/6 but creating said “already has 6 kaiju”),
-        they are back. The kaiju list is now always fetched fresh
-        — never from a cache — every server kaiju becomes a card,
-        and if creating ever hits the cap the game re-fetches and
-        lists all your kaiju so you can delete one to make room.
-        No kaiju can hide and block a slot any more.</p>
-        <p><b>v1.5.4 list-load fix:</b> the world really held
-        <b>6 active kaiju</b> for the phone (PapaGODZ, two PapaKONG,
-        PapaGHID, PapaMOTH, PapaKING — all on the leaderboard), but
-        the kaiju-list request could fail silently on a slow
-        connection, selection kept its old 1-card copy, and the
-        game wrongly said “Found all 1 kaiju — delete one”. The
-        list now retries with a longer timeout, the device
-        registration is not repeated before every call, selection
-        keeps retrying in the background and says plainly when
-        the list has not loaded, and “delete one” is only said
-        when the full list really loaded. No Worker change and
-        no SQL needed — deleted kaiju never counted towards the
-        6 cap.</p>
-        <p><b>🔥 v1.5.5 lava banner:</b> a wide cracked lava-stone
-        <b>KAIJU WORLD</b> banner (mini Godzilla, Mothra and Earth,
-        matching the title poster) now tops both the kaiju
-        selection screen and the world globe page. The globe
-        shrinks a little to make room — pins, city card and tabs
-        all stay put. The banner lives in the <b>images/</b> folder since v1.8.0.</p>
-        <p><b>✨ v1.6.0 borderless interface:</b> the thick coloured
-        borders around every section are gone. Selection, creation,
-        the globe and the city HUD now use soft layered glass
-        surfaces, gentle shadows, segmented tabs and slim bars —
-        same game, calmer and more professional. No gameplay,
-        DP, city or server changes, and no SQL needed.</p>
-        <p><b>v1.6.1 speed-for-HP rebalance:</b> Kong's red rings
-        are gone — just a <b>soft pulsing red glow</b> — and the bumps
-        on his back are removed for a smooth ape back, and he now
-        <b>knuckle-walks hunched over</b> with his fists in front
-        (chest beat rises upright, then back to the hunch). <b>Kong SPEED
-        255, HP 8,200</b> and <b>Mothra SPEED 285 (fastest), HP
-        6,800</b>: much faster, much lower HP than the others.
-        Mothra's <b>SCALE CLOUD</b> now throws fast and flat like
-        Kong's chunk instead of lobbing far away, and her
-        <b>STOMP is a real body slam</b> — she dives from hover,
-        slams the ground with a shockwave, then climbs back up.
-        Existing kaiju keep their HP %; only the max changes.
-        Permanent-world owners: run the small pure-SQL snippet in
-        the package README once so the live config matches.</p>
-        <p><b>🌙 v1.7.0 shadow host (hot standby):</b> the second kaiju
-        into a city is now the <b>shadow host</b> 🌙 — connected to
-        everyone, receiving every input and every city update in real
-        time, silently keeping a live copy of the city ready. If the
-        👑 host leaves, dies or crashes, the shadow takes over in a
-        blink: no reconnecting, no frozen kaiju, buildings/DP/countdown
-        exactly as they were, and the next player becomes the new
-        shadow. Watch for 👑 = host and 🌙 = shadow in the player
-        list. Cities with an older-version kaiju use the classic
-        handover until everyone updates. No SQL, no Worker change.</p>
-        <p><b>v1.8.0 painted icons + images folder:</b> kaiju emoji are
-        gone — the six kaiju are now fierce SD lava-medallion icons
-        (angry eyes, battle poses) on selection cards, the create
-        screen, globe pins, leaderboard, players and the city HUD,
-        with your colour as the ring around the medallion. All
-        <b>20 cities</b> got square landmark icons too (Statue of
-        Liberty, Tokyo Tower + Fuji, Bank of China tower, Eiffel
-        Tower, Big Ben + London Eye, Golden Gate, Pyramids + Sphinx,
-        Christ the Redeemer, India Gate + Lotus Temple, palace +
-        Lotte Tower, Forbidden City + CCTV, St Basil's, Colosseum,
-        Opera House + Harbour Bridge, Diamond Head + Waikiki, Burj
-        Khalifa, Obelisco + La Boca, Table Mountain, Ángel + cathedral,
-        Marina Bay Sands + Merlion) — see them on the globe pins,
-        city list and selected-city card. Every image (title poster,
-        banner, desktop/home-screen icons and all 26 new icons) now
-        lives in one <b>images/</b> folder; code files stay flat.
-        Config-only species/cities still fall back to their emoji
-        until art is added. No SQL, no Worker change.</p>
-        <p class="ver-line">Kaiju World v1.8.0</p>
-        </div>
-      </details>
     </aside>
   </div>
 </section>
@@ -358,23 +399,23 @@
   </div>
 </section>
 
-<div id="loading" class="loading" hidden><div class="loading-box"><div class="loading-emoji"><img src="images/kaiju-godzilla.jpg?v=1.8.0" alt=""/></div><div id="loading-text">Loading…</div></div></div>
+<div id="loading" class="loading" hidden><div class="loading-box"><div class="loading-emoji"><img src="images/kaiju-godzilla.jpg?v=1.9.0" alt=""/></div><div id="loading-text">Loading…</div></div></div>
 
-<script src="three.min.js?v=1.8.0"></script>
-<script src="peerjs.min.js?v=1.8.0"></script>
-<script src="utils.js?v=1.8.0"></script>
-<script src="data.js?v=1.8.0"></script>
-<script src="profile.js?v=1.8.0"></script>
-<script src="scene-setup.js?v=1.8.0"></script>
-<script src="city.js?v=1.8.0"></script>
-<script src="landmarks.js?v=1.8.0"></script>
-<script src="kaiju.js?v=1.8.0"></script>
-<script src="army.js?v=1.8.0"></script>
-<script src="effects.js?v=1.8.0"></script>
-<script src="audio.js?v=1.8.0"></script>
-<script src="world.js?v=1.8.0"></script>
-<script src="world-config.js?v=1.8.0"></script>
-<script src="net.js?v=1.8.0"></script>
-<script src="app.js?v=1.8.0"></script>
+<script src="three.min.js?v=1.9.0"></script>
+<script src="peerjs.min.js?v=1.9.0"></script>
+<script src="utils.js?v=1.9.0"></script>
+<script src="data.js?v=1.9.0"></script>
+<script src="profile.js?v=1.9.0"></script>
+<script src="scene-setup.js?v=1.9.0"></script>
+<script src="city.js?v=1.9.0"></script>
+<script src="landmarks.js?v=1.9.0"></script>
+<script src="kaiju.js?v=1.9.0"></script>
+<script src="army.js?v=1.9.0"></script>
+<script src="effects.js?v=1.9.0"></script>
+<script src="audio.js?v=1.9.0"></script>
+<script src="world.js?v=1.9.0"></script>
+<script src="world-config.js?v=1.9.0"></script>
+<script src="net.js?v=1.9.0"></script>
+<script src="app.js?v=1.9.0"></script>
 </body>
 </html>
