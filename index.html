@@ -9,14 +9,24 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/>
 <link rel="apple-touch-icon" href="apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.0.0"/>
-<link rel="stylesheet" href="style.css?v=1.0.0"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.0.3"/>
+<link rel="stylesheet" href="style.css?v=1.0.3"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
+<!-- ============ TITLE: kaiju fighting on top of the globe ============ -->
+<section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
+  <div class="title-head">
+    <h1 class="logo title-logo">KAIJU <span>WORLD</span></h1>
+    <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍🦖</p>
+    <div class="ver">v1.0.3</div>
+  </div>
+  <div id="title-tap">👆 TAP TO CONTINUE</div>
+</section>
+
 <!-- ============ STARTUP: create / continue ============ -->
-<section id="screen-start" class="screen">
+<section id="screen-start" class="screen" hidden>
   <div class="start-wrap">
     <h1 class="logo">KAIJU <span>WORLD</span></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍🦖</p>
@@ -33,7 +43,7 @@
     <div class="create-box">
       <div class="create-title" id="create-title">✨ Create your kaiju</div>
       <label class="field-label" for="input-name">Kaiju name</label>
-      <input id="input-name" type="text" maxlength="16" placeholder="e.g. PapaBB" autocomplete="off"/>
+      <input id="input-name" type="text" maxlength="16" placeholder="e.g. GODZZZ" autocomplete="off"/>
       <div class="field-label">Pick your kaiju</div>
       <div id="species-row" class="species-row" role="radiogroup" aria-label="Kaiju species"></div>
       <div class="field-label">Pick a colour <span id="colour-name" class="colour-name"></span></div>
@@ -41,25 +51,32 @@
       <button id="btn-create" class="big-btn create" type="button">🥚 CREATE &amp; PLAY</button>
       <p id="create-warn" class="create-warn" hidden>⚠️ Creating a new kaiju replaces your saved kaiju and its DP!</p>
     </div>
-    <div class="ver">v1.0.0</div>
+    <div class="ver">v1.0.3</div>
   </div>
 </section>
 
-<!-- ============ WORLD MAP ============ -->
+<!-- ============ WORLD GLOBE ============ -->
 <section id="screen-world" class="screen" hidden>
   <div class="world-layout">
     <div class="map-pane">
-      <div id="map-box" class="map-box">
-        <canvas id="world-canvas"></canvas>
+      <div id="map-box" class="map-box" aria-label="3D globe — drag to spin, tap a city pin">
         <div id="pin-layer"></div>
-        <div id="marker-layer"></div>
-        <div id="my-marker" class="my-marker"><span id="my-marker-emoji">🦖</span></div>
-      </div>
-      <div class="map-bar">
         <div id="net-status" class="net-status">Connecting…</div>
-        <button id="btn-enter" class="enter-btn" type="button" disabled>ENTER CITY</button>
+        <div id="spin-hint" class="spin-hint">↔ Drag to spin</div>
       </div>
-      <div id="world-joy" class="joy world-joy"><div class="joy-knob"></div></div>
+      <div id="city-card" class="city-card">
+        <div id="city-card-emoji" class="city-card-emoji">🌃</div>
+        <div class="city-card-main">
+          <div class="city-card-top">
+            <span id="city-card-name">HONG KONG</span>
+            <span id="city-card-count" class="city-card-count">👥 0/4</span>
+          </div>
+          <div class="cr-bar"><div id="city-card-fill" class="cr-fill"></div></div>
+          <div id="city-card-sub" class="city-card-sub">100% standing</div>
+          <div id="city-card-occupants" class="city-card-occupants"></div>
+        </div>
+        <button id="btn-enter" class="enter-btn" type="button">ENTER ▶</button>
+      </div>
     </div>
     <aside class="side-pane">
       <div class="my-card">
@@ -81,60 +98,76 @@
       <details class="about">
         <summary>How Kaiju World works</summary>
         <p>Smash buildings, landmarks and army units to earn <b>Destruction Points (DP)</b>.
-        DP levels your kaiju up — each level needs much more DP than the last, and your kaiju grows bigger and tougher.</p>
+        DP levels your kaiju up — each level needs much more DP than the last. Your kaiju grows
+        <b>0.5% bigger per level</b>, up to <b>Level 200 MAX</b> (about double size!).</p>
         <p>If another kaiju kills you, you lose <b>20% of your DP</b> and the killer gains it. You might even drop levels!</p>
+        <p>In a city: <b>👣 STOMP</b> crushes buildings and landmarks but only tickles kaiju.
+        <b>👊 HIT</b> is the opposite — big damage to kaiju, and it can swat jets and helicopters out of the sky,
+        but barely scratches buildings. Tap <b>🔥 BEAM</b> for a quick blast, hold to charge.
+        Buttons sit in a tilted diamond: <b>BEAM top, HIT left, ROAR right, STOMP bottom</b>.</p>
+        <p>Cities are <b>huge</b> now and buildings and landmarks are much tougher — a normal building
+        takes <b>2 stomps</b>, and a landmark is a big project worth <b>300 DP</b>. You can only
+        <b>leave a city at its glowing green edge</b> — follow the edge compass at the top of the screen.</p>
+        <p><b>Drag the globe</b> to spin it and tap a city pin. Mini kaiju icons on a pin show
+        <b>who is inside that city</b> right now — their species and colour! Each city holds
+        <b>max 4 kaiju</b> for now.</p>
         <p>The first player into a city is its <b>host</b>. If the host leaves, the next player becomes host.
         Cities only rebuild while <b>empty</b>: full repairs take 30 minutes. The green bar shows how much of the city is standing.</p>
         <p>Your kaiju is saved on this device. The leaderboard shows players who are online now.
         If nobody is online, the world starts fresh next time (your device remembers city damage).
-        A forever leaderboard would need a small server one day — v1.0.0 has no server at all, players connect directly to each other.</p>
-        <p class="ver-line">Kaiju World v1.0.0</p>
+        A forever leaderboard would need a small server one day — v1.0.3 has no server at all, players connect directly to each other.</p>
+        <p class="ver-line">Kaiju World v1.0.3</p>
       </details>
     </aside>
   </div>
 </section>
 
-<!-- ============ CITY HUD ============ -->
+<!-- ============ CITY HUD (Kaiju Rampage layout + HIT) ============ -->
 <section id="screen-city" hidden>
-  <div class="hud-top">
-    <button id="btn-leave" class="hud-btn" type="button">🌍 Leave</button>
-    <div class="hud-center">
-      <div id="hud-city" class="hud-city">CITY</div>
-      <div id="hud-sub" class="hud-sub"></div>
+  <div id="topbar">
+    <div class="hudbox" id="hpwrap">
+      <div class="barlabel"><span id="hpname">KAIJU</span><span id="hptext">100</span></div>
+      <div class="bar"><i id="hpfill" style="width:100%"></i></div>
+      <div id="enlabel"><span>⚡ BEAM</span><span id="chargeLabel"></span></div>
+      <div class="bar" id="enbar"><i id="enfill" style="width:100%"></i><i id="chargefill" style="width:0%"></i><span class="tick" style="left:33.3%"></span><span class="tick" style="left:66.6%"></span></div>
     </div>
-    <div class="hud-dp"><span id="hud-level">Lv 1</span><span id="hud-dp">0 DP</span></div>
+    <div class="hudbox" id="scorebox">
+      <div class="big" id="hud-dp">0 DP</div>
+      <div class="small"><span id="hud-city">CITY</span> · <span id="hud-level">Lv 1</span></div>
+      <div class="small" id="hud-sub"></div>
+    </div>
+    <button id="btn-leave" class="iconbtn leave-btn" type="button" aria-label="Leave city">🌍<span>Leave</span></button>
   </div>
   <div id="hud-players" class="hud-players"></div>
-  <div class="hud-bars">
-    <div class="bar hp-bar"><div id="hp-fill"></div><span id="hp-text"></span></div>
-    <div class="bar en-bar"><div id="en-fill"></div><span>⚡ BEAM ENERGY</span></div>
-  </div>
+  <div id="edge-compass" class="edge-compass" hidden></div>
   <div id="toast" class="toast" hidden></div>
   <div id="big-banner" class="big-banner" hidden></div>
-  <div id="city-joy" class="joy city-joy"><div class="joy-knob"></div></div>
-  <div class="action-btns">
-    <button id="btn-special" class="act-btn special" type="button"><span class="act-icon">📣</span><span class="act-label">ROAR</span><span class="cd-fill"></span></button>
-    <button id="btn-stomp" class="act-btn stomp" type="button"><span class="act-icon">👣</span><span class="act-label">STOMP</span><span class="cd-fill"></span></button>
-    <button id="btn-beam" class="act-btn beam" type="button"><span class="act-icon">🔥</span><span class="act-label">BEAM</span><span class="charge-ring"></span></button>
+  <div id="chargeHint" class="gone">👉 Tap BEAM = quick blast · HOLD = charge Lv3!</div>
+  <div id="stick"><div id="nub"></div></div>
+  <div id="btns">
+    <button class="abtn" id="btnBeam" type="button"><span class="btn-face">🔥<br>BEAM<span class="hold">HOLD = CHARGE</span></span><i class="cd"></i></button>
+    <button class="abtn" id="btnHit" type="button"><span class="btn-face">👊<br>HIT</span><i class="cd"></i></button>
+    <button class="abtn" id="btnRoar" type="button"><span class="btn-face">📣<br>ROAR</span><i class="cd"></i></button>
+    <button class="abtn" id="btnStomp" type="button"><span class="btn-face">👣<br>STOMP</span><i class="cd"></i></button>
   </div>
 </section>
 
 <div id="loading" class="loading" hidden><div class="loading-box"><div class="loading-emoji">🦖</div><div id="loading-text">Loading…</div></div></div>
 
-<script src="three.min.js?v=1.0.0"></script>
-<script src="peerjs.min.js?v=1.0.0"></script>
-<script src="utils.js?v=1.0.0"></script>
-<script src="data.js?v=1.0.0"></script>
-<script src="profile.js?v=1.0.0"></script>
-<script src="scene-setup.js?v=1.0.0"></script>
-<script src="city.js?v=1.0.0"></script>
-<script src="landmarks.js?v=1.0.0"></script>
-<script src="kaiju.js?v=1.0.0"></script>
-<script src="army.js?v=1.0.0"></script>
-<script src="effects.js?v=1.0.0"></script>
-<script src="audio.js?v=1.0.0"></script>
-<script src="world.js?v=1.0.0"></script>
-<script src="net.js?v=1.0.0"></script>
-<script src="app.js?v=1.0.0"></script>
+<script src="three.min.js?v=1.0.3"></script>
+<script src="peerjs.min.js?v=1.0.3"></script>
+<script src="utils.js?v=1.0.3"></script>
+<script src="data.js?v=1.0.3"></script>
+<script src="profile.js?v=1.0.3"></script>
+<script src="scene-setup.js?v=1.0.3"></script>
+<script src="city.js?v=1.0.3"></script>
+<script src="landmarks.js?v=1.0.3"></script>
+<script src="kaiju.js?v=1.0.3"></script>
+<script src="army.js?v=1.0.3"></script>
+<script src="effects.js?v=1.0.3"></script>
+<script src="audio.js?v=1.0.3"></script>
+<script src="world.js?v=1.0.3"></script>
+<script src="net.js?v=1.0.3"></script>
+<script src="app.js?v=1.0.3"></script>
 </body>
 </html>

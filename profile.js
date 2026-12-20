@@ -1,6 +1,6 @@
-/* Kaiju World v1.0.0 — profile.js: colours, DP/levels, save, city recovery maths */
+/* Kaiju World v1.0.3 — profile.js: colours, DP/levels, save, city recovery maths */
 "use strict";
-const KW_VERSION='1.0.0';
+const KW_VERSION='1.0.3';
 const COLOURS=[
  {id:'white',name:'White',hex:'#f5f5f5'},{id:'grey',name:'Grey',hex:'#8d949c'},
  {id:'black',name:'Black',hex:'#33373d'},{id:'red',name:'Red',hex:'#e53935'},
@@ -11,22 +11,38 @@ const COLOURS=[
  {id:'purple',name:'Purple',hex:'#8e24aa'},{id:'brown',name:'Brown',hex:'#795548'},
  {id:'gold',name:'Gold',hex:'#d4a017'},{id:'silver',name:'Silver',hex:'#c0c8ce'}];
 const colourById=id=>COLOURS.find(c=>c.id===id)||COLOURS[1];
-/* world-map pin positions (fraction of map width/height, equirect-ish) */
-const CITY_PINS={
- sf:{x:.085,y:.375},nyc:{x:.235,y:.345},london:{x:.455,y:.28},
- paris:{x:.49,y:.375},hk:{x:.785,y:.50},tokyo:{x:.858,y:.36}};
-const CITY_KEYS=Object.keys(CITY_PINS);
-/* ---- DP / levels: DP to go L -> L+1 is round(100 * 1.55^(L-1)) ---- */
+/* city pins at their true places on the 3D globe (v1.0.3) */
+const CITY_LATLON={
+ sf:{lat:37.77,lon:-122.42},nyc:{lat:40.71,lon:-74.01},
+ london:{lat:51.51,lon:-0.13},paris:{lat:48.85,lon:2.35},
+ hk:{lat:22.32,lon:114.17},tokyo:{lat:35.68,lon:139.69}};
+const CITY_KEYS=Object.keys(CITY_LATLON);
+/* ---- DP / levels: DP to go L -> L+1 is round(100 * 1.55^(L-1)).
+   Level cap 200 (v1.0.3). Size grows only 0.5% per level, so a
+   Lv200 kaiju is 1 + 0.005*199 = 1.995x its Lv1 size. HP/damage
+   bonuses stay modest across 200 levels: HP +0.75%/level capped
+   at 2.5x, damage +0.5%/level capped at 2.0x (both reached only
+   near the cap). ---- */
+const LEVEL_CAP=200;
 const dpStep=L=>Math.round(100*Math.pow(1.55,L-1));
-function dpForLevel(L){let s=0;for(let i=1;i<L;i++)s+=dpStep(i);return s;}
-function levelFromDP(dp){let L=1;while(dp>=dpForLevel(L+1)&&L<99)L++;return L;}
-function levelProgress(dp){
-  const L=levelFromDP(dp),base=dpForLevel(L),next=dpForLevel(L+1);
-  return{level:L,into:dp-base,need:next-base,frac:clamp((dp-base)/(next-base),0,1),nextAt:next};
+const DP_TABLE=[0,0]; /* DP_TABLE[L] = total DP needed to reach level L */
+for(let L=2;L<=LEVEL_CAP+1;L++)DP_TABLE[L]=DP_TABLE[L-1]+dpStep(L-1);
+function dpForLevel(L){return DP_TABLE[clamp(L,1,LEVEL_CAP+1)];}
+function levelFromDP(dp){
+  let lo=1,hi=LEVEL_CAP;
+  while(lo<hi){const mid=(lo+hi+1)>>1;
+    if(dp>=DP_TABLE[mid])lo=mid;else hi=mid-1;}
+  return lo;
 }
-const sizeScaleForLevel=L=>Math.min(1.8,1+0.04*(L-1));
-const hpMulForLevel=L=>Math.min(1.9,1+0.03*(L-1));
-const dmgMulForLevel=L=>Math.min(1.75,1+0.03*(L-1));
+function levelProgress(dp){
+  const L=levelFromDP(dp),base=dpForLevel(L);
+  if(L>=LEVEL_CAP)return{level:L,into:dp-base,need:Math.max(1,dp-base),frac:1,nextAt:base,max:true};
+  const next=dpForLevel(L+1);
+  return{level:L,into:dp-base,need:next-base,frac:clamp((dp-base)/(next-base),0,1),nextAt:next,max:false};
+}
+const sizeScaleForLevel=L=>1+0.005*(clamp(L,1,LEVEL_CAP)-1);
+const hpMulForLevel=L=>Math.min(2.5,1+0.0075*(clamp(L,1,LEVEL_CAP)-1));
+const dmgMulForLevel=L=>Math.min(2.0,1+0.005*(clamp(L,1,LEVEL_CAP)-1));
 const deathLoss=dp=>Math.floor(dp*0.20);
 /* ---- profile save (localStorage on this device) ---- */
 const PROFILE_KEY='kaiju-world-profile-v1',CITIES_KEY='kaiju-world-cities-v1';

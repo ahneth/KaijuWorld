@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.0 — landmarks.js: landmark models */
+/* Kaiju World v1.0.3 — landmarks.js: landmark models */
 "use strict";
 function beacon(parent,x,y,z,color){
   const m=sph(parent,color,x,y,z,7);
@@ -597,6 +597,8 @@ const LM_LABEL_Y={liberty:212,empire:308,chrysler:276,wtc:338,icc:254,ifc:222,bo
   eiffel:352,arc:208,notredame:244,louvre:196,sacre:306,pantheon:286,
   bigben:342,towerbridge:262,londoneye:312,stpauls:308,buckingham:222,shard:352,towerlondon:246,
   goldengate:258,transamerica:352,coit:252,painted:184,lombard:176,ferrybldg:282,salesforce:346,alcatraz:206};
+const RUBBLE_GEO=new THREE.DodecahedronGeometry(1,0);
+const ROOF_GEO=new THREE.ConeGeometry(1,1,4);
 function buildBuildingMesh(b){
   const g=new THREE.Group();
   g.position.set(b.x-WORLD.w/2,2.4,b.y-WORLD.h/2); /* sit on the raised land mesh, not sunk into it */
@@ -605,24 +607,21 @@ function buildBuildingMesh(b){
   if(b.landmark){
     b.baseH=LM_TOP[b.type]||0;
     if(b.type==='empire'||b.type==='chrysler'){
-      const m=add(g,BOX,new THREE.MeshStandardMaterial({map:facadeTexture(b.color),roughness:.75}),
+      const m=add(g,BOX,facadeMaterial(b.color),
         0,b.baseH/2,0,0,0,0,b.w,b.baseH,b.d);
       b.mat=m.material;
       box(g,shadeHex(b.color,1.25),0,b.baseH+4,0,b.w+10,9,b.d+10);
     }
     buildLandmarkTop(g,b);
   }else{
-    const side=new THREE.MeshStandardMaterial({map:facadeTexture(b.color),roughness:.78});
-    const geo=new THREE.BoxGeometry(b.w,b.h,b.d);
-    const m=new THREE.Mesh(geo,side);
-    m.position.y=b.h/2;m.castShadow=true;m.receiveShadow=true;
-    g.add(m);b.mat=side;
+    const side=facadeMaterial(b.color);
+    const m=add(g,BOX,side,0,b.h/2,0,0,0,0,b.w,b.h,b.d);
+    b.mat=side;
     /* per-city roofs: Paris grey mansard, London slate, SF colourful */
     const roofCol=sceneCityKey==='paris'?'#6b7280':sceneCityKey==='london'?'#5d6d7e'
       :sceneCityKey==='sf'?shadeHex(b.color,.72):shadeHex(b.color,1.22);
     if(sceneCityKey==='paris'||sceneCityKey==='sf'){
-      const rf=cone(g,roofCol,0,b.h+11,0,Math.max(b.w,b.d)*.72,23,0,Math.PI/4,0,4,.8);
-      rf.scale.set(b.w/Math.max(b.w,b.d),1,b.d/Math.max(b.w,b.d));
+      add(g,ROOF_GEO,mat(roofCol,.8),0,b.h+11,0,0,Math.PI/4,0,b.w*.72,23,b.d*.72);
     }else box(g,roofCol,0,b.h+3.5,0,b.w+7,7,b.d+7);
     if(b.h>150)box(g,'#b0bec5',rnd(-16,16),b.h+15,rnd(-12,12),26,17,22);
     if(sceneCityKey==='paris'&&b.seed%3<1){ /* café awning */
@@ -634,10 +633,11 @@ function buildBuildingMesh(b){
   // rubble (shown on collapse)
   const rubble=new THREE.Group();rubble.visible=false;
   const cols=['#9e9e9e','#757575',shadeHex(b.color,.72),'#bcaaa4'];
-  for(let i=0;i<10;i++){
+  for(let i=0;i<6;i++){ /* v1.0.3: fewer rubble rocks, ~2000 buildings */
     const a=b.seed+i*2.4;
-    const rock=add(rubble,new THREE.DodecahedronGeometry(rnd(11,22),0),mat(cols[i%4],.9),
-      Math.cos(a)*b.w*.36,rnd(4,13),Math.sin(a)*b.d*.38,rnd(0,3),rnd(0,3),0,1,.62,1);
+    const rs=rnd(11,22);
+    const rock=add(rubble,RUBBLE_GEO,mat(cols[i%4],.9),
+      Math.cos(a)*b.w*.36,rnd(4,13),Math.sin(a)*b.d*.38,rnd(0,3),rnd(0,3),0,rs,rs*.62,rs);
     rock.castShadow=true;
   }
   g.add(rubble);b.rubble=rubble;b.group=g;

@@ -1,41 +1,51 @@
-/* Kaiju World v1.0.0 — data.js: kaiju + city map data */
+/* Kaiju World v1.0.3 — data.js: kaiju + city map data */
 "use strict";
 /* ============ DATA ============ */
 const KAIJU={
-  godzilla:{name:'GODZILLA',emoji:'🦖',desc:'Dark grey with glowing blue back spikes! HUGE atomic breath + a shockwave ROAR. Slow, super tough.',stat:'HP 1300 · BEAM ★★★★★',
+  godzilla:{name:'GODZILLA',emoji:'🦖',desc:'Dark grey with glowing blue back spikes! HUGE atomic breath + a shockwave ROAR. Slow, super tough.',stat:'HP 13000 · BEAM ★★★★★',
     tag:'Slow, super tough — the biggest beam of all!',trait:'🐢 Slow · 🛡️ Super tanky',
-    moves:[['👣','STOMP','Big shockwave stomp that crushes buildings and tanks.'],
+    moves:[['👣','STOMP','Big shockwave stomp that crushes buildings and landmarks. Only tickles kaiju!'],
+      ['👊','HIT','Big arm swipe! Huge damage to kaiju, swats jets from the sky. Barely scratches buildings.'],
       ['🔥','ATOMIC BREATH','Tap BEAM: quick blast. HOLD to charge Lv1→Lv3 — FULL = mega beam, uses ALL energy!'],
       ['📣','ROAR','Shockwave roar: stuns the army and knocks rival kaiju flying.'],
       ['⭐','TRAIT','Glowing blue back spikes flare up while charging.']],
-    color:'#4dd8ff',hp:1300,speed:185,beamDmg:150,beamColor:'#4dd8ff',beamCore:'#e8fbff',beamScale:1.65,stompR:165,stompDmg:90,scale:1.12,
+    color:'#4dd8ff',hp:1300,speed:185,beamDmg:150,beamColor:'#4dd8ff',beamCore:'#e8fbff',beamScale:1.65,stompR:165,stompDmg:245,scale:1.12,
     specialName:'ROAR',specialIcon:'📣',specialCd:6},
-  ghidorah:{name:'GHIDORAH',emoji:'🐲',desc:'Three heads, triple lightning! ANTI-GRAV lifts enemies up and smashes them down!',stat:'HP 950 · SPEED ★★★★★',
+  ghidorah:{name:'GHIDORAH',emoji:'🐲',desc:'Three heads, triple lightning! ANTI-GRAV lifts enemies up and smashes them down!',stat:'HP 9500 · SPEED ★★★★★',
     tag:'Fastest kaiju, but the most fragile. Three heads!',trait:'💨 Fastest · 💔 Fragile',
     moves:[['👣','STOMP','Quick stomp — small, but he can do it all day.'],
+      ['👊','HIT','All three heads whip forward! Huge damage to kaiju, swats jets from the sky.'],
       ['⚡','GRAVITY LIGHTNING','Tap BEAM: triple lightning. HOLD to charge — thicker, forked chain zap. FULL = all energy!'],
       ['🌀','ANTI-GRAV','Lifts tanks, helicopters — even rival kaiju — then SMASHES them down!'],
       ['⭐','TRAIT','All three heads glow while charging.']],
-    color:'#ffd23f',hp:950,speed:235,beamDmg:105,beamColor:'#ffe14d',beamCore:'#fffbe0',beamScale:1,stompR:140,stompDmg:70,scale:1.05,
+    color:'#ffd23f',hp:950,speed:235,beamDmg:105,beamColor:'#ffe14d',beamCore:'#fffbe0',beamScale:1,stompR:140,stompDmg:203,scale:1.05,
     specialName:'ANTI-GRAV',specialIcon:'🌀',specialCd:7},
-  mecha:{name:'MECHA GODZILLA',emoji:'🤖',desc:'All-silver robot! Eye lasers + chest cannon, and auto-aim explosive MISSILES.',stat:'HP 1150 · RANGE ★★★★★',
+  mecha:{name:'MECHA GODZILLA',emoji:'🤖',desc:'All-silver robot! Eye lasers + chest cannon, and auto-aim explosive MISSILES.',stat:'HP 11500 · RANGE ★★★★★',
     tag:'All-silver robot. Balanced speed and armour.',trait:'⚖️ Balanced · 🎯 Long range',
     moves:[['👣','STOMP','Heavy metal stomp with a big dust ring.'],
+      ['👊','HIT','Metal arm swipe with a servo snap! Huge damage to kaiju, swats jets from the sky.'],
       ['🔥','SPACE BEAM','Tap BEAM: eye lasers + chest cannon. HOLD to charge — FULL = twin mega beams, all energy!'],
       ['🚀','MISSILES','Auto-aim missile barrage that hunts rivals, army and buildings.'],
       ['⭐','TRAIT','Chest cannon and beacon flare while charging.']],
-    color:'#b0bec5',hp:1150,speed:205,beamDmg:125,beamColor:'#cfe8ff',beamCore:'#ffffff',beamScale:1,stompR:150,stompDmg:80,scale:1.08,
+    color:'#b0bec5',hp:1150,speed:205,beamDmg:125,beamColor:'#cfe8ff',beamCore:'#ffffff',beamScale:1,stompR:150,stompDmg:224,scale:1.08,
     specialName:'MISSILES',specialIcon:'🚀',specialCd:5},
-  gamera:{name:'GAMERA',emoji:'🐢',desc:'Friendly turtle with a huge shell! Hold FIREBALL to charge, JET SPIN smashes everything. Shell blocks hits from behind!',stat:'HP 1200 · FIRE ★★★★★',
+  gamera:{name:'GAMERA',emoji:'🐢',desc:'Friendly turtle with a huge shell! Hold FIREBALL to charge, JET SPIN smashes everything. Shell blocks hits from behind!',stat:'HP 12000 · FIRE ★★★★★',
     tag:'Friendly turtle with a huge shell. Slowest walker!',trait:'🐢 Slowest · 🐚 Tanky shell',
     moves:[['👣','STOMP','Shell-bounce hop, belly-first landing, biggest dust ring.'],
+      ['👊','HIT','Headbutt lunge! Huge damage to kaiju, swats jets from the sky.'],
       ['🔥','FIREBALL','Tap: quick fireball. HOLD to charge — bigger splash, longer burn. FULL = all energy!'],
       ['🌀','JET SPIN','Tucks into his shell, spins like a saucer, smashing everything ~3s.'],
       ['🐚','SHELL GUARD','Passive: 15% less damage from behind. Turn your shell to danger!']],
-    color:'#66bb3a',hp:1200,speed:162,beamDmg:120,beamColor:'#ff7043',beamCore:'#ffe082',beamScale:1.15,stompR:182,stompDmg:95,scale:1.1,
+    color:'#66bb3a',hp:1200,speed:162,beamDmg:120,beamColor:'#ff7043',beamCore:'#ffe082',beamScale:1.15,stompR:182,stompDmg:259,scale:1.1,
     specialName:'JET SPIN',specialIcon:'🌀',specialCd:11}
 };
-const WORLD={w:2600,h:1750};
+/* v1.0.3: city map is 3x wider and 3x longer (9x area). City layouts
+   below are still authored in the old 2600x1750 design space and are
+   scaled up x3 by scaleCityData() after the data: landmark/building
+   SIZE stays the same, so many more buildings fill the bigger map. */
+const CITY_SCALE=3;
+const WORLD={w:2600*CITY_SCALE,h:1750*CITY_SCALE};
+const EDGE_BAND=300; /* v1.0.3: kaiju can only leave a city inside this edge band */
 const CITIES={
   /* Map layout follows the real city: coastlines, rivers, districts,
      named roads and landmarks sit in their true relative places. */
@@ -426,6 +436,32 @@ const BATTLE_SPAWNS={
   london:[{x:300,y:260},{x:2320,y:1500},{x:2320,y:300},{x:320,y:1520}],
   sf:[{x:320,y:180},{x:2470,y:1480},{x:2480,y:260},{x:320,y:1480}]
 };
+/* Scale the authored 2600x1750 layouts to the 3x city map. Only
+   POSITIONS and extents scale: road/river widths, label sizes, grid
+   spacing (building pitch) and landmark sizes stay as authored, so
+   buildings and landmarks keep their size and far more of them fill
+   the 9x area. Runs once at load; every player scales identically. */
+function scaleCityData(){
+  const S=CITY_SCALE,pt=q=>[q[0]*S,q[1]*S],line=pts=>pts.map(pt);
+  for(const key of Object.keys(CITIES)){
+    const c=CITIES[key];
+    c.land=c.land.map(line);
+    c.parks=c.parks.map(line);
+    for(const r of c.waterLines)r.pts=line(r.pts);
+    for(const g of c.grids){g.cx*=S;g.cy*=S;g.w*=S;g.h*=S;} /* sp = building pitch, unchanged */
+    for(const r of c.roads)r.pts=line(r.pts);
+    for(const r of c.rails)r.pts=line(r.pts);
+    c.ferryLines=c.ferryLines.map(line);
+    for(const b of c.bridges){b.a=pt(b.a);b.b=pt(b.b);}
+    for(const z of c.zones){z.x*=S;z.y*=S;z.r*=S;}
+    for(const L of c.labels||[]){L.x*=S;L.y*=S;}
+    for(const lm of c.landmarks){lm.x*=S;lm.y*=S;}
+    c.spawn={x:c.spawn.x*S,y:c.spawn.y*S};
+  }
+  for(const key of Object.keys(BATTLE_SPAWNS))
+    for(const sp of BATTLE_SPAWNS[key]){sp.x*=S;sp.y*=S;}
+}
+scaleCityData();
 const RELICS={
   heal:{name:'HEAL',icon:'💚',color:'#69f0ae'},
   atk:{name:'ATK UP',icon:'⚔️',color:'#ff5252'},
@@ -483,7 +519,7 @@ function buildWorldData(cityKey){
           if(d<z.r)zf=Math.max(zf,z.tall*(1-d/z.r));
         }
         const hgt=Math.min(265,rnd(56,112)+zf*rnd(75,155));
-        const hp=Math.round(hgt*1.15);
+        const hp=Math.round(126+hgt*1.82); /* v1.0.3: much tougher; normal bldg = 2 stomps */
         buildings.push({x,y,w:rnd(64,92),d:rnd(52,72),h:hgt,hp,maxhp:hp,
           color:city.palette[irnd(0,city.palette.length-1)],type:'block',
           seed:srand()*100,alive:true,fire:0,tilt:0,crushCd:0,deadT:0,shakeT:0,burnT:0});
@@ -504,7 +540,7 @@ function buildWorldData(cityKey){
       'lombard','painted','alcatraz','londoneye'].includes(lm.type);
     buildings.push({x:lm.x,y:lm.y,w:112,d:86,rot:lm.rot||0,scale:lm.scale||1,
       h:LM_H[lm.type]||(lm.type==='skytree'||lm.type==='wtc'||lm.type==='icc'?275:215),
-      hp:isNature?420:620,maxhp:isNature?420:620,baseMaxhp:isNature?420:620,color:LM_COLOR[lm.type]||'#f1fa8c',type:lm.type,name:lm.name,
+      hp:isNature?2100:3100,maxhp:isNature?2100:3100,baseMaxhp:isNature?2100:3100,color:LM_COLOR[lm.type]||'#f1fa8c',type:lm.type,name:lm.name,
       seed:srand()*100,alive:true,fire:0,tilt:0,crushCd:0,landmark:true,deadT:0,shakeT:0,burnT:0});
   }
   const trees=[];
@@ -512,14 +548,14 @@ function buildWorldData(cityKey){
     const xs=poly.map(q=>q[0]),ys=poly.map(q=>q[1]);
     const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
     let placed=0;
-    for(let i=0;i<220&&placed<46;i++){
+    for(let i=0;i<1600&&placed<260;i++){
       const x=rnd(x0+18,x1-18),y=rnd(y0+18,y1-18);
       if(!pointInPoly(x,y,poly))continue;
       if(city.landmarks.some(lm=>dist2(x,y,lm.x,lm.y)<125*125))continue;
       trees.push({x,y,s:rnd(.85,1.45),pink:cityKey==='tokyo'&&srand()<.6});placed++;
     }
   }
-  for(let i=0;i<420&&trees.length<280;i++){
+  for(let i=0;i<5200&&trees.length<1700;i++){
     const x=rnd(90,WORLD.w-90),y=rnd(80,WORLD.h-80);
     if(blockedSpot(city,x,y,-14))continue;
     if(city.landmarks.some(lm=>dist2(x,y,lm.x,lm.y)<125*125))continue;

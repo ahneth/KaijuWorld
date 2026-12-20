@@ -1,8 +1,8 @@
-/* Kaiju World v1.0.0 — city.js: city textures + labels */
+/* Kaiju World v1.0.3 — city.js: city textures + labels */
 "use strict";
 /* ============ CITY SCENE ============ */
 let worldGroup=null,sceneAnims=[],kaijuModel=null,previewPos=null,sceneCityKey=null;
-let facadeCache={};
+let facadeCache={},facadeMatCache={};
 function facadeTexture(color){
   if(facadeCache[color])return facadeCache[color];
   const c=document.createElement('canvas');c.width=192;c.height=384;
@@ -35,8 +35,14 @@ function facadeTexture(color){
   tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
   facadeCache[color]=tex;return tex;
 }
+/* one shared material per facade colour (v1.0.3: ~2000 buildings) */
+function facadeMaterial(color){
+  if(!facadeMatCache[color])
+    facadeMatCache[color]=new THREE.MeshStandardMaterial({map:facadeTexture(color),roughness:.78});
+  return facadeMatCache[color];
+}
 function groundTexture(cityKey){
-  const city=CITIES[cityKey],S=.55;
+  const city=CITIES[cityKey],S=.34; /* v1.0.3: 3x map, canvas stays ~2650px */
   const c=document.createElement('canvas');c.width=WORLD.w*S;c.height=WORLD.h*S;
   const g=c.getContext('2d');g.scale(S,S);
   g.lineJoin='round';g.lineCap='round';
@@ -49,7 +55,7 @@ function groundTexture(cityKey){
   wg.addColorStop(0,shadeHex(city.water,1.12));wg.addColorStop(1,shadeHex(city.water,.68));
   g.fillStyle=wg;g.fillRect(0,0,WORLD.w,WORLD.h);
   g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=3.4;
-  for(let i=0;i<240;i++){
+  for(let i=0;i<900;i++){
     const x=sr()*WORLD.w,y=sr()*WORLD.h;
     g.beginPath();g.arc(x,y,13+sr()*10,Math.PI*1.08,Math.PI*1.72);g.stroke();
   }
@@ -222,4 +228,20 @@ function restoreBuildingVisual(b){
   if(b.label)b.label.visible=false;
   if(b.hpBar)b.hpBar.visible=false;
   if(b.timerSp)b.timerSp.visible=false;
+}
+
+/* v1.0.3: EXIT signs on the city edge band — kaiju can only leave
+   the city from the edge of the map. */
+function exitSprite(){
+  const c=document.createElement('canvas');c.width=512;c.height=112;
+  const g=c.getContext('2d');
+  g.fillStyle='rgba(10,40,24,.85)';
+  g.beginPath();g.roundRect(46,14,420,84,42);g.fill();
+  g.strokeStyle='#69f0ae';g.lineWidth=6;
+  g.beginPath();g.roundRect(46,14,420,84,42);g.stroke();
+  g.font='900 46px sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.fillStyle='#b9f6ca';g.fillText('🌍 EXIT',256,58);
+  const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
+  sp.scale.set(340,74,1);return sp;
 }

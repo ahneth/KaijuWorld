@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.0 — net.js: PeerJS presence (world lobby) + city host links.
+/* Kaiju World v1.0.3 — net.js: PeerJS presence (world lobby) + city host links.
    GitHub static hosting, no own server: PeerJS Cloud is only the phone book
    (signaling); all game data travels peer-to-peer over WebRTC.
    Deterministic IDs: first player claims kaiju-world-v1-lobby (world host)
@@ -71,7 +71,7 @@ const Presence={
     }catch(e){
       if(e.type!=='unavailable-id'){
         this.networkDown=true;
-        this.status('Offline — playing solo. Other players will appear when the connection works.',false);
+        this.status('Offline — solo play 🌍',false);
         this.roster=[this.publicProfile()];this.joinOrder=[this.profile.id];
         this.emitRoster();this.scheduleRetry();return;
       }
@@ -86,10 +86,10 @@ const Presence={
       conn.on('close',()=>this.onHostGone());
       conn.on('error',()=>this.onHostGone());
       conn.send({t:'register',profile:this.publicProfile(),cities:this.cities});
-      this.networkDown=false;this.status('Connected to Kaiju World 🌍',true);
+      this.networkDown=false;this.status('Connected 🌍',true);
     }catch(e){
       this.networkDown=true;
-      this.status('Offline — playing solo. Other players will appear when the connection works.',false);
+      this.status('Offline — solo play 🌍',false);
       this.roster=[this.publicProfile()];this.joinOrder=[this.profile.id];
       this.emitRoster();this.scheduleRetry();
     }
@@ -110,7 +110,7 @@ const Presence={
     });
     peer.on('error',()=>{});
     peer.on('disconnected',()=>{try{peer.reconnect();}catch(e){}});
-    this.networkDown=false;this.status('Connected — you are the world host 🌍',true);
+    this.networkDown=false;this.status('Connected — world host 🌍',true);
     this.emitRoster();this.broadcast();
   },
   onGuestMsg(conn,msg){
@@ -334,6 +334,14 @@ const CityLink={
   sendTo(id,msg){
     const rec=this.conns.get(id);
     if(rec){try{rec.conn.send(msg);}catch(e){}}
+  },
+  /* host: turn a joiner away (city full) and drop their link cleanly */
+  rejectGuest(id){
+    const rec=this.conns.get(id);
+    if(!rec)return;
+    try{rec.conn.send({t:'full'});}catch(e){}
+    this.conns.delete(id);
+    setTimeout(()=>{try{rec.conn.close();}catch(e){}},350);
   },
   /* guest -> host */
   sendInput(input){

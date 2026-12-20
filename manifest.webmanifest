@@ -1,4 +1,4 @@
-{"name":"Kaiju World","short_name":"Kaiju World","description":"Roam the world map, enter cities, smash buildings, earn DP and grow your kaiju. MMO-style, no server.",
+{"name":"Kaiju World","short_name":"Kaiju World","description":"Spin the globe, enter cities (max 4 kaiju), smash buildings, earn DP and grow your kaiju. MMO-style, no server.",
 "start_url":".","scope":".","display":"standalone","orientation":"any",
 "background_color":"#1b1040","theme_color":"#1b1040",
 "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},

@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.0 — audio.js: synthesized kaiju roars, SFX + theme BGM */
+/* Kaiju World v1.0.3 — audio.js: synthesized kaiju roars, SFX + theme BGM */
 "use strict";
 /* ============ AUDIO: rich synthesized roars, SFX + theme BGM ============
    No recordings and no 8-bit beeps: every voice is layered WebAudio
@@ -45,12 +45,11 @@ function initAudio(){
   }catch(e){}
   menuBGM();
 }
-/* Theme music plays in the menu too (after the first tap unlocks audio),
-   following the picked kaiju. In-game/pause start-stop stays as before. */
+/* Theme music plays from the title tap onwards (audio unlocks on that
+   first tap), following the picked kaiju's theme. v1.0.3: Kaiju World
+   has no #menu element, so just start the theme once audio exists. */
 function menuBGM(){
   if(!AC)return;
-  const m=document.getElementById('menu');
-  if(!m||m.classList.contains('hidden'))return;
   try{if(typeof selKaiju!=='undefined'&&THEMES[selKaiju])bgmKind=selKaiju;}catch(e){}
   startBGM(bgmKind);
 }
@@ -509,6 +508,23 @@ const SFX={
   },
   hit(){voice({type:'triangle',pts:[[0,150],[.17,62]],dur:.2,vol:.4,ff0:900,ff1:300,atk:.005});
     noiseVoice({dur:.15,vol:.24,filter:'lowpass',ff0:950,ff1:210,atk:.004});},
+  /* HIT swing: whoosh on the swing, thud/clang if it connects */
+  melee(kind,connected){
+    noiseVoice({dur:.22,vol:.3,filter:'bandpass',ff0:kind==='mecha'?2600:900,
+      ff1:kind==='mecha'?700:2400,q:1.4,atk:.07});
+    if(kind==='mecha')voice({type:'sawtooth',pts:[[0,1500],[.16,520]],dur:.18,vol:.07,
+      filter:'bandpass',ff0:3400,ff1:1600,q:7,drive:8});
+    if(!connected)return;
+    if(kind==='mecha'){
+      [1244,1866,2637].forEach((f,i)=>voice({type:'square',pts:[[0,f],[.3,f*.97]],dur:.32,
+        vol:.09-i*.02,when:.13,ff0:5200,ff1:3600,atk:.003,verb:.4}));
+      noiseVoice({dur:.24,vol:.4,when:.13,filter:'highpass',ff0:2400,ff1:5200,atk:.003});
+    }else{
+      voice({type:'sine',pts:[[0,kind==='gamera'?118:96],[.3,34]],dur:.36,vol:.85,
+        when:.13,ff0:520,ff1:90,atk:.004});
+      noiseVoice({dur:.26,vol:.5,when:.13,filter:'lowpass',ff0:1500,ff1:160,atk:.004,verb:.25});
+    }
+  },
   hurt(kind){
     if(kind==='mecha')voice({type:'sawtooth',pts:[[0,1240],[.2,760]],dur:.24,vol:.1,filter:'bandpass',ff0:2600,ff1:1800,q:6,drive:10});
     else if(kind==='ghidorah')voice({type:'sawtooth',pts:[[0,880],[.18,540]],dur:.22,vol:.11,filter:'bandpass',ff0:2100,ff1:1400,q:5,drive:9});

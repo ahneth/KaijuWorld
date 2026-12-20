@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.0 — scene-setup.js: renderer, lights, material helpers */
+/* Kaiju World v1.0.3 — scene-setup.js: renderer, lights, material helpers */
 "use strict";
 /* ============ THREE SETUP ============ */
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -16,8 +16,8 @@ renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.12;
 document.getElementById('gl').appendChild(renderer.domElement);
-const scene=new THREE.Scene();
-const camera=new THREE.PerspectiveCamera(55,1,2,9000);
+const scene=new THREE.Scene();scene.matrixAutoUpdate=false;
+const camera=new THREE.PerspectiveCamera(55,1,2,18000);
 const hemi=new THREE.HemisphereLight(0xcfe6ff,0x8a7a5f,.95);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff2d8,2.5);
 sun.castShadow=true;

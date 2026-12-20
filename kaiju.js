@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.0 — kaiju.js: SD kaiju models */
+/* Kaiju World v1.0.3 — kaiju.js: SD kaiju models */
 "use strict";
 /* ============ SD KAIJU MODELS ============ */
 function addEyes(p,y,z,spread,s,eyeCol,glow){
@@ -274,6 +274,21 @@ function buildKaiju(kind,colourHex){
 function animateKaiju(R,t,moving,walk,opts){
   opts=opts||{};
   const tuck=R.kind==='gamera'?(opts.tuck||0):0;
+  /* HIT pose value: -1 = wound up, +1 = strike landed, 0 = rest.
+     Wind-up is slow, the strike snaps (Mecha snaps hardest). */
+  const hitDur=opts.hitDur||.48;
+  const hitU=opts.hitT>0?clamp(1-opts.hitT/hitDur,0,1):-1;
+  const hitPose=u=>{
+    if(u<0)return 0;
+    if(u<.32){const w=u/.32;return -(w*w*(3-2*w));}
+    if(u<.52){const w=(u-.32)/.2,e=R.kind==='mecha'?1-Math.pow(1-w,5):1-Math.pow(1-w,3);
+      return -1+2*e;}
+    const w=(u-.52)/.48;return 1-(w*w*(3-2*w));
+  };
+  const hitA=hitPose(hitU);
+  const hitEnv=hitU<0?0:Math.pow(Math.sin(Math.PI*clamp(hitU,0,1)),.65);
+  if(R.kind!=='gamera'){R.body.rotation.y=0;R.body.rotation.x=0;}
+  if(R.shell)R.shell.rotation.x=0;
   let bob=moving?Math.abs(Math.sin(walk))*8:Math.sin(t*2.2)*2.6;
   if(R.kind==='gamera'&&opts.stompT>0) /* shell-bounce hop, belly-first landing */
     bob+=Math.sin(clamp((.45-opts.stompT)/.45,0,1)*Math.PI)*40;
@@ -354,7 +369,55 @@ function animateKaiju(R,t,moving,walk,opts){
     }
     if(h.userData.eyeXs)h.userData.eyeXs.visible=!!opts.down;
   });
-  const mouthOpen=opts.roarT>0||opts.beamOn||(opts.charge||0)>0||opts.dizzy||opts.down;
+  /* ===== HIT animation (opts.hitT counts down from hitDur) ===== */
+  if(hitU>=0&&collapse<=0){
+    const a=hitA,env=hitEnv,side=opts.hitSide||1;
+    if(R.kind==='godzilla'||R.kind==='mecha'){
+      /* big arm swipe across the body with a torso twist */
+      const arm=side>0?R.armR:R.armL,other=side>0?R.armL:R.armR;
+      const base=R.kind==='mecha'?.22:.5,baseOut=-side*base;
+      if(arm){
+        const tx=a<0?0.95*(-a):-1.9*a;
+        const tz=a<0?lerp(baseOut,-side*1.2,-a):lerp(baseOut,side*.8,a);
+        arm.rotation.x=lerp(arm.rotation.x,tx,env);
+        arm.rotation.z=lerp(arm.rotation.z,tz,env);
+      }
+      if(other){
+        other.rotation.x=lerp(other.rotation.x,.85*a,env);
+        other.rotation.z=lerp(other.rotation.z,side*base+(a>0?side*.35*a:0),env);
+      }
+      R.body.rotation.y=-side*.6*a*env;
+      R.body.rotation.x=.13*Math.max(a,0)*env;
+    }else if(R.kind==='ghidorah'){
+      /* three heads whip forward one after another */
+      R.heads.forEach((h,i)=>{
+        if(!h.userData.base)return;
+        const b=h.userData.base;
+        const ui=clamp(hitU*1.45-i*.17,0,1);
+        const ai=hitPose(ui),ei=Math.pow(Math.sin(Math.PI*ui),.65);
+        if(ei<=0)return;
+        h.position.z=b.z+(ai<0?20*ai:64*ai);
+        h.position.x=b.x*(1-.38*Math.max(ai,0))+(i-1)*-34*ai;
+        h.position.y=b.y+(ai<0?-15*ai:-30*ai);
+        h.rotation.x=lerp(h.rotation.x,ai<0?.32*ai:.58*ai,ei);
+        h.rotation.y=lerp(h.rotation.y,(i-1)*.55*ai,ei);
+      });
+      R.body.rotation.x=.1*Math.max(a,0)*env;
+    }else if(R.kind==='gamera'&&tuck<=0){
+      /* headbutt lunge: head thrusts, body pitches, shell stays put */
+      const head=R.heads[0];
+      if(head&&R.base){
+        head.position.z=R.base.head.z+(a<0?24*a:68*a);
+        head.position.y=R.base.head.y+(a<0?-12*a:-22*a);
+        head.rotation.x=lerp(head.rotation.x,a<0?.3*a:.52*a,env);
+      }
+      R.body.rotation.x=(a<0?.09*a:.26*a)*env;
+      if(R.shell)R.shell.rotation.x=-R.body.rotation.x*.92;
+      if(R.armL){R.armL.rotation.x=lerp(R.armL.rotation.x,.9*a,env);
+        R.armR.rotation.x=lerp(R.armR.rotation.x,.9*a,env);}
+    }
+  }
+  const mouthOpen=opts.roarT>0||opts.beamOn||(opts.charge||0)>0||opts.dizzy||opts.down||hitU>=0;
   const mouths=R.kind==='ghidorah'?R.heads.map(h=>h.userData.mouth):[R.mouth];
   for(const m of mouths){if(!m)continue;
     m.open.visible=!!mouthOpen;m.smile.visible=!mouthOpen;
