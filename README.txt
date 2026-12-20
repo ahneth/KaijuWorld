@@ -1,3 +1,23 @@
+KAIJU WORLD v1.9.5 — MUTE MOVED, LEAVE TOP-RIGHT, PLAY BUTTON WORKS
+====================================================================
+Upload this package root + images/ to GitHub as usual, commit.
+No worker paste, no SQL. All three workers stay untouched.
+
+1. MUTE BUTTON MOVED: the city battle mute is no longer a big
+   box in the top bar. LEAVE is back in the top-right corner,
+   and the top row is three equal-height boxes again (HP, DP,
+   Leave) with more room for the city name. Mute is now a small
+   round 🔊/🔇 button below the top bar, right of centre under
+   the DP/Leave boxes — the spot marked on ch's screenshot. It
+   steps down out of the way while the red destroyed-city
+   countdown banner shows, and stays synced with the globe mute
+   button (mute in the city, still muted on the globe).
+2. GREEN PLAY BUTTON WORKS: the green ▶ button on each kaiju
+   selection card did nothing before — you had to tap the icon
+   or name. Now the whole card plays that kaiju: icon, name,
+   card, and the green ▶ button all select it. The 🗑️ delete
+   button is unchanged and never triggers play.
+
 KAIJU WORLD v1.9.4 — CITY MUTE, COUNTDOWN FIT + 90% RULE, NO PLANES
 ====================================================================
 Upload this package root + images/ to GitHub as usual, commit.

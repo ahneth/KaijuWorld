@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.4 — landmarks.js: landmark models */
+/* Kaiju World v1.9.5 — landmarks.js: landmark models */
 "use strict";
 function beacon(parent,x,y,z,color){
   const m=sph(parent,color,x,y,z,7);

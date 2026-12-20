@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.4 — app.js: title poster, globe, city game
+/* Kaiju World v1.9.5 — app.js: title poster, globe, city game
    (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
@@ -33,8 +33,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.4':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.4':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.5':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.5':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -428,8 +428,16 @@ function renderKaijuList(){
       main.appendChild(syncErr);
     }
     main.appendChild(hpRow);
-    main.addEventListener('click',()=>{initAudio();enterWorld(k);});
-    const play=document.createElement('span');play.className='kc-play';play.textContent='▶';
+    /* v1.9.5: the whole card plays this kaiju — icon, text and
+       the green ▶ button (it was a dead decorative span before).
+       Delete below stops propagation, so it never triggers play. */
+    const playKaiju=()=>{initAudio();enterWorld(k);};
+    main.addEventListener('click',ev=>{ev.stopPropagation();playKaiju();});
+    const play=document.createElement('button');
+    play.type='button';play.className='kc-play';play.textContent='▶';
+    play.setAttribute('aria-label','Play as '+k.name);
+    play.addEventListener('click',ev=>{ev.stopPropagation();playKaiju();});
+    card.addEventListener('click',playKaiju);
     const del=document.createElement('button');
     del.type='button';del.className='kc-delete';del.textContent='🗑️';
     del.setAttribute('aria-label','Delete '+k.name);
@@ -4443,13 +4451,15 @@ function bindInput(){
       initAudio();try{SFX.tick();}catch(e){}
     });
   });
-  /* v1.9.4: globe + city battle mute buttons, always in sync */
+  /* v1.9.4 globe + city mute, always in sync; v1.9.5 the city
+     button is a small round icon-only button below the top bar */
   const syncSoundButtons=()=>{
     const icon=KW.muted?'🔇':'🔊';
     const globe=$('btn-sound');if(globe)globe.textContent=icon;
     const city=$('btn-sound-city');
-    if(city){city.innerHTML=icon+'<span>'+(KW.muted?'Muted':'Sound')+'</span>';
-      city.setAttribute('aria-pressed',String(KW.muted));}
+    if(city){city.textContent=icon;
+      city.setAttribute('aria-pressed',String(KW.muted));
+      city.setAttribute('aria-label',KW.muted?'Unmute sound':'Mute sound');}
   };
   const toggleSound=()=>{
     KW.muted=!KW.muted;

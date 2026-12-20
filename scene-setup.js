@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.4 — scene-setup.js: renderer, lights, material helpers */
+/* Kaiju World v1.9.5 — scene-setup.js: renderer, lights, material helpers */
 "use strict";
 /* ============ THREE SETUP ============ */
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});

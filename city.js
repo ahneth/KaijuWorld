@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.4 — city.js: city textures + labels */
+/* Kaiju World v1.9.5 — city.js: city textures + labels */
 "use strict";
 /* ============ CITY SCENE ============ */
 let worldGroup=null,sceneAnims=[],kaijuModel=null,previewPos=null,sceneCityKey=null;

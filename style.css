@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.4 — style.css */
+/* Kaiju World v1.9.5 — style.css */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1b1040;
   font-family:"Baloo 2","Comic Sans MS","Chalkboard SE",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -61,7 +61,7 @@ button{font-family:inherit;cursor:pointer}
    space layout (assets/) and the flat package (beside style.css). */
 #screen-title{background:#150a36;cursor:pointer;overflow:hidden;z-index:6}
 #screen-title::before{content:"";position:absolute;inset:-28px;pointer-events:none;
-  background:url(images/title-poster.jpg?v=1.9.4) center/cover no-repeat;
+  background:url(images/title-poster.jpg?v=1.9.5) center/cover no-repeat;
   filter:blur(24px) brightness(.52) saturate(1.2);transform:scale(1.1)}
 .title-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
   object-position:center;pointer-events:none;will-change:transform;
@@ -1102,3 +1102,43 @@ button:focus-visible,input:focus-visible,summary:focus-visible{
   #screen-city:has(#destroyed-timer:not([hidden])) .hud-players{
     top:calc(166px + env(safe-area-inset-top,0px))}
 }
+
+/* ===== v1.9.5 mute placement (ch marked spot) =====
+   Leave keeps the top-right corner box; the top row is back to
+   3 equal-height boxes (HP / DP / Leave). Mute is a small round
+   icon-only button below the top bar, right of centre under the
+   DP/Leave boxes (ch's marked spot), clear of the player list
+   (left), the edge pill (centred, above it) and the countdown
+   banner (it steps down while the countdown shows). */
+#screen-city .city-sound-btn{position:absolute;left:62%;z-index:7;
+  transform:translateX(-50%);
+  top:calc(176px + env(safe-area-inset-top,0px));
+  width:44px;height:44px;padding:0;border-radius:50%;
+  font-size:20px;line-height:1;color:#fff;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(16,10,38,.72);border:2px solid rgba(255,255,255,.35);
+  box-shadow:0 4px 14px rgba(0,0,0,.4);backdrop-filter:blur(3px)}
+#screen-city .city-sound-btn:active{transform:translateX(-50%) scale(.92)}
+#screen-city:has(#destroyed-timer:not([hidden])) .city-sound-btn{
+  top:calc(216px + env(safe-area-inset-top,0px))}
+@media(max-width:640px){
+  /* mute out of the top bar: Leave back to its full width */
+  .leave-btn{width:68px}
+  #screen-city:has(#destroyed-timer:not([hidden])) .city-sound-btn{
+    top:calc(210px + env(safe-area-inset-top,0px))}
+}
+/* short landscape screens: tuck it under Leave at the right edge,
+   beside the player-list row, instead of mid-screen */
+@media(max-height:500px) and (min-width:641px){
+  #screen-city .city-sound-btn{left:auto;right:12px;transform:none;
+    top:calc(106px + env(safe-area-inset-top,0px))}
+  #screen-city .city-sound-btn:active{transform:scale(.92)}
+  #screen-city:has(#destroyed-timer:not([hidden])) .city-sound-btn{
+    top:calc(106px + env(safe-area-inset-top,0px))}
+}
+
+/* v1.9.5: green ▶ on selection cards is a real button now */
+button.kc-play{border:none;cursor:pointer;padding:0;
+  width:44px;height:44px;font-size:15px;font-family:inherit}
+button.kc-play:active{transform:scale(.92)}
+.kaiju-card{cursor:pointer}
