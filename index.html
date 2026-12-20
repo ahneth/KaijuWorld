@@ -9,19 +9,19 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/>
 <link rel="apple-touch-icon" href="apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.5.2"/>
-<link rel="stylesheet" href="style.css?v=1.5.2"/>
-<link rel="preload" as="image" href="title-poster.jpg?v=1.5.2"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.5.3"/>
+<link rel="stylesheet" href="style.css?v=1.5.3"/>
+<link rel="preload" as="image" href="title-poster.jpg?v=1.5.3"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="title-poster.jpg?v=1.5.2" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="title-poster.jpg?v=1.5.3" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
-  <div class="title-ver">v1.5.2</div>
+  <div class="title-ver">v1.5.3</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -59,7 +59,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.5.2</div>
+    <div class="ver">v1.5.3</div>
   </div>
 </section>
 
@@ -236,7 +236,15 @@
         flatter chunk throw, and agile-ape speed. If your world config
         already lists Kong at the old speed 168, run the small
         speed SQL in the package README to set him to 190.</p>
-        <p class="ver-line">Kaiju World v1.5.2</p>
+        <p><b>🦖 v1.5.3 invisible-kaiju fix:</b> if the permanent
+        world held kaiju the selection screen was not showing
+        (phone said 1/6 but creating said “already has 6 kaiju”),
+        they are back. The kaiju list is now always fetched fresh
+        — never from a cache — every server kaiju becomes a card,
+        and if creating ever hits the cap the game re-fetches and
+        lists all your kaiju so you can delete one to make room.
+        No kaiju can hide and block a slot any more.</p>
+        <p class="ver-line">Kaiju World v1.5.3</p>
         </div>
       </details>
     </aside>
@@ -282,21 +290,21 @@
 
 <div id="loading" class="loading" hidden><div class="loading-box"><div class="loading-emoji">🦖</div><div id="loading-text">Loading…</div></div></div>
 
-<script src="three.min.js?v=1.5.2"></script>
-<script src="peerjs.min.js?v=1.5.2"></script>
-<script src="utils.js?v=1.5.2"></script>
-<script src="data.js?v=1.5.2"></script>
-<script src="profile.js?v=1.5.2"></script>
-<script src="scene-setup.js?v=1.5.2"></script>
-<script src="city.js?v=1.5.2"></script>
-<script src="landmarks.js?v=1.5.2"></script>
-<script src="kaiju.js?v=1.5.2"></script>
-<script src="army.js?v=1.5.2"></script>
-<script src="effects.js?v=1.5.2"></script>
-<script src="audio.js?v=1.5.2"></script>
-<script src="world.js?v=1.5.2"></script>
-<script src="world-config.js?v=1.5.2"></script>
-<script src="net.js?v=1.5.2"></script>
-<script src="app.js?v=1.5.2"></script>
+<script src="three.min.js?v=1.5.3"></script>
+<script src="peerjs.min.js?v=1.5.3"></script>
+<script src="utils.js?v=1.5.3"></script>
+<script src="data.js?v=1.5.3"></script>
+<script src="profile.js?v=1.5.3"></script>
+<script src="scene-setup.js?v=1.5.3"></script>
+<script src="city.js?v=1.5.3"></script>
+<script src="landmarks.js?v=1.5.3"></script>
+<script src="kaiju.js?v=1.5.3"></script>
+<script src="army.js?v=1.5.3"></script>
+<script src="effects.js?v=1.5.3"></script>
+<script src="audio.js?v=1.5.3"></script>
+<script src="world.js?v=1.5.3"></script>
+<script src="world-config.js?v=1.5.3"></script>
+<script src="net.js?v=1.5.3"></script>
+<script src="app.js?v=1.5.3"></script>
 </body>
 </html>

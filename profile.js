@@ -1,11 +1,11 @@
-/* Kaiju World v1.5.2 — profile.js: flexible config document, colours,
+/* Kaiju World v1.5.3 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.5.2';
+const KW_VERSION='1.5.3';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -1261,15 +1261,25 @@ const PROFILE_KEY='kaiju-world-profile-v1',CITIES_KEY='kaiju-world-cities-v1';
 const KAIJU_LIST_KEY='kaiju-world-kaiju-v2',SELECTED_KEY='kaiju-world-selected-v2';
 const DEVICE_KEY='kaiju-world-device-v2';
 function validProfile(p){
-  return!!(p&&p.id&&p.name&&isConfigSlug(p.species)&&isConfigSlug(p.colour));
+  /* v1.5.3: any non-empty species/colour string is valid here —
+     speciesDef()/colourById() already fall back gracefully. The
+     old slug test was a silent filter that could hide a server
+     kaiju from selection while it still occupied a slot. */
+  return!!(p&&p.id&&p.name&&
+    typeof p.species==='string'&&p.species&&
+    typeof p.colour==='string'&&p.colour);
 }
 function loadKaijuList(){
   try{
     const list=JSON.parse(localStorage.getItem(KAIJU_LIST_KEY)||'[]');
-    if(Array.isArray(list))return list.filter(validProfile)
-      .map(p=>{p.dp=Math.max(0,Math.floor(p.dp||0));
-        p.dpServer=p.dpServer==null?null:Math.max(0,Math.floor(p.dpServer));
-        return p;});
+    if(Array.isArray(list)){
+      const seen=new Set();
+      return list.filter(validProfile)
+        .filter(p=>{if(seen.has(p.id))return false;seen.add(p.id);return true;})
+        .map(p=>{p.dp=Math.max(0,Math.floor(p.dp||0));
+          p.dpServer=p.dpServer==null?null:Math.max(0,Math.floor(p.dpServer));
+          return p;});
+    }
   }catch(e){}
   return[];
 }

@@ -1,4 +1,4 @@
-/* Kaiju World v1.5.2 — app.js: title poster, globe, city game (host-authoritative) */
+/* Kaiju World v1.5.3 — app.js: title poster, globe, city game (host-authoritative) */
 "use strict";
 const $=id=>document.getElementById(id);
 const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],
@@ -169,6 +169,70 @@ function setSelectStatus(){
     el.classList.remove('offline');
   }
 }
+/* Merge the permanent world's kaiju list into the phone list.
+   EVERY server kaiju becomes a visible card; every local kaiju
+   missing from the server list is kept as phone-only/unsynced
+   (v1.5.2), except a never-confirmed local twin of a server
+   record (same name+species+colour — created earlier, id lost),
+   which adopts the server record instead of duplicating it.
+   Returns the merged list. */
+function mergeServerKaiju(serverKaiju){
+  const localList=loadKaijuList();
+  const localById=new Map(localList.map(k=>[k.id,k]));
+  const serverIds=new Set(serverKaiju.map(k=>k.id));
+  const adoptedTwins=new Set();
+  const localOnly=[];
+  for(const k of localList){
+    if(serverIds.has(k.id))continue;
+    if(!k.server){
+      const twin=serverKaiju.find(sk=>!localById.has(sk.id)&&
+        !adoptedTwins.has(sk.id)&&
+        sk.name===k.name&&sk.species===k.species&&sk.colour===k.colour);
+      if(twin){adoptedTwins.add(twin.id);continue;} /* server card IS this kaiju */
+    }
+    localOnly.push(Object.assign({},k,{pendingSync:true,
+      syncError:k.syncError||(k.server
+        ?'⚠️ Not confirmed by the permanent world yet — kept on this phone, retrying sync.'
+        :'')}));
+  }
+  const merged=serverKaiju.map(k=>{
+    const local=localById.get(k.id);
+    const p={id:k.id,name:k.name,species:k.species,
+      colour:k.colour,dp:local?local.dp:k.dp,
+      dpServer:local?local.dpServer:null,
+      server:true,pendingSync:false,syncError:'',
+      createdAt:k.createdAt,
+      hpPct:k.hpPct==null?100:k.hpPct,hpUpdatedAt:k.hpUpdatedAt||Date.now(),
+      worldPos:(local&&local.worldPos)||{x:.74,y:.52},attrs:k.attrs||{}};
+    /* never let a stale server value wipe unsynced local DP */
+    reconcileServerDP(p,k.dp,true);
+    return p;
+  }).concat(localOnly);
+  saveKaijuList(merged);
+  return loadKaijuList();
+}
+/* Self-heal reconcile (v1.5.3): fetch the server list FRESH
+   (cache-busted, no-store — see net.js), merge, and if the
+   visible server cards still do not cover the server count,
+   fetch once more and merge again. Selection can never settle
+   on fewer kaiju than the permanent world holds for this phone,
+   so invisible kaiju can never block creating. */
+async function reconcileKaijuList(){
+  if(!WorldAPI.configured)return loadKaijuList();
+  let serverKaiju=await WorldAPI.fetchMyKaiju();
+  if(!Array.isArray(serverKaiju))return loadKaijuList();
+  let merged=mergeServerKaiju(serverKaiju);
+  const visibleServer=merged.filter(k=>k.server&&!k.pendingSync).length;
+  if(visibleServer<serverKaiju.length){
+    const again=await WorldAPI.fetchMyKaiju();
+    if(Array.isArray(again)&&again.length>=serverKaiju.length){
+      serverKaiju=again;
+      merged=mergeServerKaiju(serverKaiju);
+    }
+  }
+  setSelectStatus();renderKaijuList();
+  return merged;
+}
 let syncSelectionPromise=null;
 function syncSelection(){
   /* coalesce overlapping calls (title tap + back-to-selection) so
@@ -180,37 +244,12 @@ function syncSelection(){
     await loadWorldConfig();
     const serverKaiju=await WorldAPI.fetchMyKaiju();
     if(Array.isArray(serverKaiju)){
-      const localList=loadKaijuList();
-      const localById=new Map(localList.map(k=>[k.id,k]));
-      const serverIds=new Set(serverKaiju.map(k=>k.id));
-      /* v1.5.2 BUG FIX: EVERY local kaiju missing from the server
-         list is kept — including one flagged server:true whose
-         record the server list does not return (species not yet
-         registered in the world config, sync race, ...). The old
-         merge only kept !server locals, so a 2nd kaiju could
-         vanish from selection after playing it. Kept kaiju are
-         marked phone-only/unsynced and retried below. */
-      const localOnly=localList.filter(k=>!serverIds.has(k.id))
-        .map(k=>Object.assign({},k,{pendingSync:true,
-          syncError:k.syncError||(k.server
-            ?'⚠️ Not confirmed by the permanent world yet — kept on this phone, retrying sync.'
-            :'')}));
-      const merged=serverKaiju.map(k=>{
-        const local=localById.get(k.id);
-        const p={id:k.id,name:k.name,species:k.species,
-          colour:k.colour,dp:local?local.dp:k.dp,
-          dpServer:local?local.dpServer:null,
-          server:true,pendingSync:false,syncError:'',
-          createdAt:k.createdAt,
-          hpPct:k.hpPct==null?100:k.hpPct,hpUpdatedAt:k.hpUpdatedAt||Date.now(),
-          worldPos:{x:.74,y:.52},attrs:k.attrs||{}};
-        /* never let a stale server value wipe unsynced local DP */
-        reconcileServerDP(p,k.dp,true);
-        return p;
-      }).concat(localOnly);
-      saveKaijuList(merged);
+      mergeServerKaiju(serverKaiju);
       setSelectStatus();renderKaijuList();
       await retryPendingKaiju();
+      /* after any pending kaiju syncs, one fresh reconcile so the
+         cards and count match the server exactly */
+      await reconcileKaijuList();
     }
     setSelectStatus();renderKaijuList();
   })().finally(()=>{syncSelectionPromise=null;});
@@ -251,6 +290,12 @@ async function retryPendingKaiju(){
       if(KW.profile&&KW.profile.id===k.id)KW.profile=adopted;
     }else if(WorldAPI.online){
       const err=String(WorldAPI.lastError||'');
+      if(/already has \d+ kaiju/i.test(err)){
+        /* v1.5.3: the phone is full on the server — recover the
+           real cards instead of labelling this one unsynced */
+        await reconcileKaijuList();
+        break;
+      }
       const configGap=/unknown (species|colour)/i.test(err);
       upsertLocalKaiju(Object.assign({},cur,{server:false,pendingSync:true,
         syncError:configGap
@@ -281,6 +326,7 @@ function renderKaijuList(){
   if(createBtn){createBtn.disabled=!!createBlocked;
     createBtn.textContent=createBlocked?'🥚 CREATE SWITCHED OFF':'🥚 CREATE & PLAY';}
   for(const k of list){
+   try{ /* one odd record must never hide the rest of the list */
     const lv=levelFromDP(k.dp);
     const card=document.createElement('div');
     card.className='kaiju-card';card.setAttribute('role','listitem');
@@ -326,6 +372,18 @@ function renderKaijuList(){
     del.addEventListener('click',ev=>{ev.stopPropagation();openDeleteModal(k);});
     card.append(icon,main,play,del);
     box.appendChild(card);
+   }catch(e){
+    const card=document.createElement('div');
+    card.className='kaiju-card';card.setAttribute('role','listitem');
+    const nm=document.createElement('div');nm.className='kc-name';
+    nm.textContent=k.name||'Kaiju';
+    const del=document.createElement('button');
+    del.type='button';del.className='kc-delete';del.textContent='🗑️';
+    del.setAttribute('aria-label','Delete '+(k.name||'kaiju'));
+    del.addEventListener('click',ev=>{ev.stopPropagation();openDeleteModal(k);});
+    card.append(nm,del);
+    box.appendChild(card);
+   }
   }
 }
 function openDeleteModal(k){
@@ -346,9 +404,12 @@ async function confirmDeleteKaiju(){
   const block=liveopsBlockReason('delete');
   if(block){$('delete-sub').textContent=block;return;}
   const yes=$('btn-delete-yes');yes.disabled=true;
-  if(k.server){
+  if(k.server||k.pendingSync){
     const done=await WorldAPI.deleteKaiju(k.id);
-    if(!done){
+    /* "not found" means it is already gone server-side — the slot
+       is free, so finish the local delete instead of dead-ending */
+    const alreadyGone=/not found/i.test(String(WorldAPI.lastError||''));
+    if(!done&&!alreadyGone&&k.server){
       $('delete-sub').textContent='😖 Could not reach the permanent world, so '+
         k.name+' was NOT deleted. Check your connection and try again.';
       yes.disabled=false;setSelectStatus();
@@ -359,6 +420,8 @@ async function confirmDeleteKaiju(){
   KW.deleteTarget=null;yes.disabled=false;
   $('delete-modal').hidden=true;
   setSelectStatus();renderKaijuList();
+  /* v1.5.3: confirm the freed slot with a fresh server list */
+  if(WorldAPI.configured)await reconcileKaijuList();
   try{SFX.pop();}catch(e){}
 }
 function renderSpeciesMoves(key){
@@ -464,8 +527,14 @@ async function createKaijuFlow(){
     warn.hidden=false;return;
   }
   if(loadKaijuList().length>=MAX_KAIJU){
-    warn.textContent='⚠️ This phone already has '+MAX_KAIJU+' kaiju — delete one first.';
-    warn.hidden=false;return;
+    /* v1.5.3: reconcile with the server before refusing, in case
+       the local list is stale (e.g. a kaiju was deleted) */
+    if(WorldAPI.configured)await reconcileKaijuList();
+    if(loadKaijuList().length>=MAX_KAIJU){
+      warn.textContent='⚠️ This phone already has '+MAX_KAIJU+
+        ' kaiju — they are all listed above. Delete one first.';
+      warn.hidden=false;return;
+    }
   }
   KW.createBusy=true;
   const btn=$('btn-create');btn.disabled=true;btn.textContent='🥚 HATCHING…';
@@ -502,7 +571,32 @@ async function createKaijuFlow(){
           $('select-status').classList.add('offline');
           return;
         }
-        /* server answered and said no (cap, bad name, ...) */
+        if(/already has \d+ kaiju/i.test(err)){
+          /* v1.5.3 SELF-HEAL: the server thinks this phone is
+             full. Fetch its list fresh and show EVERY kaiju it
+             holds — no invisible blockers. If the recovered list
+             is actually under the cap, retry the create once. */
+          const recovered=await reconcileKaijuList();
+          if(recovered.length<MAX_KAIJU){
+            const sk2=await WorldAPI.createKaiju(name,KW.selSpecies,KW.selColour);
+            if(sk2){
+              const p={id:sk2.id,name:sk2.name,species:sk2.species,colour:sk2.colour,
+                dp:sk2.dp||0,dpServer:sk2.dp||0,server:true,pendingSync:false,syncError:'',
+                createdAt:sk2.createdAt,hpPct:100,
+                hpUpdatedAt:Date.now(),worldPos:{x:.74,y:.52},attrs:sk2.attrs||{}};
+              upsertLocalKaiju(p);setSelectStatus();
+              enterWorld(p);return;
+            }
+          }
+          $('create-box').hidden=true;warn.hidden=true;
+          renderKaijuList();
+          $('select-status').textContent='🦖 Found all '+recovered.length+
+            ' kaiju on this phone in the permanent world — they are '+
+            'listed above. Delete one (🗑️) to make room for '+name+'.';
+          $('select-status').classList.add('offline');
+          return;
+        }
+        /* server answered and said no (bad name, ...) */
         warn.textContent='⚠️ The permanent world said no: '+(err||'try again');
         warn.hidden=false;setSelectStatus();return;
       }
@@ -3445,6 +3539,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   alertCityFull,CITY_LATLON,CITY_SCALE,standbyState,becomeCityHost,guestRejoined,hostRemovePlayer,
   setRosterForTest:r=>{KW.roster=r;refreshRoster();refreshPinsAndCities();},
   WorldAPI,loadKaijuList,renderKaijuList,syncSelection,retryPendingKaiju,backToSelection,createKaijuFlow,enterWorld,hpPctNow,setHpPct,hpHintText,refreshMyHp,
+  mergeServerKaiju,reconcileKaijuList,confirmDeleteKaiju,openDeleteModal,
   applyServerWorld,updateNetStatus,ledgerDP,flushProgress,reconcileServerDP,loadDevice,
   get MAX_KAIJU(){return MAX_KAIJU;},
   applyWorldConfig,loadWorldConfig,refreshConfigUI,refreshLiveopsBanner,

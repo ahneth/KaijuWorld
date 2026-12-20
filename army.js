@@ -1,4 +1,4 @@
-/* Kaiju World v1.5.2 — army.js: tanks, helicopters, jets */
+/* Kaiju World v1.5.3 — army.js: tanks, helicopters, jets */
 "use strict";
 /* ============ ARMY MODELS ============ */
 function hpSprites(parent,y,w){

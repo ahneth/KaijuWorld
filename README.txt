@@ -1,3 +1,59 @@
+KAIJU WORLD v1.5.3 — INVISIBLE KAIJU FIX 🦖🔍
+====================================================================
+Upload ALL 29 files in this zip flat (same folder) to GitHub Pages /
+your web server over HTTPS, overwriting the old release. Same stable
+filenames as before — nothing to delete, nothing to hand-edit.
+NO Worker re-paste, NO SQL. Game files only.
+
+THE BUG (your screenshots: selection 1/6, create said "already has
+6 kaiju")
+--------------------------------------------------------------------
+The permanent world really did hold 6 kaiju for your phone, but the
+selection screen only showed PapaGODZ. The kaiju-list request
+(/api/my-kaiju) had no cache-busting and no no-store, and the
+Worker sends no Cache-Control — so a stale first answer (only
+PapaGODZ) could be replayed from cache forever. Every new kaiju
+was created on the server, then the selection merge trusted the
+stale list and dropped its card, until the server hit the 6 cap
+with 5 invisible kaiju occupying slots.
+
+THE FIX (game-side only)
+--------------------------------------------------------------------
+- Every permanent-world request is now cache-proof: fetch
+  cache:'no-store', and every GET carries a unique cache-buster.
+  The kaiju list you see is always the server's current list.
+- EVERY server kaiju becomes a visible card (name, species,
+  colour, DP, HP) and the count matches the server. Odd or
+  unknown species/colour values can no longer filter a kaiju
+  out of the list, and one bad record cannot hide the rest.
+- SELF-HEAL: selection reconciles with a fresh server fetch
+  (twice if the visible cards do not cover the server count).
+  If creating ever hits "already has 6 kaiju", the game
+  re-fetches, lists ALL your kaiju, and tells you to delete one
+  to make room — never a dead end with invisible blockers. If
+  the recovered list is under the cap, it retries creating once
+  automatically.
+- Delete works on any recovered card and frees the slot
+  (confirmed with a fresh fetch). A kaiju already gone on the
+  server no longer blocks local deletion.
+- A phone-only kaiju that already exists on the server (same
+  name+species+colour, id lost) adopts the server record
+  instead of duplicating.
+
+UPDATE CHECK
+--------------------------------------------------------------------
+1. Upload/overwrite the 29 files on GitHub.
+2. Open the game: poster/selection show v1.5.3.
+3. Selection should now show ALL your kaiju (6/6 if the server
+   was full) — PapaGODZ plus the 5 that were invisible, DP intact.
+4. Delete one you do not want (🗑️), then CREATE NEW KAIJU —
+   PapaTURTLE should hatch. 🐢
+5. Installed app: sw.js auto-update picks up v1.5.3 on next launch.
+
+====================================================================
+PREVIOUS NOTES (v1.5.2 and earlier) — kept below
+====================================================================
+
 KAIJU WORLD v1.5.2 — 2ND KAIJU FIX + AGILE KONG 🦍🔴
 ====================================================================
 Upload ALL 29 files in this zip flat (same folder) to GitHub Pages /

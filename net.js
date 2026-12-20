@@ -1,4 +1,4 @@
-/* Kaiju World v1.5.2 — net.js: PeerJS presence (world lobby) + city host links.
+/* Kaiju World v1.5.3 — net.js: PeerJS presence (world lobby) + city host links.
    GitHub static hosting, no own server: PeerJS Cloud is only the phone book
    (signaling); all game data travels peer-to-peer over WebRTC.
    The shared meeting point is a deterministic PeerJS ID: the first player
@@ -874,8 +874,20 @@ const WorldAPI={
         headers['X-Device-Id']=this.device.id;
         headers['X-Device-Secret']=this.device.secret;
       }
-      const res=await fetch(this.base+path,{
-        method:opts.method||'GET',headers,
+      /* v1.5.3: NEVER let any cache replay an API answer. The
+         my-kaiju GET carried no cache-busting and the Worker sends
+         no Cache-Control, so a stale first response (only the
+         first kaiju) could be replayed forever: new kaiju were
+         created on the server but the selection merge kept
+         trusting the old list, until the server said "already
+         has 6 kaiju" while the phone showed 1/6. no-store plus a
+         unique query on every GET makes each answer fresh. */
+      const method=opts.method||'GET';
+      const url=this.base+path+(method==='GET'
+        ?(path.includes('?')?'&':'?')+'_kw='+Date.now().toString(36)+
+          Math.random().toString(36).slice(2,8):'');
+      const res=await fetch(url,{
+        method,headers,cache:'no-store',
         body:opts.body!=null?JSON.stringify(opts.body):undefined,
         signal:ctrl?ctrl.signal:undefined});
       let data=null;
@@ -905,10 +917,40 @@ const WorldAPI={
       body:{deviceId:this.device.id,secret:this.device.secret}});
     return !!r;
   },
+  lastMyKaijuCount:null,lastMyKaijuMax:null,
   async fetchMyKaiju(){
     if(!await this.ensureDevice())return null;
     const r=await this.request('/api/my-kaiju');
-    return r?r.kaiju:null;
+    if(!r)return null;
+    /* Accept the documented shape plus harmless variants, and
+       normalise every record so no server kaiju can be silently
+       filtered out downstream (missing/odd species or colour,
+       string numbers, duplicate ids). Only a record with no id
+       at all is unusable. */
+    const raw=Array.isArray(r.kaiju)?r.kaiju
+      :Array.isArray(r.myKaiju)?r.myKaiju
+      :Array.isArray(r.items)?r.items
+      :Array.isArray(r.data)?r.data:null;
+    if(!raw)return null;
+    const seen=new Set(),out=[];
+    for(const k of raw){
+      if(!k||k.id==null||String(k.id)==='')continue;
+      const id=String(k.id);
+      if(seen.has(id))continue;
+      seen.add(id);
+      out.push({id,
+        name:typeof k.name==='string'&&k.name.trim()?k.name.trim():'Kaiju',
+        species:typeof k.species==='string'&&k.species?k.species:'godzilla',
+        colour:typeof k.colour==='string'&&k.colour?k.colour:'grey',
+        dp:Math.max(0,Math.floor(Number(k.dp)||0)),
+        hpPct:k.hpPct==null?100:Math.max(0,Math.min(100,Number(k.hpPct)||0)),
+        hpUpdatedAt:k.hpUpdatedAt||Date.now(),
+        createdAt:k.createdAt||Date.now(),
+        attrs:(k.attrs&&typeof k.attrs==='object'&&!Array.isArray(k.attrs))?k.attrs:{}});
+    }
+    this.lastMyKaijuCount=out.length;
+    this.lastMyKaijuMax=(typeof r.maxKaiju==='number')?r.maxKaiju:null;
+    return out;
   },
   async createKaiju(name,species,colour){
     if(!await this.ensureDevice())return null;
