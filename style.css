@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.1 — style.css */
+/* Kaiju World v1.9.2 — style.css */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1b1040;
   font-family:"Baloo 2","Comic Sans MS","Chalkboard SE",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -61,7 +61,7 @@ button{font-family:inherit;cursor:pointer}
    space layout (assets/) and the flat package (beside style.css). */
 #screen-title{background:#150a36;cursor:pointer;overflow:hidden;z-index:6}
 #screen-title::before{content:"";position:absolute;inset:-28px;pointer-events:none;
-  background:url(images/title-poster.jpg?v=1.9.1) center/cover no-repeat;
+  background:url(images/title-poster.jpg?v=1.9.2) center/cover no-repeat;
   filter:blur(24px) brightness(.52) saturate(1.2);transform:scale(1.1)}
 .title-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
   object-position:center;pointer-events:none;will-change:transform;
@@ -972,3 +972,99 @@ button:focus-visible,input:focus-visible,summary:focus-visible{
   padding:10px 4px 4px}
 .player-row.roamer-row{background:rgba(255,112,67,.10)}
 .player-row.roamer-row.dead{opacity:.55}
+
+
+/* ===== v1.9.2 UI polish (ch screenshots) ===== */
+/* 1) world map: no banner — globe takes the space */
+.world-banner-wrap{display:none!important}
+.map-box{height:min(96vw,40dvh)}
+@media(min-width:820px){.map-box{height:auto}}
+@media(max-height:700px) and (max-width:819px){.map-box{height:min(88vw,34dvh)}}
+
+/* 2) selection banner: lights behind the letters */
+.logo-banner{position:relative;isolation:isolate;border-radius:18px}
+.logo-banner::before{content:"";position:absolute;inset:-16px -10px;z-index:-1;
+  border-radius:28px;filter:blur(18px);opacity:.95;
+  background:
+    radial-gradient(46% 90% at 30% 52%,rgba(255,122,26,.75),transparent 70%),
+    radial-gradient(46% 90% at 72% 52%,rgba(64,170,255,.65),transparent 70%),
+    radial-gradient(70% 100% at 50% 50%,rgba(255,190,70,.45),transparent 75%)}
+.logo-banner .kw-banner{position:relative;z-index:0;
+  filter:brightness(1.24) contrast(1.14) saturate(1.18);
+  box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 34px rgba(255,122,26,.45),
+    0 0 60px rgba(64,170,255,.28),inset 0 0 0 1px rgba(255,220,170,.35)}
+.logo-banner::after{content:"";position:absolute;inset:0;z-index:1;
+  pointer-events:none;border-radius:16px;mix-blend-mode:screen;
+  background:
+    radial-gradient(38% 62% at 31% 46%,rgba(255,196,96,.55),transparent 72%),
+    radial-gradient(38% 62% at 71% 46%,rgba(140,210,255,.45),transparent 72%),
+    linear-gradient(180deg,rgba(255,255,255,.20),transparent 38%,transparent 72%,rgba(255,140,40,.18))}
+
+/* 3) coloured ring = kaiju colour scheme, everywhere the icon shows.
+   --ring is set per kaiju in miniKaijuIcon(); white outer edge keeps
+   silver/gold/black readable on the dark cards. */
+.mini-kaiju{overflow:visible;
+  box-shadow:0 0 0 2.5px var(--ring,#fff),0 0 0 3.5px rgba(255,255,255,.85),
+    0 0 9px var(--ring,#fff),0 2px 6px rgba(0,0,0,.55)}
+.kaiju-card .kc-icon{overflow:visible;background:transparent;box-shadow:none;
+  width:60px;height:60px;display:grid;place-items:center}
+.kaiju-card .kc-icon .mini-kaiju{width:54px;height:54px;
+   box-shadow:0 0 0 6px var(--ring,#fff),0 0 0 7.5px rgba(255,255,255,.92),
+    0 0 18px var(--ring,#fff),0 6px 16px rgba(0,0,0,.4)}
+.row-kaiju-icon{width:30px;height:30px;
+  box-shadow:0 0 0 4px var(--ring,#fff),0 0 0 5px rgba(255,255,255,.9),
+    0 0 12px var(--ring,#fff),0 3px 8px rgba(0,0,0,.5)}
+.roamer-pin .mini-kaiju{width:28px;height:28px;
+  box-shadow:0 0 0 3px var(--ring,#fff),0 0 0 4px rgba(255,255,255,.9),
+    0 0 12px var(--ring,#fff),0 3px 8px rgba(0,0,0,.55)}
+.hud-row-icon{width:23px;height:23px}
+.hud-kaiju-icon{width:21px;height:21px;flex:none}
+.my-emoji{margin:3px}
+
+/* 4) entering a city: BIG city landmark icon + city name */
+.loading{background:rgba(8,4,26,.78);backdrop-filter:blur(8px)}
+.loading-box{display:flex;flex-direction:column;align-items:center;gap:12px;
+  padding:24px;text-align:center}
+.loading-city-icon{width:min(52vw,200px);height:min(52vw,200px);flex:none;
+  border-radius:30px;overflow:hidden;display:grid;place-items:center;
+  font-size:96px;background:rgba(6,3,22,.5);
+  box-shadow:0 0 0 3px rgba(255,210,63,.85),0 0 42px rgba(255,150,40,.5),
+    0 18px 44px rgba(0,0,0,.6);
+  animation:bob .55s ease-in-out infinite alternate}
+.loading-city-icon img{width:100%;height:100%;object-fit:cover;display:block}
+.loading-city-name{font-size:clamp(28px,8vw,40px);font-weight:900;
+  letter-spacing:.04em;line-height:1.05;color:#fff;
+  text-shadow:0 3px 0 rgba(0,0,0,.45),0 8px 26px rgba(0,0,0,.7)}
+.loading-city-name:empty{display:none}
+#loading-text{font-size:16px;font-weight:800;color:#cfc6ff}
+@media(prefers-reduced-motion:reduce){.loading-city-icon{animation:none}}
+
+/* 5) city HUD top: 3 boxes, exactly the same height, no blank
+   space beside DP (left-aligned, box hugs its text), bigger Leave */
+#topbar{align-items:stretch;--hud-h:86px}
+#topbar #hpwrap,#topbar #scorebox,#topbar .leave-btn{
+  height:var(--hud-h);box-sizing:border-box}
+#hpwrap{display:flex;flex-direction:column;justify-content:center}
+#scorebox{margin-left:0;text-align:left;flex:0 1 auto;min-width:0;
+  display:flex;flex-direction:column;justify-content:center;gap:1px}
+#scorebox .big,#scorebox .small{white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.leave-btn{flex:none;width:78px;padding:6px 8px;font-size:27px;line-height:1.05;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.leave-btn span{display:block;font-size:12.5px;font-weight:900;letter-spacing:.5px}
+#hpname{min-width:0;flex:1}
+#hpname>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hptext{flex:none}
+.edge-compass{top:calc(140px + env(safe-area-inset-top,0px))}
+.hud-players{top:calc(106px + env(safe-area-inset-top,0px))}
+.destroyed-timer{top:calc(env(safe-area-inset-top,0px) + 106px)}
+@media(max-width:640px){
+  #topbar{--hud-h:82px;gap:6px}
+  .leave-btn{width:68px;padding:5px 6px;font-size:24px}
+  .leave-btn span{font-size:11.5px}
+  #scorebox{padding:5px 9px}
+  .hud-players{top:calc(102px + env(safe-area-inset-top,0px))}
+  .edge-compass{top:calc(136px + env(safe-area-inset-top,0px))}
+  .barlabel{font-size:9.5px;gap:5px}
+  .hud-kaiju-icon{width:19px;height:19px}
+}

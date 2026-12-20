@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.1 — world.js: 3D globe + city scene (title is a painted poster) */
+/* Kaiju World v1.9.2 — world.js: 3D globe + city scene (title is a painted poster) */
 "use strict";
 function buildBoat(x,y,s,hull,sail){
   const g=new THREE.Group();

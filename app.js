@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.1 — app.js: title poster, globe, city game
+/* Kaiju World v1.9.2 — app.js: title poster, globe, city game
    (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
@@ -33,8 +33,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.1':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.1':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.2':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.2':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -107,7 +107,7 @@ function refreshMyCard(){
   const p=KW.profile,prog=levelProgress(p.dp),col=colourById(p.colour);
   document.documentElement.style.setProperty('--my-colour',col.hex);
   setIconBox($('my-emoji'),kaijuIconSrc(p.species),speciesDef(p.species).emoji,p.name);
-  $('my-emoji').style.boxShadow='0 0 0 3px '+col.hex+',0 6px 16px rgba(0,0,0,.35)';
+  $('my-emoji').style.boxShadow='0 0 0 4px '+col.hex+',0 0 0 6px rgba(255,255,255,.9),0 0 16px '+col.hex+',0 6px 16px rgba(0,0,0,.35)';
   $('my-name').textContent=p.name;
   $('my-level').textContent=prog.max?'Lv '+LEVEL_CAP+' MAX':'Lv '+prog.level;
   $('my-dp-fill').style.width=(prog.frac*100)+'%';
@@ -136,9 +136,15 @@ function showBanner(txt,ms){
   const b=$('big-banner');b.textContent=txt;b.hidden=false;
   clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>b.hidden=true,ms||2800);
 }
-function setLoading(txt){
+function setLoading(txt,cityKey){
   $('loading').hidden=!txt;
-  if(txt)$('loading-text').textContent=txt;
+  if(!txt)return;
+  $('loading-text').textContent=txt;
+  const box=$('loading-icon'),nm=$('loading-city-name');
+  if(cityKey){
+    setIconBox(box,cityIconSrc(cityKey),cityDef(cityKey).emoji,cityDef(cityKey).name);
+    nm.textContent=cityDef(cityKey).name;
+  }else{box.innerHTML='';nm.textContent='';}
 }
 
 /* ================= KAIJU SELECTION =================
@@ -390,7 +396,7 @@ function renderKaijuList(){
     const card=document.createElement('div');
     card.className='kaiju-card';card.setAttribute('role','listitem');
     const icon=document.createElement('span');icon.className='kc-icon';
-    icon.style.boxShadow='inset 0 0 0 2px '+colourById(k.colour).hex+',0 6px 16px rgba(0,0,0,.28)';
+    icon.title=k.name+' · '+colourById(k.colour).name;
     icon.style.borderRadius='50%';
     icon.appendChild(miniKaijuIcon(k.species,k.colour,k.name));
     const main=document.createElement('button');
@@ -450,7 +456,7 @@ function openDeleteModal(k){
   if(block){$('select-status').textContent=block;return;}
   KW.deleteTarget=k;
   setIconBox($('delete-emoji'),kaijuIconSrc(k.species),speciesDef(k.species).emoji,k.name);
-  $('delete-emoji').style.boxShadow='0 0 0 3px '+colourById(k.colour).hex+',0 8px 22px rgba(0,0,0,.4)';
+  $('delete-emoji').style.boxShadow='0 0 0 5px '+colourById(k.colour).hex+',0 0 0 7px rgba(255,255,255,.9),0 0 20px '+colourById(k.colour).hex+',0 8px 22px rgba(0,0,0,.4)';
   $('delete-title').textContent='Delete '+k.name+'?';
   $('delete-sub').textContent=k.name+' (Lv '+levelFromDP(k.dp)+', '+
     k.dp.toLocaleString()+' DP) will be deleted FOREVER'+
@@ -504,6 +510,16 @@ function renderSpeciesMoves(key){
     row.append(b,t);box.appendChild(row);
   }
 }
+/* create screen: selected species icon wears the chosen colour ring */
+function applySelColourRing(){
+  const hex=colourById(KW.selColour).hex;
+  document.querySelectorAll('.species-card.sel .sp-icon,.sm-icon').forEach(img=>{
+    img.style.boxShadow='0 0 0 4px '+hex+',0 0 0 6px rgba(255,255,255,.9),0 0 16px '+hex+',0 6px 16px rgba(0,0,0,.4)';
+  });
+  document.querySelectorAll('.species-card:not(.sel) .sp-icon').forEach(img=>{
+    img.style.boxShadow='0 6px 16px rgba(0,0,0,.4)';
+  });
+}
 function buildCreateOptions(){
   const row=$('species-row');if(!row)return;
   if(!SPECIES_ORDER.includes(KW.selSpecies))KW.selSpecies=SPECIES_ORDER[0]||'godzilla';
@@ -546,11 +562,13 @@ function buildCreateOptions(){
         d.classList.toggle('sel',d.dataset.colour===c.id);
         d.setAttribute('aria-checked',d.dataset.colour===c.id?'true':'false');});
       $('colour-name').textContent='— '+c.name;
+      applySelColourRing();
       try{SFX.tick();}catch(e){}
     });
     grid.appendChild(btn);
   }
   $('colour-name').textContent='— '+colourById(KW.selColour).name;
+  applySelColourRing();
 }
 /* ---- v1.8.1 unique kaiju names ----
    Live availability check as the player types (debounced), plus a
@@ -863,7 +881,7 @@ function miniKaijuIcon(species,colourId,name,cpu){
   const span=document.createElement('span');
   span.className='mini-kaiju'+(cpu?' cpu':'');
   span.title=(cpu?'🤖 CPU ':'')+(name||'');
-  span.style.boxShadow='0 0 0 2px '+hex+',0 2px 6px rgba(0,0,0,.55)';
+  span.style.setProperty('--ring',hex);
   const src=kaijuIconSrc(species);
   if(src){span.appendChild(iconImg(src,(name||speciesDef(species).name)+' icon','mini-kaiju-img'));
     if(cpu){const b=document.createElement('span');b.className='cpu-dot';b.textContent='🤖';span.appendChild(b);}
@@ -2164,7 +2182,7 @@ async function enterCity(key){
     try{SFX.pop();}catch(e){}
     return;
   }
-  setLoading('Entering '+cityDef(key).name+'…');
+  setLoading('Entering…',key);
   setHpPct(KW.profile,hpPctNow(KW.profile)); /* freeze regen at entry HP */
   const recoveryAtEnter=cityRecovery(key);
   const session={key,role:null,seed:citySeed(key),buildings:[],players:new Map(),army:[],
@@ -2390,7 +2408,7 @@ function updateHudSub(){
   if(!CS)return;
   const n=CS.players.size;
   const cpuN=[...CS.players.values()].filter(q=>q.isCpu).length;
-  $('hud-sub').textContent=cityLiveRecovery()+'% standing · 👥 '+n+'/'+MAX_CITY_PLAYERS+
+  $('hud-sub').textContent=cityLiveRecovery()+'% · 👥 '+n+'/'+MAX_CITY_PLAYERS+
     (cpuN?' ('+cpuN+' 🤖)':'')+
     (CS.role==='host'?' · 👑 host'
       :CS.shadowId===KW.profile.id?' · 🌙 shadow host':'');

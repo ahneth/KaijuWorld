@@ -1,3 +1,18 @@
+KAIJU WORLD v1.9.2 — UI POLISH (NO WORKER CHANGES)
+====================================================================
+Upload this package root + images/ to GitHub as usual, commit.
+No worker paste, no SQL. All three workers stay untouched.
+1. World map: banner removed, globe gets the space.
+2. Kaiju selection: banner has lights/glow behind the letters so
+   KAIJU WORLD reads clearly.
+3. Every kaiju icon wears a thick ring in that kaiju's own colour
+   (selection cards, my-kaiju, Players, leaderboard, pins, HUD).
+4. Entering a city shows the CITY landmark icon big in the centre
+   with the city name under it (was a small kaiju icon).
+5. City HUD top: blank space beside DP removed, Leave button
+   bigger, and the 3 top boxes (HP/beam, DP/city, Leave) are
+   exactly the same height.
+
 KAIJU WORLD v1.9.1 — GHOST PRESENCE + ROAMERS FIX
 ====================================================================
 1. GHOST IN HONG KONG FIXED: leaving a city (or dying / being
