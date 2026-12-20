@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.6 — data.js: kaiju + city map data */
+/* Kaiju World v1.10.0 — data.js: kaiju + city map data */
 "use strict";
 /* ============ DATA ============ */
 const KAIJU={

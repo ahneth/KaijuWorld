@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.6 — net.js: PeerJS presence (world lobby) + city host links.
+/* Kaiju World v1.10.0 — net.js: PeerJS presence (world lobby) + city host links.
    GitHub static hosting, no own server: PeerJS Cloud is only the phone book
    (signaling); all game data travels peer-to-peer over WebRTC.
    The shared meeting point is a deterministic PeerJS ID: the first player

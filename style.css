@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.6 — style.css */
+/* Kaiju World v1.10.0 — style.css */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1b1040;
   font-family:"Baloo 2","Comic Sans MS","Chalkboard SE",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -61,7 +61,7 @@ button{font-family:inherit;cursor:pointer}
    space layout (assets/) and the flat package (beside style.css). */
 #screen-title{background:#150a36;cursor:pointer;overflow:hidden;z-index:6}
 #screen-title::before{content:"";position:absolute;inset:-28px;pointer-events:none;
-  background:url(images/title-poster.jpg?v=1.9.6) center/cover no-repeat;
+  background:url(images/title-poster.jpg?v=1.10.0) center/cover no-repeat;
   filter:blur(24px) brightness(.52) saturate(1.2);transform:scale(1.1)}
 .title-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
   object-position:center;pointer-events:none;will-change:transform;
@@ -981,24 +981,12 @@ button:focus-visible,input:focus-visible,summary:focus-visible{
 @media(min-width:820px){.map-box{height:auto}}
 @media(max-height:700px) and (max-width:819px){.map-box{height:min(88vw,34dvh)}}
 
-/* 2) selection banner: lights behind the letters */
-.logo-banner{position:relative;isolation:isolate;border-radius:18px}
-.logo-banner::before{content:"";position:absolute;inset:-16px -10px;z-index:-1;
-  border-radius:28px;filter:blur(18px);opacity:.95;
-  background:
-    radial-gradient(46% 90% at 30% 52%,rgba(255,122,26,.75),transparent 70%),
-    radial-gradient(46% 90% at 72% 52%,rgba(64,170,255,.65),transparent 70%),
-    radial-gradient(70% 100% at 50% 50%,rgba(255,190,70,.45),transparent 75%)}
-.logo-banner .kw-banner{position:relative;z-index:0;
-  filter:brightness(1.24) contrast(1.14) saturate(1.18);
-  box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 34px rgba(255,122,26,.45),
-    0 0 60px rgba(64,170,255,.28),inset 0 0 0 1px rgba(255,220,170,.35)}
-.logo-banner::after{content:"";position:absolute;inset:0;z-index:1;
-  pointer-events:none;border-radius:16px;mix-blend-mode:screen;
-  background:
-    radial-gradient(38% 62% at 31% 46%,rgba(255,196,96,.55),transparent 72%),
-    radial-gradient(38% 62% at 71% 46%,rgba(140,210,255,.45),transparent 72%),
-    linear-gradient(180deg,rgba(255,255,255,.20),transparent 38%,transparent 72%,rgba(255,140,40,.18))}
+/* 2) selection banner: v1.10.0 bright lava design (Design 2) —
+   the letters are bright in the artwork itself, so the old
+   lights-behind-the-letters glow hack is gone. */
+.logo-banner{position:relative;border-radius:18px}
+.logo-banner .kw-banner{position:relative;
+  box-shadow:0 10px 30px rgba(0,0,0,.55)}
 
 /* 3) coloured ring = kaiju colour scheme, everywhere the icon shows.
    --ring is set per kaiju in miniKaijuIcon(); white outer edge keeps

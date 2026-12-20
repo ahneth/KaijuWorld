@@ -1,3 +1,55 @@
+KAIJU WORLD v1.10.0 — BRIGHT LAVA BANNER + ROAMER BIRTH DP
+====================================================================
+Upload this package root + images/ to GitHub as usual, commit.
+THEN paste the updated kaiju-roamers-api worker (v1.1.0) from
+KaijuWorldServer_1.10.0_20261220_2141.zip (3 chunks, in order).
+Do NOT touch kaiju-world-api or kaiju-names-api. No SQL.
+
+1. BANNER DESIGN 2 (ch picked it): the kaiju selection banner
+   is the new bright glowing-lava KAIJU WORLD artwork
+   (images/banner.jpg, 1800x600). Letters are bright orange/
+   yellow on deep blue — readable at phone size. The old
+   lights-behind-the-letters glow hack in style.css is removed;
+   the artwork needs no help now. Title poster unchanged.
+   World map still has no banner (globe keeps the space).
+
+2. WHY WERE THE ROAMERS' DP SO LOW? (ch: solo, 37,272 DP,
+   roamers 5,310-8,936 DP)
+   A roamer's DP is rolled ONLY when it is born or reborn:
+   +/-30% of the average DP of the PLAYERS online at that
+   moment. Existing roamers are NEVER rescaled when a stronger
+   player comes online — those roamers were born earlier, when
+   the online average was much lower, so they stayed low.
+   Two birth-average bugs made it worse:
+   a) The game ticked the roamers worker BEFORE registering
+      your presence, so a roamer reborn in the first tick after
+      opening the game saw nobody online and fell back to the
+      leaderboard average of ALL kaiju (every Papa kaiju on
+      the phone, ~9k) instead of the player actually online.
+   b) That leaderboard fallback also fired whenever a rebirth
+      came due with nobody online.
+   Roamers themselves were NOT in the average (checked: the
+   worker reads presence + kaiju only, never the roamers
+   table) — and now that exclusion is explicit and tested.
+
+3. THE FIX (birth/rebirth only, existing roamers untouched):
+   - Game: presence registers BEFORE the roamer tick, every
+     heartbeat (presenceThenSync in app.js).
+   - Worker v1.1.0: average = players online only, one kaiju
+     per phone (switching kaiju no longer leaves a ghost
+     presence diluting the average). Nobody online = the
+     birth/rebirth WAITS for a player; no leaderboard fallback.
+   - Offline/local roamers: same players-only average, roamer
+     ids explicitly excluded, your current DP counts for you.
+   Solo at 37,272 DP, the next reborn roamer lands at
+   26,090-48,454 DP. Current roamers keep their DP until they
+   die and are reborn — kill the weak ones to cycle them.
+
+DEPLOY ORDER: game upload first, then roamers worker chunks.
+Check https://kaiju-roamers-api.kneth-vpn.workers.dev/api/health
+says version 1.1.0. Then open the globe (presence registers,
+tick runs) — Players tab roamer DP only changes on rebirth.
+
 KAIJU WORLD v1.9.6 — MUTE BELOW LEAVE + NEW LEVEL CURVE
 ====================================================================
 Upload this package root + images/ to GitHub as usual, commit.

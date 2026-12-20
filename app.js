@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.6 — app.js: title poster, globe, city game
+/* Kaiju World v1.10.0 — app.js: title poster, globe, city game
    (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
@@ -33,8 +33,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.6':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.6':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.10.0':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.10.0':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -908,8 +908,11 @@ function miniKaijuIcon(species,colourId,name,cpu){
 /* ================= v1.9.0 CPU ROAMERS =================
    6-8 wild CPU kaiju roam the world (config roamers.count,
    default 7), max 2 per city, city cap 4 kaiju TOTAL. Permanent
-   world: the server owns them (lazy tick, birth DP +/-30% of the
-   average DP of players online, empty-city damage to a 60%
+   world: the server owns them (lazy tick, birth/rebirth DP
+   +/-30% of the average DP of PLAYERS online only — roamers
+   never count in that average, and existing roamers are never
+   rescaled when players come online; v1.10.0), empty-city
+   damage to a 60%
    floor, 5-10min stays, travel glide, 10min rebirth re-roll,
    HP regen off-screen) and the city host claims + simulates +
    reports them. Offline peer mode: the lobby host (or solo
@@ -984,19 +987,28 @@ function localTravelMs(fromSlug,toSlug){
 }
 const localStayMs=()=>Math.round((roamerCfg().stayMinMinutes+
   Math.random()*(roamerCfg().stayMaxMinutes-roamerCfg().stayMinMinutes))*60000);
+/* Birth/rebirth DP (v1.10.0): +/-spread% of the average DP of
+   PLAYERS online only. Roamers are excluded entirely — they
+   must never drag their own birth average down — and existing
+   roamers are never rescaled; only a birth/rebirth rolls DP.
+   One entry per player kaiju, and my own DP is my current
+   local DP (the roster copy can lag a flush behind). */
+function onlinePlayerAvgDp(){
+  const byId=new Map();
+  for(const r of KW.roster||[]){
+    if(!r||!r.id||r.cpu||isCpuId(r.id))continue; /* players only */
+    byId.set(r.id,Math.max(0,r.dp||0));
+  }
+  if(KW.profile&&KW.profile.id&&!isCpuId(KW.profile.id))
+    byId.set(KW.profile.id,Math.max(0,KW.profile.dp||0));
+  if(!byId.size)return null;
+  let sum=0;for(const dp of byId.values())sum+=dp;
+  return sum/byId.size;
+}
 function localBirthDp(){
   const cfg=roamerCfg();
-  const online=(KW.roster||[]).map(r=>r.dp||0);
-  if(KW.profile&&!(KW.roster||[]).some(r=>r.id===KW.profile.id))
-    online.push(KW.profile.dp||0);
-  let avg=null;
-  if(online.length)avg=online.reduce((a,b)=>a+b,0)/online.length;
-  else if(KW.profile)avg=KW.profile.dp||0;
-  if(avg==null||!(avg>0)){
-    if(!online.length&&!KW.profile)avg=cfg.fallbackDp;
-    else if(!online.length)avg=cfg.fallbackDp;
-    else avg=0;
-  }
+  let avg=onlinePlayerAvgDp();
+  if(avg==null)avg=cfg.fallbackDp; /* nobody known online yet */
   const spread=cfg.birthDpSpreadPct/100;
   return Math.max(0,Math.round(avg*(1+(Math.random()*2-1)*spread)));
 }
@@ -1806,19 +1818,31 @@ async function syncWorld(){
   updateNetStatus();
   return r;
 }
+/* v1.10.0 roamer birth-DP fix: register MY presence BEFORE the
+   world sync that ticks the roamers worker. The old order ticked
+   first, so a roamer reborn in that first tick after opening the
+   game (presence expired while away) saw nobody online and was
+   born from the leaderboard average of every kaiju on the phone
+   instead of the players actually online. Presence first, then
+   tick: a solo player's rebirth now averages that player. */
+async function presenceThenSync(){
+  if(KW.profile)await WorldAPI.presence(KW.profile.id,
+    KW.profile.location,
+    CS&&CS.role==='host'?cityPeerId(CS.key):null,null,KW.profile.attrs);
+  return syncWorld();
+}
 function startWorldSync(){
   stopWorldSync();
   if(!WorldAPI.configured){updateNetStatus();return;}
-  syncWorld();
-  WorldAPI.presence(KW.profile?KW.profile.id:null,
-    KW.profile?KW.profile.location:null,null);
+  presenceThenSync();
   let tick=0;
   const heartbeatMs=Math.max(1000,WORLD_CONFIG.world.heartbeatSec*1000);
   KW.worldTimer=setInterval(()=>{
     tick++;
-    if(KW.screen==='world'||tick%2===0)syncWorld(); /* v1.9.1: every heartbeat on the globe, every 2nd in a city */
     if(tick%4===0&&KW.screen!=='city')loadWorldConfig();
-    if(KW.profile)WorldAPI.presence(KW.profile.id,KW.profile.location,
+    if(KW.screen==='world'||tick%2===0)presenceThenSync();
+    /* v1.9.1: every heartbeat on the globe, every 2nd in a city */
+    else if(KW.profile)WorldAPI.presence(KW.profile.id,KW.profile.location,
       CS&&CS.role==='host'?cityPeerId(CS.key):null,null,KW.profile.attrs);
   },heartbeatMs);
 }
@@ -4580,6 +4604,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   get MAX_KAIJU(){return MAX_KAIJU;},
   applyWorldConfig,loadWorldConfig,refreshConfigUI,refreshLiveopsBanner,
   localRoamerTick,claimCityRoamers,reportCityRoamers,roamerAI,aliveRoamers,cityRoamers,normalizeRoamer,spawnCityRoamer,
+  onlinePlayerAvgDp,localBirthDp,presenceThenSync,
   speciesDef,cityDef,colourById,getConfig:()=>WORLD_CONFIG,
   getConfigMeta:()=>CONFIG_META,featureEnabled,liveopsBlockReason,
   get SPECIES_ORDER(){return SPECIES_ORDER;},
