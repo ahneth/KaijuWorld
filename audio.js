@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.2 — audio.js: synthesized kaiju roars, SFX + theme BGM */
+/* Kaiju World v1.9.3 — audio.js: synthesized kaiju roars, SFX + theme BGM */
 "use strict";
 /* ============ AUDIO: rich synthesized roars, SFX + theme BGM ============
    No recordings and no 8-bit beeps: every voice is layered WebAudio
@@ -21,8 +21,74 @@
    under roars. These are evocations, not the original recordings. */
 let AC=null,master=null,sfxBus=null,bgmBus=null,verb=null,verbGain=null,muted=false,noiseBuf=null;
 let bgmKind='godzilla',bgmBase=.95; /* v1.4.1 level kept: audible on phone speakers */
+/* ---- v1.9.3 background silence ----
+   Why the BGM kept playing in other apps: the theme is scheduled by a
+   setInterval (startBGM) into a WebAudio context, and nothing ever
+   paused either one. Android keeps an installed PWA's audio context
+   running when you switch apps (requestAnimationFrame stops, timers
+   and audio do not), so the scheduler kept feeding notes forever.
+   Fix: the moment the page is hidden / unfocused / frozen / paged
+   away, stop the BGM scheduler, drop the master gain to 0 instantly
+   (suspend() is async) and suspend the whole context, so BGM *and*
+   any roar/SFX already ringing go silent. Coming back resumes only
+   if the user had unlocked audio (tapped) and sound is not muted.
+   Only audio pauses: host/shadow/presence timers keep running, so a
+   host who switches apps does not drop the city for everyone else. */
+let audioUnlocked=false;   /* user gesture created/resumed the context */
+let audioBackgrounded=false; /* hidden/blurred/frozen: stay silent */
+let bgmWasPlaying=false;   /* scheduler was running when we backgrounded */
+const audioPageVisible=()=>typeof document==='undefined'||!document.hidden;
+function applyMasterGain(){
+  if(!AC||!master)return;
+  const t=AC.currentTime;
+  try{master.gain.cancelScheduledValues(t);
+    master.gain.setValueAtTime((muted||audioBackgrounded)?0:.88,t);}catch(e){}
+}
+function suspendAudioForBackground(){
+  audioBackgrounded=true;
+  if(typeof bgmTimer!=='undefined'&&bgmTimer){bgmWasPlaying=true;stopBGM();}
+  if(!AC)return;
+  applyMasterGain(); /* instant silence while suspend() settles */
+  if(AC.state==='running'){try{const r=AC.suspend();if(r&&r.catch)r.catch(()=>{});}catch(e){}}
+}
+function resumeAudioFromBackground(){
+  audioBackgrounded=false;
+  if(!AC||!audioUnlocked||muted||!audioPageVisible())return;
+  applyMasterGain();
+  if(AC.state==='suspended'){try{const r=AC.resume();if(r&&r.catch)r.catch(()=>{});}catch(e){}}
+  if(bgmWasPlaying){bgmWasPlaying=false;startBGM(bgmKind);}
+}
+function setMuted(m){
+  muted=!!m;
+  if(muted){applyMasterGain();return;}
+  /* unmuting is a user gesture: it may also be the resume trigger if
+     the context was left suspended because sound was off on return */
+  if(audioBackgrounded||!audioPageVisible()){applyMasterGain();return;}
+  audioUnlocked=audioUnlocked||!!AC;
+  resumeAudioFromBackground();
+  if(AC&&!bgmTimer)menuBGM();
+  applyMasterGain();
+}
+if(typeof document!=='undefined'&&document.addEventListener){
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)suspendAudioForBackground();
+    else resumeAudioFromBackground();
+  });
+  document.addEventListener('freeze',suspendAudioForBackground);
+  document.addEventListener('resume',()=>{if(audioPageVisible())resumeAudioFromBackground();});
+}
+if(typeof window!=='undefined'&&window.addEventListener){
+  window.addEventListener('pagehide',suspendAudioForBackground);
+  window.addEventListener('pageshow',()=>{if(audioPageVisible())resumeAudioFromBackground();});
+  window.addEventListener('blur',suspendAudioForBackground);
+  window.addEventListener('focus',()=>{if(audioPageVisible())resumeAudioFromBackground();});
+}
 function initAudio(){
-  if(AC){if(AC.state==='suspended')AC.resume();menuBGM();return;}
+  if(!audioPageVisible())return; /* never wake audio while hidden */
+  if(audioBackgrounded)resumeAudioFromBackground(); /* visible tap = foreground, focus event may have been missed */
+  if(AC){audioUnlocked=true;
+    if(AC.state==='suspended'&&!muted){try{const r=AC.resume();if(r&&r.catch)r.catch(()=>{});}catch(e){}}
+    applyMasterGain();menuBGM();return;}
   try{
     AC=new (window.AudioContext||window.webkitAudioContext)();
     master=AC.createGain();master.gain.value=.88;
@@ -43,18 +109,20 @@ function initAudio(){
     const d=noiseBuf.getChannelData(0);let last=0;
     for(let i=0;i<d.length;i++){const w=Math.random()*2-1;last=(last+.28*w)/1.28;d[i]=w*.72+last*.55;}
   }catch(e){}
+  if(AC&&AC.state==='running')audioUnlocked=true;
+  applyMasterGain();
   menuBGM();
 }
 /* Theme music plays from the title tap onwards (audio unlocks on that
    first tap), following the picked kaiju's theme. v1.1.1: Kaiju World
    has no #menu element, so just start the theme once audio exists. */
 function menuBGM(){
-  if(!AC)return;
+  if(!AC||audioBackgrounded||!audioPageVisible())return;
   try{if(typeof selKaiju!=='undefined'&&THEMES[selKaiju])bgmKind=selKaiju;}catch(e){}
   startBGM(bgmKind);
 }
 function duckBGM(depth,dur){
-  if(!AC||!bgmBus)return;
+  if(!AC||!bgmBus||audioBackgrounded)return;
   const t=AC.currentTime;
   bgmBus.gain.cancelScheduledValues(t);
   bgmBus.gain.setTargetAtTime(bgmBase*(depth==null?.3:depth),t,.05);
@@ -68,7 +136,7 @@ function shaperCurve(amount){
 /* one rich voice: freq points [[dt,Hz]...], gain envelope, filter, pan,
    saturation and reverb send. opts: {type,pts,dur,vol,when,filter,ff0,ff1,q,pan,drive,verb,dest,vib,vibRate,am,amRate} */
 function voice(o){
-  if(!AC||muted)return;
+  if(!AC||muted||audioBackgrounded)return;
   const t0=AC.currentTime+(o.when||0),dur=o.dur||1;
   const osc=AC.createOscillator();osc.type=o.type||'sawtooth';
   const pts=o.pts||[[0,220],[dur,110]];
@@ -120,7 +188,7 @@ function voice(o){
 }
 /* filtered noise voice with the same envelope/filter/pan/reverb shape */
 function noiseVoice(o){
-  if(!AC||muted)return;
+  if(!AC||muted||audioBackgrounded)return;
   const t0=AC.currentTime+(o.when||0),dur=o.dur||.5;
   const src=AC.createBufferSource();src.buffer=noiseBuf;src.loop=true;
   src.playbackRate.value=o.rate||1;
@@ -270,7 +338,7 @@ function roarMecha(v,opts){
   noiseVoice({dur:.3,vol:.07*v,filter:'bandpass',ff0:650,ff1:2400,q:7,atk:.05,hold:.08,pan:o.pan});
   voice({type:'sine',pts:[[0,1180*P],[.28,2260*P]],dur:.3,vol:.035*v,ff0:5200,ff1:6800,pan:o.pan});
   /* electronic screech-cackle: FM carrier through metallic formants */
-  if(AC&&!muted){
+  if(AC&&!muted&&!audioBackgrounded){
     const t0=AC.currentTime+.2+o.jit;
     const car=AC.createOscillator(),mod=AC.createOscillator(),mg=AC.createGain();
     car.type='sawtooth';mod.type='sine';
@@ -670,7 +738,7 @@ function bgmPerc(style,step,when,hot){
     noiseVoice({dur:.05,vol:.065,when:when,filter:'highpass',ff0:6200,ff1:8600,dest:bgmBus});
 }
 function bgmSchedule(){
-  if(!AC)return;
+  if(!AC||audioBackgrounded)return;
   const theme=THEMES[bgmKind]||THEMES.godzilla;
   const spb=60/theme.tempo/2; /* eighth notes */
   while(bgmNext<AC.currentTime+.2){
@@ -700,7 +768,7 @@ function bgmSchedule(){
   }
 }
 function startBGM(kind){
-  if(!AC)return;
+  if(!AC||audioBackgrounded||!audioPageVisible())return;
   if(kind&&THEMES[kind])bgmKind=kind;
   if(bgmTimer)return;
   bgmStep=0;bgmNext=AC.currentTime+.06;

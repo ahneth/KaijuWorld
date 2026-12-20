@@ -1,3 +1,28 @@
+KAIJU WORLD v1.9.3 — BACKGROUND BGM FIX (NO WORKER CHANGES)
+====================================================================
+Upload this package root + images/ to GitHub as usual, commit.
+No worker paste, no SQL. All three workers stay untouched.
+
+WHY THE BGM KEPT PLAYING IN OTHER APPS:
+The theme music is scheduled by a timer into the phone's audio
+system (WebAudio). Android keeps an installed PWA's audio running
+when you switch apps — the picture stops, timers and audio do
+not — and the game never told the audio to pause. So the scheduler
+kept feeding notes forever until you killed the app.
+
+THE FIX:
+1. Switching app / hiding / unfocusing / freezing the game now
+   stops the BGM scheduler, silences the master gain instantly and
+   suspends the whole audio system — BGM and any ringing roar/SFX
+   go quiet straight away. No need to kill the app.
+2. Coming back resumes the music by itself, but only if you had
+   tapped to unlock audio and sound is not muted. Muted stays muted.
+3. Stuck joystick/beam/keys are cleared on switch-away, and the
+   render loop does no catch-up burst on return.
+4. ONLY audio pauses: host/shadow/presence timers keep running in
+   the background, so a host switching apps does not drop the city
+   for the other players. Your kaiju/DP/city state are untouched.
+
 KAIJU WORLD v1.9.2 — UI POLISH (NO WORKER CHANGES)
 ====================================================================
 Upload this package root + images/ to GitHub as usual, commit.

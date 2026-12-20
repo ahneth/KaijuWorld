@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.2 — app.js: title poster, globe, city game
+/* Kaiju World v1.9.3 — app.js: title poster, globe, city game
    (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
@@ -33,8 +33,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.2':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.2':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.3':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.3':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -4429,8 +4429,8 @@ function bindInput(){
     });
   });
   $('btn-sound').addEventListener('click',()=>{
-    KW.muted=!KW.muted;muted=KW.muted;
-    if(master)master.gain.value=KW.muted?0:.9;
+    KW.muted=!KW.muted;
+    setMuted(KW.muted); /* v1.9.3: gain + resume/suspend live in audio.js */
     $('btn-sound').textContent=KW.muted?'🔇':'🔊';
   });
   document.addEventListener('pointerdown',()=>initAudio(),{once:true});
@@ -4444,10 +4444,25 @@ function keyboardVec(){
   return{x,y};
 }
 
+/* v1.9.3: switching apps must not leave a stuck joystick/beam/key
+   held down on return (the pointerup/keyup happens in the other app).
+   Audio silence itself is handled in audio.js. Host/shadow/presence
+   timers deliberately keep running in the background so a host who
+   switches apps does not drop the city for the other players. */
+function resetInputsOnBackground(){
+  for(const k in keys)keys[k]=false;
+  beamHeld=false;localInput.x=localInput.y=0;
+  if(CS)CS.kbMove=false;
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)resetInputsOnBackground();});
+addEventListener('blur',resetInputsOnBackground);
+addEventListener('pagehide',resetInputsOnBackground);
+
 /* ================= MAIN LOOP / INIT ================= */
 let lastT=performance.now(),worldTickT=0,presencePosT=0;
 function loop(now){
   requestAnimationFrame(loop);
+  if(document.hidden){lastT=now;return;} /* no render/sim catch-up burst on return */
   const dt=Math.min(.05,(now-lastT)/1000);lastT=now;
   const t=now/1000;
   const kv=keyboardVec();
@@ -4509,6 +4524,10 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   spawnTank,spawnHeli,spawnJet,maxHpFor,localInput,atCityEdge,nearestEdge,
   buildingsNear,WORLD,EDGE_BAND,KAIJU,CITIES,buildWorldData,citySeed,
   setBeamHeld:v=>{beamHeld=!!v;},
+  audioState:()=>({ctx:AC?AC.state:'none',muted,unlocked:audioUnlocked,
+    backgrounded:audioBackgrounded,bgmPlaying:!!bgmTimer,
+    masterGain:master?master.gain.value:null}),
+  suspendAudioForBackground,resumeAudioFromBackground,setMuted,initAudio,
   get HIT_DMG(){return WORLD_CONFIG.combat.hit.damage;},
   get HIT_CD(){return WORLD_CONFIG.combat.hit.cooldownSec;},
   get HIT_BUILD_DMG(){return WORLD_CONFIG.combat.hit.buildingDamage;},
