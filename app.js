@@ -1,4 +1,4 @@
-/* Kaiju World v1.5.3 — app.js: title poster, globe, city game (host-authoritative) */
+/* Kaiju World v1.6.0 — app.js: title poster, globe, city game (host-authoritative) */
 "use strict";
 const $=id=>document.getElementById(id);
 const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],
@@ -158,6 +158,14 @@ function setSelectStatus(){
   if(block){
     el.textContent=block;
     el.classList.add('offline');
+  }else if(WorldAPI.online&&WorldAPI.lastMyKaijuOk===false){
+    /* v1.5.4: reachable world, but the kaiju LIST did not load —
+       the cards below may be an old local copy, so say so instead
+       of presenting 1/6 as the truth */
+    el.textContent='⚠️ Permanent world reached, but your kaiju list '+
+      'did not load ('+(WorldAPI.lastMyKaijuError||'unreachable')+
+      ') — cards below may be out of date. Retrying…';
+    el.classList.add('offline');
   }else if(WorldAPI.online){
     el.textContent='🌍 Permanent world — your kaiju and DP are saved online';
     el.classList.remove('offline');
@@ -233,7 +241,7 @@ async function reconcileKaijuList(){
   setSelectStatus();renderKaijuList();
   return merged;
 }
-let syncSelectionPromise=null;
+let syncSelectionPromise=null,listRetryTimer=null,listRetryCount=0;
 function syncSelection(){
   /* coalesce overlapping calls (title tap + back-to-selection) so
      the pending-kaiju retry below can never run twice at once */
@@ -244,12 +252,22 @@ function syncSelection(){
     await loadWorldConfig();
     const serverKaiju=await WorldAPI.fetchMyKaiju();
     if(Array.isArray(serverKaiju)){
+      listRetryCount=0;
       mergeServerKaiju(serverKaiju);
       setSelectStatus();renderKaijuList();
       await retryPendingKaiju();
       /* after any pending kaiju syncs, one fresh reconcile so the
          cards and count match the server exactly */
       await reconcileKaijuList();
+    }else if(KW.screen==='start'&&listRetryCount<6){
+      /* v1.5.4: list load failed — keep retrying in the background
+         while the player sits on selection, so the real cards
+         appear by themselves instead of a stale 1/6 */
+      listRetryCount++;
+      clearTimeout(listRetryTimer);
+      listRetryTimer=setTimeout(()=>{
+        if(KW.screen==='start')syncSelection();
+      },6000);
     }
     setSelectStatus();renderKaijuList();
   })().finally(()=>{syncSelectionPromise=null;});
@@ -331,7 +349,7 @@ function renderKaijuList(){
     const card=document.createElement('div');
     card.className='kaiju-card';card.setAttribute('role','listitem');
     const icon=document.createElement('span');icon.className='kc-icon';
-    icon.style.border='3px solid '+colourById(k.colour).hex;
+    icon.style.boxShadow='inset 0 0 0 2px '+colourById(k.colour).hex+',0 6px 16px rgba(0,0,0,.28)';
     icon.style.borderRadius='50%';
     icon.appendChild(miniKaijuIcon(k.species,k.colour,k.name));
     const main=document.createElement('button');
@@ -572,12 +590,22 @@ async function createKaijuFlow(){
           return;
         }
         if(/already has \d+ kaiju/i.test(err)){
-          /* v1.5.3 SELF-HEAL: the server thinks this phone is
-             full. Fetch its list fresh and show EVERY kaiju it
-             holds — no invisible blockers. If the recovered list
-             is actually under the cap, retry the create once. */
-          const recovered=await reconcileKaijuList();
-          if(recovered.length<MAX_KAIJU){
+          /* SELF-HEAL (v1.5.3, made truthful in v1.5.4): the
+             server says this phone is full. Fetch its list fresh
+             and show EVERY kaiju it holds — no invisible blockers.
+             If the recovered list is under the cap, retry create
+             once. CRITICAL: only say "delete one" when the list
+             really loaded AND really is full. v1.5.3 said "Found
+             all 1 kaiju — delete one" when the list fetch had
+             simply failed and the local copy held 1 card, while
+             the world held 6 ACTIVE kaiju. Never tell a player
+             to delete their only visible kaiju on a failed load. */
+          let recovered=await reconcileKaijuList();
+          for(let round=0;round<2&&WorldAPI.lastMyKaijuOk!==true;round++){
+            await sleep(1200);
+            recovered=await reconcileKaijuList();
+          }
+          if(WorldAPI.lastMyKaijuOk===true&&recovered.length<MAX_KAIJU){
             const sk2=await WorldAPI.createKaiju(name,KW.selSpecies,KW.selColour);
             if(sk2){
               const p={id:sk2.id,name:sk2.name,species:sk2.species,colour:sk2.colour,
@@ -590,9 +618,28 @@ async function createKaijuFlow(){
           }
           $('create-box').hidden=true;warn.hidden=true;
           renderKaijuList();
-          $('select-status').textContent='🦖 Found all '+recovered.length+
-            ' kaiju on this phone in the permanent world — they are '+
-            'listed above. Delete one (🗑️) to make room for '+name+'.';
+          if(WorldAPI.lastMyKaijuOk===true&&recovered.length>=MAX_KAIJU){
+            $('select-status').textContent='🦖 Found all '+recovered.length+
+              ' kaiju on this phone in the permanent world — they are '+
+              'listed above. Delete one (🗑️) to make room for '+name+'.';
+          }else{
+            /* list did not load (or disagrees with the cap): the
+               world holds kaiju this phone cannot see yet. Keep
+               retrying in the background; do NOT ask for a delete. */
+            $('select-status').textContent='🌍 The permanent world says '+
+              'this phone already has '+MAX_KAIJU+' kaiju, but your '+
+              'kaiju list did not load ('+
+              (WorldAPI.lastMyKaijuError||'unreachable')+
+              '), so the other kaiju are not shown yet. Do NOT delete '+
+              'the kaiju above — stay on this screen, the game keeps '+
+              'retrying and all '+MAX_KAIJU+' cards will appear. '+
+              'Then delete one to make room for '+name+'.';
+            listRetryCount=0;
+            clearTimeout(listRetryTimer);
+            listRetryTimer=setTimeout(()=>{
+              if(KW.screen==='start')syncSelection();
+            },5000);
+          }
           $('select-status').classList.add('offline');
           return;
         }
@@ -831,7 +878,7 @@ function refreshPinsAndCities(){
       ?'🏙️ FULL '+occ.length+'/'+MAX_CITY_PLAYERS+' kaiju inside'
       :occ.length?('👥 '+occ.length+'/'+MAX_CITY_PLAYERS+' inside: '+
           occ.map(r=>r.name).join(', '))
-      :(rec>=100?'Fully rebuilt — fresh city to smash!':'Rebuilding while empty…');
+      :(rec>=100?'Fully rebuilt':'Rebuilding…');
     const icons=document.createElement('span');icons.className='cr-icons';
     fillOccupantIcons(icons,occ);
     const bar=document.createElement('div');bar.className='cr-bar';
@@ -1110,7 +1157,6 @@ function nameSprite(name,colourHex){
   const g=c.getContext('2d');
   g.fillStyle='rgba(15,8,40,.78)';
   g.beginPath();g.roundRect(56,16,400,72,36);g.fill();
-  g.strokeStyle=colourHex;g.lineWidth=6;g.beginPath();g.roundRect(56,16,400,72,36);g.stroke();
   g.font='900 42px sans-serif';g.textAlign='center';g.textBaseline='middle';
   g.fillStyle='#ffffff';
   let txt=String(name);while(g.measureText(txt).width>370&&txt.length>2)txt=txt.slice(0,-1);

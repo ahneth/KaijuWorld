@@ -1,3 +1,148 @@
+KAIJU WORLD v1.6.0 — BORDERLESS INTERFACE ✨🦖
+====================================================================
+Upload ALL 30 files in this zip flat (same folder) to GitHub Pages /
+your web server over HTTPS, overwriting the old release. Same stable
+filenames as v1.5.5 — nothing new to add, nothing to delete, nothing
+to hand-edit. NO Worker re-paste, NO SQL. No gameplay, DP, city or
+server changes — this release is purely how the game looks and feels.
+
+WHAT'S NEW
+--------------------------------------------------------------------
+- The thick coloured borders around every section are GONE. Banner,
+  status pill, kaiju cards, create panel, globe, city card, your
+  kaiju card, tabs, city list and explanation now use soft layered
+  glass surfaces with gentle shadows instead of outlines.
+- One design system everywhere (title, selection, create, globe,
+  city HUD): deep purple/navy background, lava orange + crystal
+  blue accents used sparingly, one corner-radius and shadow scale,
+  calmer typography with muted secondary text and clearer hierarchy.
+- Banner blends into the page (no frame), globe panel is frameless
+  with glassy pin labels, tabs are a segmented control, HP / DP /
+  recovery bars are slim with rounded tracks.
+- Buttons polished: primary gradient, ghost secondary, selected
+  species/city shown by warm fill + glow instead of a thick outline,
+  colour dots are bigger (44px touch targets, 6 per row on phones).
+- City HUD matches: glass HP/energy/score panels, borderless
+  joystick and action buttons, soft toasts and pills.
+- Small tidy: city list subtitles shortened ("Fully rebuilt") so
+  they no longer truncate, and long kaiju names fit the globe card.
+
+UPDATE CHECK
+--------------------------------------------------------------------
+1. Upload/overwrite the 30 files on GitHub.
+2. Open the game: poster shows v1.6.0.
+3. Tap through: selection and globe should feel borderless and
+   calm — soft cards, segmented Cities/Board/Players tabs.
+4. Enter a city: HUD panels and buttons match the new style.
+5. Installed app: sw.js auto-update picks up v1.6.0 on next launch.
+
+====================================================================
+PREVIOUS NOTES (v1.5.5 and earlier) — kept below
+====================================================================
+
+KAIJU WORLD v1.5.5 — LAVA BANNER 🔥🦖
+====================================================================
+Upload ALL 30 files in this zip flat (same folder) to GitHub Pages /
+your web server over HTTPS, overwriting the old release. Same stable
+filenames as before plus ONE new file, banner.jpg — nothing to
+delete, nothing to hand-edit. NO Worker re-paste, NO SQL.
+
+WHAT'S NEW
+--------------------------------------------------------------------
+- New wide horizontal KAIJU WORLD banner in cracked lava stone,
+  matching the title poster: mini Godzilla on the left, Mothra on
+  the right, planet Earth behind the letters, blue crystals and
+  glowing lava cracks on deep purple.
+- Kaiju selection page: the banner replaces the old yellow/blue
+  text logo at the top. Tagline, world status, your kaiju cards
+  and CREATE NEW KAIJU all stay below it.
+- World globe page: a compact version of the same banner now sits
+  at the very top, full width with rounded corners. The globe
+  shrinks a little to make room — city pins, the city card, your
+  kaiju card and the Cities/Board/Players tabs are unchanged.
+- banner.jpg is 1800x600, ~220KB, and sw.js precaches it, so it
+  shows offline too after the first load.
+
+UPDATE CHECK
+--------------------------------------------------------------------
+1. Upload/overwrite the 30 files on GitHub (remember the new
+   banner.jpg!).
+2. Open the game: poster shows v1.5.5.
+3. Tap through: selection opens with the lava banner on top;
+   pick a kaiju and the globe page shows the compact banner
+   above the spinning globe.
+4. Installed app: sw.js auto-update picks up v1.5.5 on next launch.
+
+====================================================================
+PREVIOUS NOTES (v1.5.4 and earlier) — kept below
+====================================================================
+
+KAIJU WORLD v1.5.4 — "FOUND ALL 1 KAIJU" FIX 🦖🔍
+====================================================================
+Upload ALL 29 files in this zip flat (same folder) to GitHub Pages /
+your web server over HTTPS, overwriting the old release. Same stable
+filenames as before — nothing to delete, nothing to hand-edit.
+NO Worker re-paste. Game files only. Optional SQL cleanup below.
+
+WHAT GIVES? (your screenshot: 1/6 shown, create said delete one)
+--------------------------------------------------------------------
+The permanent world really holds 6 ACTIVE kaiju for your phone —
+checked live on the leaderboard: PapaGODZ (29,171 DP), PapaKONG
+gold (6,994 DP), PapaGHID (1,236 DP), PapaMOTH, PapaKING and a
+second PapaKONG red. So the 6 cap was telling the truth, and
+deleted kaiju never counted towards it (the Worker cap query and
+the kaiju-list query use the exact same "not deleted" filter —
+verified against the Worker code and the live API).
+
+The liar was the game: when the kaiju-LIST request failed or timed
+out on a slow connection, selection silently kept its old local
+copy (only PapaGODZ), and the create flow then announced "Found
+all 1 kaiju — delete one to make room". It never checked whether
+the list had actually loaded. Sorry! 🙇
+
+THE FIX (game-side only)
+--------------------------------------------------------------------
+- The kaiju list now retries up to 3 times with a 15-second
+  timeout (was one try, 7 seconds), and a lost device
+  registration re-registers and retries automatically.
+- The device registration POST is no longer repeated before
+  every list/create/delete call — half the round trips.
+- Selection says plainly when the list has NOT loaded ("cards
+  below may be out of date — retrying…") and keeps retrying in
+  the background until all your cards appear by themselves.
+- "Delete one to make room" is now ONLY said when the full list
+  really loaded and really is full. If the list cannot load,
+  the game says do NOT delete the kaiju above and keeps trying.
+
+UPDATE CHECK
+--------------------------------------------------------------------
+1. Upload/overwrite the 29 files on GitHub.
+2. Open the game: poster/selection show v1.5.4.
+3. Selection should show 6/6: PapaGODZ, PapaKONG x2, PapaGHID,
+   PapaMOTH, PapaKING, DP intact. If it first shows fewer, stay
+   on the screen — it retries by itself every few seconds.
+4. Delete a duplicate you do not want (🗑️ — e.g. the 0 DP red
+   PapaKONG or PapaKING), then CREATE NEW KAIJU — PapaTURTLE
+   should hatch. 🐢
+5. Installed app: sw.js auto-update picks up v1.5.4 on next launch.
+
+OPTIONAL SQL CLEANUP (KaijuWorld-SQL-cleanup.txt, sent separately)
+--------------------------------------------------------------------
+Pure SQL, no comments, copy all and run once in the D1 console.
+It permanently removes already-deleted kaiju rows and orphan
+presence rows, and the final check shows active/deleted counts
+plus your active kaiju list. It NEVER touches active kaiju —
+PapaGODZ and the leaderboard are safe. Honest note: this cleanup
+does NOT free a create slot by itself, because your 6 kaiju are
+active, not deleted. The game update above is what unblocks you:
+once all 6 cards show, deleting one duplicate frees the slot.
+The UPDATE/DELETE statements answer "This query returned no
+data" — normal. Only the final SELECT shows a result row.
+
+====================================================================
+PREVIOUS NOTES (v1.5.3 and earlier) — kept below
+====================================================================
+
 KAIJU WORLD v1.5.3 — INVISIBLE KAIJU FIX 🦖🔍
 ====================================================================
 Upload ALL 29 files in this zip flat (same folder) to GitHub Pages /

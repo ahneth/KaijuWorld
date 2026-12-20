@@ -1,4 +1,4 @@
-/* Kaiju World v1.5.3 — net.js: PeerJS presence (world lobby) + city host links.
+/* Kaiju World v1.6.0 — net.js: PeerJS presence (world lobby) + city host links.
    GitHub static hosting, no own server: PeerJS Cloud is only the phone book
    (signaling); all game data travels peer-to-peer over WebRTC.
    The shared meeting point is a deterministic PeerJS ID: the first player
@@ -856,6 +856,13 @@ const CityLink={
 const WorldAPI={
   base:'',configured:false,online:false,checked:false,device:null,
   lastWorld:null,lastError:null,lastConfig:null,configChecked:false,
+  /* v1.5.4: deviceEnsured caches the /api/device round trip (it was
+     repeated before EVERY list/create/delete call, doubling the
+     requests on slow connections); lastStatus/lastMyKaijuOk let the
+     selection screen tell "list loaded" apart from "list failed"
+     instead of guessing. */
+  deviceEnsured:false,lastStatus:null,
+  lastMyKaijuOk:null,lastMyKaijuError:null,
   init(){
     const raw=(typeof window!=='undefined'&&window.KAIJU_WORLD_API)||'';
     this.base=String(raw).replace(/\/+$/,'');
@@ -867,7 +874,10 @@ const WorldAPI={
     if(!this.configured)return null;
     opts=opts||{};
     const ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
-    const to=ctrl?setTimeout(()=>ctrl.abort(),opts.timeout||7000):null;
+    /* v1.5.4: 15s, not 7s — a slow route to the Worker must not
+       abort the kaiju list while quicker calls still get through,
+       or selection silently keeps its old local list. */
+    const to=ctrl?setTimeout(()=>ctrl.abort(),opts.timeout||15000):null;
     try{
       const headers={'Content-Type':'application/json','X-Game-Version':GAME_VERSION};
       if(opts.auth!==false&&this.device){
@@ -892,36 +902,68 @@ const WorldAPI={
         signal:ctrl?ctrl.signal:undefined});
       let data=null;
       try{data=await res.json();}catch(e){}
+      this.lastStatus=res.status;
       if(res.ok&&data&&data.ok){this.online=true;this.checked=true;this.lastError=null;return data;}
       this.lastError=(data&&data.error)||('HTTP '+res.status);
+      /* auth rejected: forget the cached device registration so
+         the next call re-registers before retrying */
+      if(res.status===401&&opts.auth!==false)this.deviceEnsured=false;
       /* a reachable server that says no is still "online" */
       if(data)this.online=true;
       this.checked=true;
       return null;
     }catch(e){
       this.online=false;this.checked=true;this.lastError='unreachable';
+      this.lastStatus=null;
       return null;
     }finally{if(to)clearTimeout(to);}
   },
   async fetchConfig(){
     if(!this.configured)return null;
-    const r=await this.request('/api/config',{auth:false,timeout:7000});
+    const r=await this.request('/api/config',{auth:false,timeout:10000});
     this.configChecked=true;
     if(r&&r.config)this.lastConfig=r;
     return r;
   },
-  async ensureDevice(){
+  async ensureDevice(force){
     if(!this.configured)return false;
     if(!this.device)this.device=loadDevice();
+    /* v1.5.4: register once per session. Auth headers carry the
+       device id+secret on every call anyway; repeating this POST
+       before each list/create only added a failure point. A 401
+       clears deviceEnsured (see request) and the next call
+       re-registers. */
+    if(this.deviceEnsured&&!force)return true;
     const r=await this.request('/api/device',{method:'POST',auth:false,
       body:{deviceId:this.device.id,secret:this.device.secret}});
+    this.deviceEnsured=!!r;
     return !!r;
   },
   lastMyKaijuCount:null,lastMyKaijuMax:null,
   async fetchMyKaiju(){
-    if(!await this.ensureDevice())return null;
-    const r=await this.request('/api/my-kaiju');
-    if(!r)return null;
+    /* v1.5.4: retry the list up to 3 times and REMEMBER whether
+       it actually loaded. The old single attempt returned null
+       on any hiccup, selection kept its stale local list, and
+       the create flow then claimed "Found all 1 kaiju — delete
+       one" while the world held 6 active kaiju. A failed list
+       load must never masquerade as a short list. */
+    let r=null;
+    for(let attempt=0;attempt<3&&!r;attempt++){
+      if(attempt)await sleep(attempt*900);
+      if(!await this.ensureDevice())continue;
+      r=await this.request('/api/my-kaiju');
+      if(!r&&this.lastStatus===401){
+        /* device registration was lost server-side: re-register
+           and try the list once more right away */
+        if(await this.ensureDevice(true))
+          r=await this.request('/api/my-kaiju');
+      }
+    }
+    if(!r){
+      this.lastMyKaijuOk=false;
+      this.lastMyKaijuError=this.lastError||'unreachable';
+      return null;
+    }
     /* Accept the documented shape plus harmless variants, and
        normalise every record so no server kaiju can be silently
        filtered out downstream (missing/odd species or colour,
@@ -931,7 +973,11 @@ const WorldAPI={
       :Array.isArray(r.myKaiju)?r.myKaiju
       :Array.isArray(r.items)?r.items
       :Array.isArray(r.data)?r.data:null;
-    if(!raw)return null;
+    if(!raw){
+      this.lastMyKaijuOk=false;
+      this.lastMyKaijuError='unexpected list answer';
+      return null;
+    }
     const seen=new Set(),out=[];
     for(const k of raw){
       if(!k||k.id==null||String(k.id)==='')continue;
@@ -950,17 +996,24 @@ const WorldAPI={
     }
     this.lastMyKaijuCount=out.length;
     this.lastMyKaijuMax=(typeof r.maxKaiju==='number')?r.maxKaiju:null;
+    this.lastMyKaijuOk=true;
+    this.lastMyKaijuError=null;
     return out;
   },
   async createKaiju(name,species,colour){
     if(!await this.ensureDevice())return null;
-    const r=await this.request('/api/kaiju',{method:'POST',
+    let r=await this.request('/api/kaiju',{method:'POST',
       body:{name,species,colour,attrs:{}}});
+    if(!r&&this.lastStatus===401&&await this.ensureDevice(true))
+      r=await this.request('/api/kaiju',{method:'POST',
+        body:{name,species,colour,attrs:{}}});
     return r?r.kaiju:null;
   },
   async deleteKaiju(id){
     if(!await this.ensureDevice())return false;
-    const r=await this.request('/api/kaiju/'+encodeURIComponent(id),{method:'DELETE'});
+    let r=await this.request('/api/kaiju/'+encodeURIComponent(id),{method:'DELETE'});
+    if(!r&&this.lastStatus===401&&await this.ensureDevice(true))
+      r=await this.request('/api/kaiju/'+encodeURIComponent(id),{method:'DELETE'});
     return !!r;
   },
   async fetchWorld(){

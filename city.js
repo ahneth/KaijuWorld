@@ -1,4 +1,4 @@
-/* Kaiju World v1.5.3 — city.js: city textures + labels */
+/* Kaiju World v1.6.0 — city.js: city textures + labels */
 "use strict";
 /* ============ CITY SCENE ============ */
 let worldGroup=null,sceneAnims=[],kaijuModel=null,previewPos=null,sceneCityKey=null;
@@ -173,7 +173,6 @@ function labelSprite(text){
   const g=c.getContext('2d');
   g.fillStyle='rgba(20,12,44,.82)';
   g.beginPath();g.roundRect(6,14,500,68,34);g.fill();
-  g.strokeStyle='#ffd23f';g.lineWidth=5;g.beginPath();g.roundRect(6,14,500,68,34);g.stroke();
   g.font='900 42px sans-serif';g.textAlign='center';g.textBaseline='middle';
   g.fillStyle='#ffe082';g.fillText('⭐ '+text,256,50);
   const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
@@ -196,9 +195,6 @@ function labelSprite(text){
 const _hpBarQ=new THREE.Quaternion();
 function makeHpBar(w,h,fillW,fillH,bgOpacity){
   const barG=new THREE.Group();
-  const frame=new THREE.Mesh(new THREE.PlaneGeometry(w+5,h+5),
-    new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.92,depthWrite:false}));
-  frame.position.z=-.7;frame.renderOrder=19;barG.add(frame);
   const bg=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
     new THREE.MeshBasicMaterial({color:0x1a1030,transparent:true,opacity:bgOpacity,depthWrite:false}));
   bg.renderOrder=20;barG.add(bg);
