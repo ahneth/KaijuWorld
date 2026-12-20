@@ -1,11 +1,11 @@
-/* Kaiju World v1.2.0 — profile.js: flexible config document, colours,
+/* Kaiju World v1.3.0 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.2.0';
+const KW_VERSION='1.3.0';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -97,6 +97,126 @@ const DEFAULT_WORLD_CONFIG={
       "name": "TOKYO",
       "slug": "tokyo",
       "sortOrder": 60
+    },
+    {
+          "accentColor": "#00bfa5",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🏖️",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": -22.91,
+          "lon": -43.17,
+          "name": "RIO DE JANEIRO",
+          "slug": "rio",
+          "sortOrder": 25
+    },
+    {
+          "accentColor": "#c96f2e",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🏛️",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": 41.9,
+          "lon": 12.5,
+          "name": "ROME",
+          "slug": "rome",
+          "sortOrder": 45
+    },
+    {
+          "accentColor": "#e8a33d",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🔺",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": 30.04,
+          "lon": 31.24,
+          "name": "CAIRO",
+          "slug": "cairo",
+          "sortOrder": 47
+    },
+    {
+          "accentColor": "#d32f2f",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🪆",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": 55.76,
+          "lon": 37.62,
+          "name": "MOSCOW",
+          "slug": "moscow",
+          "sortOrder": 48
+    },
+    {
+          "accentColor": "#ef6c00",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🪷",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": 28.61,
+          "lon": 77.21,
+          "name": "DELHI",
+          "slug": "delhi",
+          "sortOrder": 49
+    },
+    {
+          "accentColor": "#c62828",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🐉",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": 39.9,
+          "lon": 116.4,
+          "name": "BEIJING",
+          "slug": "beijing",
+          "sortOrder": 52
+    },
+    {
+          "accentColor": "#5e35b1",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🏯",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": 37.57,
+          "lon": 126.98,
+          "name": "SEOUL",
+          "slug": "seoul",
+          "sortOrder": 54
+    },
+    {
+          "accentColor": "#26a69a",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🚋",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": -37.81,
+          "lon": 144.96,
+          "name": "MELBOURNE",
+          "slug": "melbourne",
+          "sortOrder": 65
     }
   ],
   "colours": [
@@ -367,7 +487,9 @@ const DEFAULT_WORLD_CONFIG={
   },
   "rules": {
     "bannedWords": [],
+    "destroyedCityTimerMinutes": 5,
     "maxKaijuPerPhone": 6,
+    "minEnterRecoveryPct": 25,
     "maxPlayersPerCity": 4,
     "nameMaxLength": 16,
     "nameMinLength": 1
@@ -650,6 +772,11 @@ function sanitizeClientConfig(input){
   cfg.rules.maxPlayersPerCity=cfgInt(cfg.rules.maxPlayersPerCity,4,1,64);
   cfg.rules.nameMinLength=cfgInt(cfg.rules.nameMinLength,1,1,32);
   cfg.rules.nameMaxLength=cfgInt(cfg.rules.nameMaxLength,16,cfg.rules.nameMinLength,32);
+  /* v1.3.0 city logic: 0 disables the destroyed-city countdown /
+     the rebuilding entry gate. Server documents without these keys
+     inherit the defaults above through the union deep-merge. */
+  cfg.rules.destroyedCityTimerMinutes=cfgNum(cfg.rules.destroyedCityTimerMinutes,5,0,120);
+  cfg.rules.minEnterRecoveryPct=cfgNum(cfg.rules.minEnterRecoveryPct,25,0,100);
   cfg.rules.bannedWords=(Array.isArray(cfg.rules.bannedWords)?cfg.rules.bannedWords:[])
     .filter(w=>typeof w==='string'&&w.trim()).map(w=>w.trim().slice(0,32)).slice(0,100);
   cfg.progression=isPlainObject(cfg.progression)?cfg.progression:{};
@@ -831,6 +958,12 @@ function rebuildProgression(){
 }
 function applyWorldConfig(raw,meta){
   const doc=isPlainObject(raw)&&isPlainObject(raw.config)?raw.config:raw;
+  /* UNION merge: built-in defaults + server document, matched by
+     slug/id, server fields win per city. A server config that still
+     lists only the original 6 cities therefore still shows all 14
+     built-in cities on the globe (v1.3.0); the server only needs the
+     SQL snippet in the package README to accept the new slugs for
+     presence/host/DP in the permanent world. */
   const merged=isPlainObject(doc)?deepMergeConfig(DEFAULT_WORLD_CONFIG,doc)
     :cloneConfig(DEFAULT_WORLD_CONFIG);
   WORLD_CONFIG=sanitizeClientConfig(merged);
@@ -951,7 +1084,9 @@ function loadKaijuList(){
   try{
     const list=JSON.parse(localStorage.getItem(KAIJU_LIST_KEY)||'[]');
     if(Array.isArray(list))return list.filter(validProfile)
-      .map(p=>{p.dp=Math.max(0,Math.floor(p.dp||0));return p;});
+      .map(p=>{p.dp=Math.max(0,Math.floor(p.dp||0));
+        p.dpServer=p.dpServer==null?null:Math.max(0,Math.floor(p.dpServer));
+        return p;});
   }catch(e){}
   return[];
 }
@@ -964,7 +1099,11 @@ function upsertLocalKaiju(p){
   const list=loadKaijuList();
   const i=list.findIndex(k=>k.id===p.id);
   const copy={id:p.id,name:p.name,species:p.species,colour:p.colour,
-    dp:Math.max(0,Math.floor(p.dp||0)),server:!!p.server,
+    dp:Math.max(0,Math.floor(p.dp||0)),
+    /* last DP the permanent world is known to hold (null = unknown);
+       local dp may differ while a progress flush is still pending */
+    dpServer:p.dpServer==null?null:Math.max(0,Math.floor(p.dpServer)),
+    server:!!p.server,
     hpPct:p.hpPct==null?100:clamp(p.hpPct,0,100),
     hpUpdatedAt:p.hpUpdatedAt||Date.now(),
     createdAt:p.createdAt||Date.now(),worldPos:p.worldPos||{x:.74,y:.52},

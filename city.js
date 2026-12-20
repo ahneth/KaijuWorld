@@ -1,4 +1,4 @@
-/* Kaiju World v1.2.0 — city.js: city textures + labels */
+/* Kaiju World v1.3.0 — city.js: city textures + labels */
 "use strict";
 /* ============ CITY SCENE ============ */
 let worldGroup=null,sceneAnims=[],kaijuModel=null,previewPos=null,sceneCityKey=null;
@@ -82,6 +82,20 @@ function groundTexture(cityKey){
     g.stroke();g.globalAlpha=1;g.restore();
   }
   g.restore();
+  /* desert / beach sand (Giza plateau, Copacabana): no buildings grow here */
+  for(const poly of city.deserts||[]){
+    pathPoly(poly);g.fillStyle='#ecd29a';g.fill();
+    pathPoly(poly);g.strokeStyle='rgba(255,244,214,.8)';g.lineWidth=6;g.stroke();
+    g.save();pathPoly(poly);g.clip();
+    g.strokeStyle='rgba(201,168,106,.55)';g.lineWidth=5;
+    const xs=poly.map(q=>q[0]),ys=poly.map(q=>q[1]);
+    for(let i=0;i<90;i++){
+      const x=Math.min(...xs)+sr()*(Math.max(...xs)-Math.min(...xs));
+      const y=Math.min(...ys)+sr()*(Math.max(...ys)-Math.min(...ys));
+      g.beginPath();g.arc(x,y,16+sr()*22,Math.PI*1.08,Math.PI*1.72);g.stroke();
+    }
+    g.restore();
+  }
   /* rivers cut through the land */
   for(const r of city.waterLines){
     pathLine(r.pts);g.strokeStyle='rgba(255,244,214,.85)';g.lineWidth=r.w+15;g.stroke();

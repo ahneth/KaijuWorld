@@ -1,53 +1,97 @@
-KAIJU WORLD v1.2.0 — FLEXIBLE CONFIG WORLD
-==========================================
+KAIJU WORLD v1.3.0 — 8 NEW CITIES + DESTROYED-CITY COUNTDOWN
+==============================================================
 Upload ALL 28 files in this zip flat (same folder) to GitHub Pages /
 your web server over HTTPS, overwriting the old release. Open
-index.html. Same filenames as v1.1.1 — nothing to delete, nothing
+index.html. Same filenames as v1.2.1 — nothing to delete, nothing
 to hand-edit (the live Worker URL is already in world-config.js).
 
-IMPORTANT UPDATE ORDER
-----------------------
-This game expects the v1.2.0 Worker for the flexible config.
-Update the server FIRST using KaijuWorldServer_1.2.0_*.zip:
-  1. Run migration.sql in the D1 Console (preserves your world).
-  2. Paste worker-paste.js in the Worker Edit code page, Deploy.
-  3. Check https://kaiju-world-api.kneth-vpn.workers.dev/api/config
-Then upload these 28 game files. Full phone steps + config
-cookbook are in the server package README-DEPLOY.txt.
-(The game still works if you upload it first — it falls back to
-built-in defaults — but do the server first for the full update.)
+NO WORKER RE-PASTE. One small D1 SQL paste (below) registers the
+new cities in the permanent world. Until you run it, the 8 new
+cities still show on the globe and are playable peer-to-peer /
+offline (the game merges its built-in city list with the server
+config), but the permanent world will not remember their damage,
+occupants or DP reports — the Worker only accepts city slugs that
+exist in its config document.
 
-WHAT'S NEW IN v1.2.0
---------------------
-- FLEXIBLE JSON CONFIG. Species, cities, colours, DP/progression,
-  combat, army, recovery/regen, announcements, maintenance,
-  minimum version and feature switches now live in ONE nested
-  JSON document in the database. The game fetches /api/config at
-  startup and builds the kaiju selection screen, globe city pins,
-  caps and rules from it.
-- CONFIG-ONLY CONTENT WORKS. A species added only in config (e.g.
-  Mothra) appears in selection with its name/icon/stats and a
-  generic winged model in your colour. A city added only in
-  config (e.g. Sydney) gets a globe pin at its real lat/lon and
-  a generated playable layout with landmarks. Adding them later
-  needs NO Worker code change — only a D1 config edit.
-- ANNOUNCEMENTS + MAINTENANCE. The world owner can post a banner
-  or pause gameplay from config; messages show on the selection
-  screen and globe.
-- Defaults match v1.1.1 balance exactly: same 4 species, 6
-  cities, 16 colours, HP, DP curve, 2-stomp buildings, max 4 per
-  city, max 6 kaiju per phone, revive 50%, +10%/min regen,
-  leave-city HP kept, glowing-edge leave, diamond buttons.
-- Offline fallback: if the Worker/config is unreachable, the
-  game uses built-in defaults in offline peer mode as before.
+WHAT'S NEW
+----------
+- 8 new hand-authored cities (14 total), each with real geography,
+  districts, roads/rails/bridges and 6 landmarks:
+  * Melbourne 🚋 — Eureka Tower, Flinders Street Station, MCG,
+    Arts Centre spire, Melbourne Star, Shrine of Remembrance,
+    Yarra River + Port Phillip Bay
+  * Cairo 🔺 — Giza Pyramids, Great Sphinx, Cairo Tower, Citadel,
+    Al-Azhar Mosque, Egyptian Museum, the Nile + Giza desert
+  * Rio de Janeiro 🏖️ — Christ the Redeemer, Sugarloaf, Maracanã,
+    Copacabana curve, Rio Cathedral, Niterói Museum, Guanabara Bay
+  * Delhi 🪷 — India Gate, Red Fort, Lotus Temple, Qutub Minar,
+    Humayun's Tomb, Rashtrapati Bhavan, Yamuna River
+  * Seoul 🏯 — N Seoul Tower, Gyeongbokgung, Lotte World Tower,
+    63 Building, Dongdaemun DDP, Bukhansan, Han River
+  * Beijing 🐉 — Forbidden City, Tiananmen, Temple of Heaven,
+    CCTV Headquarters, Bird's Nest, Beihai White Pagoda, ring roads
+  * Moscow 🪆 — Kremlin, St Basil's, Ostankino Tower, Moscow-City,
+    Bolshoi Theatre, Christ the Saviour, Moskva River
+  * Rome 🏛️ — Colosseum, St Peter's, Pantheon, Roman Forum,
+    Castel Sant'Angelo, Vittoriano, Tiber River
+  Skyscraper landmarks (Eureka, Cairo Tower, Lotte, CCTV,
+  Ostankino…) tower over normal buildings as before. The original
+  6 cities are unchanged, building for building.
+- 🏚️ DESTROYED-CITY COUNTDOWN: when a city reaches 100% destroyed
+  (0% standing — every building and landmark down), a 5:00 countdown
+  starts for everyone inside, with warnings at 1:00 and 0:10. At
+  zero ALL kaiju are ejected to the globe — DP and HP kept, no death
+  penalty — and the empty city regrows from 0%. Joiners see the same
+  remaining time; host migration keeps the deadline.
+- 🔒 REBUILDING GATE: a city below 25% rebuilt cannot be entered
+  (locked pin, city card and ENTER button show the %). At 25% or
+  above entry opens again. Kaiju already inside are not ejected by
+  the gate — only the countdown ejects. Leaving at the glowing edge
+  before the timer ends still works normally.
+- Both numbers are config: rules.destroyedCityTimerMinutes (5) and
+  rules.minEnterRecoveryPct (25). Set either to 0 in the config
+  document to switch it off. No Worker change needed — the SQL
+  below writes them, and games without them in the document use
+  these defaults automatically.
+- Old versions: v1.3.0 still meets v1.1.x/v1.2.x players in the
+  lobby and the original 6 cities. The 8 new cities require v1.3.0
+  (old games have no blueprint for them), and the SQL raises
+  minimumGameVersion to 1.3.0 so everyone updates together.
 
-COMPATIBILITY
--------------
-v1.2.0 can still meet v1.1.x players in the original cities with
-the original species. Before switching on a config-only species
-or city for everyone, raise liveops.minimumGameVersion to 1.2.0
-in the config so older games update first (cookbook in the
-server README).
+ONE-TIME D1 SQL (permanent world)
+---------------------------------
+Cloudflare dashboard -> D1 -> kaiju-world-db -> Console.
+Paste this whole block and run it ONCE. It appends the 8 cities to
+the config document, raises minimumGameVersion and writes the two
+new rules. Existing kaiju, DP, city damage and leaderboard are
+untouched, and any custom config fields are preserved.
+
+-- Kaiju World v1.3.0: add the 8 new cities to the permanent world.
+-- Paste into the D1 console (kaiju-world-db) and run ONCE.
+-- No Worker re-paste. Existing kaiju/DP/cities/leaderboard untouched.
+-- Also raises minimumGameVersion to 1.3.0 (old games cannot draw
+-- the new cities) and writes the two new city-logic rules.
+UPDATE config
+SET document = json_set(document,
+  '$.cities[#]', json('{"slug":"rio","name":"RIO DE JANEIRO","icon":"🏖️","lat":-22.91,"lon":-43.17,"enabled":true,"sortOrder":25,"buildingDensity":1,"heightCap":248,"landmarkHp":3100,"landmarkDp":300,"armyStrengthMultiplier":1,"accentColor":"#00bfa5"}'),
+  '$.cities[#]', json('{"slug":"rome","name":"ROME","icon":"🏛️","lat":41.9,"lon":12.5,"enabled":true,"sortOrder":45,"buildingDensity":1,"heightCap":248,"landmarkHp":3100,"landmarkDp":300,"armyStrengthMultiplier":1,"accentColor":"#c96f2e"}'),
+  '$.cities[#]', json('{"slug":"cairo","name":"CAIRO","icon":"🔺","lat":30.04,"lon":31.24,"enabled":true,"sortOrder":47,"buildingDensity":1,"heightCap":248,"landmarkHp":3100,"landmarkDp":300,"armyStrengthMultiplier":1,"accentColor":"#e8a33d"}'),
+  '$.cities[#]', json('{"slug":"moscow","name":"MOSCOW","icon":"🪆","lat":55.76,"lon":37.62,"enabled":true,"sortOrder":48,"buildingDensity":1,"heightCap":248,"landmarkHp":3100,"landmarkDp":300,"armyStrengthMultiplier":1,"accentColor":"#d32f2f"}'),
+  '$.cities[#]', json('{"slug":"delhi","name":"DELHI","icon":"🪷","lat":28.61,"lon":77.21,"enabled":true,"sortOrder":49,"buildingDensity":1,"heightCap":248,"landmarkHp":3100,"landmarkDp":300,"armyStrengthMultiplier":1,"accentColor":"#ef6c00"}'),
+  '$.cities[#]', json('{"slug":"beijing","name":"BEIJING","icon":"🐉","lat":39.9,"lon":116.4,"enabled":true,"sortOrder":52,"buildingDensity":1,"heightCap":248,"landmarkHp":3100,"landmarkDp":300,"armyStrengthMultiplier":1,"accentColor":"#c62828"}'),
+  '$.cities[#]', json('{"slug":"seoul","name":"SEOUL","icon":"🏯","lat":37.57,"lon":126.98,"enabled":true,"sortOrder":54,"buildingDensity":1,"heightCap":248,"landmarkHp":3100,"landmarkDp":300,"armyStrengthMultiplier":1,"accentColor":"#5e35b1"}'),
+  '$.cities[#]', json('{"slug":"melbourne","name":"MELBOURNE","icon":"🚋","lat":-37.81,"lon":144.96,"enabled":true,"sortOrder":65,"buildingDensity":1,"heightCap":248,"landmarkHp":3100,"landmarkDp":300,"armyStrengthMultiplier":1,"accentColor":"#26a69a"}'),
+  '$.liveops.minimumGameVersion', '1.3.0',
+  '$.rules.destroyedCityTimerMinutes', 5,
+  '$.rules.minEnterRecoveryPct', 25),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+-- Check afterwards (should list 14 city slugs):
+-- SELECT json_extract(document,'$.liveops.minimumGameVersion') AS min_version,
+--        (SELECT group_concat(json_extract(value,'$.slug'),', ')
+--         FROM json_each(json_extract(document,'$.cities'))) AS cities
+-- FROM config WHERE key='world';
 
 HOW IT WORKS
 ------------
@@ -63,5 +107,5 @@ HOW IT WORKS
 AUTO-UPDATE
 -----------
 sw.js is network-first with offline fallback. After uploading,
-installed copies pick up v1.2.0 on next launch (title/selection
-show v1.2.0). Ask friends to reopen the game to update.
+installed copies pick up v1.3.0 on next launch (title/selection
+show v1.3.0). Ask friends to reopen the game to update.

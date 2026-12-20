@@ -1,4 +1,4 @@
-/* Kaiju World v1.2.0 — app.js: title, globe, city game (host-authoritative) */
+/* Kaiju World v1.3.0 — app.js: title, globe, city game (host-authoritative) */
 "use strict";
 const $=id=>document.getElementById(id);
 const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],
@@ -175,12 +175,22 @@ async function syncSelection(){
   await loadWorldConfig();
   const serverKaiju=await WorldAPI.fetchMyKaiju();
   if(serverKaiju){
-    const localOnly=loadKaijuList().filter(k=>!k.server&&
+    const localList=loadKaijuList();
+    const localById=new Map(localList.map(k=>[k.id,k]));
+    const localOnly=localList.filter(k=>!k.server&&
       !serverKaiju.some(sk=>sk.id===k.id));
-    const merged=serverKaiju.map(k=>({id:k.id,name:k.name,species:k.species,
-      colour:k.colour,dp:k.dp,server:true,createdAt:k.createdAt,
-      hpPct:k.hpPct==null?100:k.hpPct,hpUpdatedAt:k.hpUpdatedAt||Date.now(),
-      worldPos:{x:.74,y:.52},attrs:k.attrs||{}})).concat(localOnly);
+    const merged=serverKaiju.map(k=>{
+      const local=localById.get(k.id);
+      const p={id:k.id,name:k.name,species:k.species,
+        colour:k.colour,dp:local?local.dp:k.dp,
+        dpServer:local?local.dpServer:null,
+        server:true,createdAt:k.createdAt,
+        hpPct:k.hpPct==null?100:k.hpPct,hpUpdatedAt:k.hpUpdatedAt||Date.now(),
+        worldPos:{x:.74,y:.52},attrs:k.attrs||{}};
+      /* never let a stale server value wipe unsynced local DP */
+      reconcileServerDP(p,k.dp,true);
+      return p;
+    }).concat(localOnly);
     saveKaijuList(merged);
   }
   setSelectStatus();renderKaijuList();
@@ -370,7 +380,7 @@ async function createKaijuFlow(){
       const sk=await WorldAPI.createKaiju(name,KW.selSpecies,KW.selColour);
       if(sk){
         const p={id:sk.id,name:sk.name,species:sk.species,colour:sk.colour,
-          dp:sk.dp||0,server:true,createdAt:sk.createdAt,hpPct:100,
+          dp:sk.dp||0,dpServer:sk.dp||0,server:true,createdAt:sk.createdAt,hpPct:100,
           hpUpdatedAt:Date.now(),worldPos:{x:.74,y:.52},attrs:sk.attrs||{}};
         upsertLocalKaiju(p);setSelectStatus();
         enterWorld(p);return;
@@ -467,7 +477,90 @@ function cityOccupants(key){
 }
 function cityState(key){return KW.cities[key]||null;}
 function cityRecovery(key){return recoveryNow(cityState(key));}
-const CITY_SHORT={sf:'SF',nyc:'NEW YORK',london:'LONDON',paris:'PARIS',hk:'HONG KONG',tokyo:'TOKYO'};
+/* ---- v1.3.0 city logic (config rules, 0 disables each) ----
+   Destroyed-city countdown: when standing hits 0% (100% destroyed)
+   the host starts a timer; at zero every kaiju is ejected to the
+   globe with DP/HP kept. Entry gate: a city below
+   minEnterRecoveryPct rebuilt cannot be entered. */
+const destroyedTimerMinutes=()=>cfgN('rules.destroyedCityTimerMinutes',5,0,120);
+const minEnterRecoveryPct=()=>cfgN('rules.minEnterRecoveryPct',25,0,100);
+function cityEnterGate(key){
+  const need=minEnterRecoveryPct(),rec=cityRecovery(key);
+  return{need,rec,blocked:need>0&&rec<need};
+}
+const gateText=g=>'🔒 Rebuilding… '+Math.floor(g.rec)+'% (need '+Math.round(g.need)+'%)';
+function fmtCountdown(ms){
+  const sec=Math.max(0,Math.ceil(ms/1000));
+  return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+}
+function destroyedInMs(){
+  return CS&&CS.destroyedDeadline?Math.max(0,CS.destroyedDeadline-Date.now()):null;
+}
+function updateDestroyedHud(){
+  const el=$('destroyed-timer');if(!el)return;
+  const ms=destroyedInMs();
+  if(ms==null){el.hidden=true;return;}
+  el.hidden=false;
+  el.textContent='🏚️ CITY DESTROYED · EVERYONE OUT IN '+fmtCountdown(ms);
+  el.classList.toggle('urgent',ms<=60000);
+}
+/* Deadline sync travels as remaining-ms (phone clocks disagree);
+   welcome/snapshot/standby all carry it, so joiners and a migrated
+   host keep the same countdown instead of restarting it. */
+function applyDestroyedInMs(ms){
+  if(!CS)return;
+  if(ms==null){CS.destroyedDeadline=null;}
+  else{
+    const fresh=!CS.destroyedDeadline;
+    CS.destroyedDeadline=Date.now()+Math.max(0,ms);
+    if(fresh){CS.destroyedWarn60=ms<=60000;CS.destroyedWarn10=ms<=10000;}
+  }
+  updateDestroyedHud();
+}
+function maybeStartDestroyedTimer(){
+  if(!CS||CS.role!=='host'||CS.destroyedDeadline||CS.ejecting)return false;
+  const mins=destroyedTimerMinutes();
+  if(mins<=0||!CS.buildings.length||CS.buildings.some(b=>b.alive))return false;
+  CS.destroyedDeadline=Date.now()+mins*60000;
+  CS.destroyedWarn60=CS.destroyedWarn10=false;
+  const txt='🏚️ CITY 100% DESTROYED! Everyone out in '+fmtCountdown(mins*60000)+'!';
+  showBanner(txt,4200);
+  CS.events.push({k:'toast',txt});
+  try{SFX.roar(KW.profile.species,1);}catch(e){}
+  updateDestroyedHud();updateHudSub();
+  return true;
+}
+function tickDestroyedTimer(){
+  if(!CS||!CS.destroyedDeadline||CS.ejecting)return;
+  const ms=destroyedInMs();
+  updateDestroyedHud();
+  if(ms<=60000&&!CS.destroyedWarn60){
+    CS.destroyedWarn60=true;
+    showToast('⏰ 1 minute left in the destroyed city — finish up!',4200);
+    try{SFX.pop();}catch(e){}
+  }
+  if(ms<=10000&&ms>0&&!CS.destroyedWarn10){
+    CS.destroyedWarn10=true;
+    showBanner('⏰ 10 SECONDS!\nEveryone out!',2400);
+    try{SFX.pop();}catch(e){}
+  }
+  if(ms<=0)ejectDestroyedCity();
+}
+async function ejectDestroyedCity(){
+  if(!CS||CS.ejecting)return;
+  CS.ejecting=true;
+  const session=CS;
+  showBanner('🏚️ City fully destroyed — everyone out!\nDP & HP kept',3400);
+  try{SFX.roar(KW.profile.species,.9);}catch(e){}
+  /* host tells guests first and leaves last, so the city is
+     reported empty at 0% and recovery regrows from there */
+  if(session.role==='host'&&session.players.size>1)
+    CityLink.broadcast({t:'eject',reason:'destroyed'});
+  await sleep(900);
+  if(CS!==session)return;
+  await leaveCity(false,{ejected:true});
+}
+const CITY_SHORT={sf:'SF',nyc:'NEW YORK',rio:'RIO',london:'LONDON',paris:'PARIS',rome:'ROME',cairo:'CAIRO',moscow:'MOSCOW',delhi:'DELHI',hk:'HONG KONG',beijing:'BEIJING',seoul:'SEOUL',tokyo:'TOKYO',melbourne:'MELB'};
 function buildPins(){
   const layer=$('pin-layer');layer.innerHTML='';
   for(const key of CITY_KEYS){
@@ -494,10 +587,13 @@ function refreshPinsAndCities(){
   document.querySelectorAll('.city-pin').forEach(btn=>{
     const key=btn.dataset.city,rec=Math.round(cityRecovery(key));
     const occ=cityOccupants(key);
+    const gate=cityEnterGate(key);
     btn.classList.toggle('sel',key===KW.selectedCity);
     btn.classList.toggle('full',occ.length>=MAX_CITY_PLAYERS);
+    btn.classList.toggle('locked',gate.blocked);
     btn.querySelector('.pin-fill').style.width=rec+'%';
-    btn.querySelector('.pin-name').textContent=(CITY_SHORT[key]||cityDef(key).name)+' '+rec+'%'+
+    btn.querySelector('.pin-name').textContent=(gate.blocked?'🔒 ':'')+
+      (CITY_SHORT[key]||cityDef(key).name)+' '+rec+'%'+
       (occ.length?' · '+occ.length+'/'+MAX_CITY_PLAYERS:'');
     fillOccupantIcons(btn.querySelector('.pin-icons'),occ);
   });
@@ -508,9 +604,11 @@ function refreshPinsAndCities(){
     row.type='button';row.className='city-row'+(key===KW.selectedCity?' sel':'');
     const em=document.createElement('span');em.className='cr-emoji';em.textContent=cityDef(key).emoji;
     const main=document.createElement('span');main.className='cr-main';
-    const nm=document.createElement('span');nm.className='cr-name';nm.textContent=key==='sf'?'SAN FRAN':cityDef(key).name;
+    const nm=document.createElement('span');nm.className='cr-name';nm.textContent=key==='sf'?'SAN FRAN':key==='rio'?'RIO':cityDef(key).name;
     const sub=document.createElement('div');sub.className='cr-sub';
-    sub.textContent=occ.length>=MAX_CITY_PLAYERS
+    const gate=cityEnterGate(key);
+    sub.textContent=gate.blocked?gateText(gate)
+      :occ.length>=MAX_CITY_PLAYERS
       ?'🏙️ FULL '+occ.length+'/'+MAX_CITY_PLAYERS+' kaiju inside'
       :occ.length?('👥 '+occ.length+'/'+MAX_CITY_PLAYERS+' inside: '+
           occ.map(r=>r.name).join(', '))
@@ -550,9 +648,12 @@ function refreshCityCard(){
   }
   const enter=$('btn-enter');
   const block=liveopsBlockReason('');
-  enter.disabled=full||!!block;
-  enter.textContent=block?'⏸️ PAUSED':full?'FULL '+MAX_CITY_PLAYERS+'/'+MAX_CITY_PLAYERS:'ENTER ▶';
+  const gate=cityEnterGate(key);
+  enter.disabled=full||!!block||gate.blocked;
+  enter.textContent=block?'⏸️ PAUSED':gate.blocked?'🔒 '+Math.floor(gate.rec)+'% · NEED '+Math.round(gate.need)+'%'
+    :full?'FULL '+MAX_CITY_PLAYERS+'/'+MAX_CITY_PLAYERS:'ENTER ▶';
   if(block)$('city-card-sub').textContent=block;
+  else if(gate.blocked)$('city-card-sub').textContent=gateText(gate)+' — let it rebuild!';
 }
 function selectCity(key,face){
   KW.selectedCity=key;
@@ -677,15 +778,21 @@ function applyServerWorld(r){
       occupantCount:c.occupantCount,hostName:c.hostName,updatedAt:Date.now(),attrs:c.attrs||{}};
   }
   saveCityCache(KW.cities);
-  /* server DP is truth while on the globe (in a city, local DP may
-     be ahead of the last progress flush — never rewind it there) */
-  if(KW.profile&&KW.profile.server&&KW.screen==='world'){
+  /* Reconcile DP with the server snapshot, but NEVER rewind local
+     DP to a stale snapshot: leaving a city before the host's next
+     flush (or after a failed flush) used to reset DP to the old
+     server value — 0 for a fresh kaiju (v1.2.1 fix). In a city we
+     only track the server value; external changes are adopted on
+     the globe. */
+  if(KW.profile&&KW.profile.server){
     const mine=KW.board.find(k=>k.id===KW.profile.id);
-    if(mine&&mine.dp!==KW.profile.dp){
-      KW.profile.dp=mine.dp;saveProfile(KW.profile);refreshMyCard();
-    }
     const myPres=(r.presence||[]).find(p=>p.id===KW.profile.id);
-    if(myPres&&myPres.hpPct!=null){
+    const serverDp=mine?mine.dp:(myPres?myPres.dp:null);
+    if(reconcileServerDP(KW.profile,serverDp,KW.screen==='world')){
+      saveProfile(KW.profile);
+      if(KW.screen==='world')refreshMyCard();
+    }
+    if(KW.screen==='world'&&myPres&&myPres.hpPct!=null){
       KW.profile.hpPct=myPres.hpPct;KW.profile.hpUpdatedAt=Date.now();
       saveProfile(KW.profile);refreshMyHp();
     }
@@ -765,6 +872,7 @@ function backToWorld(fromCityKey){
   if(fromCityKey&&CITY_ORDER.includes(fromCityKey))KW.selectedCity=fromCityKey;
   $('screen-title').hidden=true;$('screen-city').hidden=true;
   $('screen-world').hidden=false;
+  const dtEl=$('destroyed-timer');if(dtEl)dtEl.hidden=true;
   KW.screen='world';
   initGlobeScene();
   if(!$('pin-layer').children.length)buildPins();
@@ -848,59 +956,161 @@ function reportCityState(occupantCount,hostName,empty){
 /* ---- permanent-world city duties (host only) ----
    The city host keeps the server lease alive and reports the DP
    ledger (everyone's gains/losses) + standing % every few seconds.
-   Guests never report: the host simulation is the one truth. */
+   Guests never report: the host simulation is the one truth.
+
+   v1.2.1 DP-reset fix: NEVER put two entries for the same kaiju in
+   one progress request. The Worker validates the whole request
+   against one snapshot of each kaiju, then applies entries in
+   order — so a {dpDelta:+300} entry followed by a {dpDelta:0,
+   hpPct} entry for the same kaiju wrote oldDP+300 and then
+   oldDP+0, wiping the gain on the server. On leaving the city the
+   globe then adopted that stale server DP (0 for a fresh kaiju).
+   Fix, game-side only (no Worker change): merge HP into the DP
+   entry, send at most one entry per kaiju per request (extra
+   chunks go in later requests), and only clear ledger amounts
+   the server actually accepted. */
 function ledgerDP(id,amount){
   if(!CS||!amount)return;
   CS.dpLedger=CS.dpLedger||{};
   CS.dpLedger[id]=(CS.dpLedger[id]||0)+amount;
 }
-async function flushProgress(session){
-  session=session||CS;
-  if(!session||session.role!=='host'||!KW.profile||!KW.profile.server)return false;
-  if(!WorldAPI.configured)return false;
+/* Reconcile local DP with a server snapshot without ever rewinding
+   earnings the server has not seen yet. profile.dpServer is the
+   last server DP we know of; local DP may be ahead of it (unflushed
+   earnings) or behind it (unflushed death loss). A snapshot between
+   dpServer and local DP is that pending delta being flushed (in
+   part or in full): keep local DP, just advance dpServer. A
+   snapshot outside that window is an external change we missed
+   (kill gain/loss applied by a host): adopt it on the globe. */
+function reconcileServerDP(p,serverDp,adoptExternal){
+  if(!p||serverDp==null||!isFinite(serverDp))return false;
+  serverDp=Math.max(0,Math.floor(serverDp));
+  if(p.dpServer==null){
+    /* first sight of the server value: keep higher local DP
+       (unsynced earnings), otherwise adopt the server value */
+    p.dpServer=serverDp;
+    if(serverDp>p.dp&&adoptExternal)p.dp=serverDp;
+    return true;
+  }
+  const lo=Math.min(p.dpServer,p.dp),hi=Math.max(p.dpServer,p.dp);
+  if(serverDp>=lo&&serverDp<=hi){
+    if(serverDp===p.dpServer)return false;
+    p.dpServer=serverDp;
+    return true;
+  }
+  if(!adoptExternal)return false; /* in a city: decide on the globe */
+  p.dpServer=serverDp;
+  p.dp=serverDp;
+  return true;
+}
+async function flushProgressOnce(session){
   const ledger=session.dpLedger||{};
   const ids=Object.keys(ledger).filter(id=>ledger[id]);
   /* host also reports everyone's current HP% (dead = revive 50%) */
-  const hpEntries=[];
+  const hpById={};
   if(session.players)for(const p of session.players.values()){
     if(p.profile&&p.profile.server===false)continue;
-    hpEntries.push({kaijuId:p.id,dpDelta:0,
-      hpPct:p.dead?HP_REVIVE_PCT:Math.round(clamp(p.hp/p.maxhp*100,0,100)*10)/10});
+    hpById[p.id]=p.dead?HP_REVIVE_PCT:
+      Math.round(clamp(p.hp/p.maxhp*100,0,100)*10)/10;
   }
   /* Split deltas under the config DP caps (a death transfer can be
-     huge at high DP). If a cap is zero, keep that ledger for later. */
+     huge at high DP). If a cap is zero, keep that ledger for later.
+     One queue per kaiju; HP rides on that kaiju's first entry. */
   const gainCap=WORLD_CONFIG.progression.dpCaps.gainPerReport;
   const lossCap=WORLD_CONFIG.progression.dpCaps.lossPerReport;
   const maxEntries=Math.max(1,WORLD_CONFIG.progression.dpCaps.maxEntriesPerReport);
-  const chunks=[];
+  const queues=new Map();
+  const queueFor=id=>{
+    if(!queues.has(id))queues.set(id,[]);
+    return queues.get(id);
+  };
   for(const id of ids){
     let left=ledger[id];
     if(left>0){
       if(gainCap<=0)continue;
       const step=Math.min(4000,gainCap);
-      while(left>0){const c=Math.min(step,left);chunks.push({kaijuId:id,dpDelta:c});left-=c;}
+      while(left>0){const c=Math.min(step,left);
+        queueFor(id).push({kaijuId:id,dpDelta:c});left-=c;}
     }else if(left<0){
       if(lossCap<=0)continue;
       const step=Math.min(4000000,lossCap);
-      while(left<0){const c=Math.max(-step,left);chunks.push({kaijuId:id,dpDelta:c});left-=c;}
+      while(left<0){const c=Math.max(-step,left);
+        queueFor(id).push({kaijuId:id,dpDelta:c});left-=c;}
     }
   }
-  const all=chunks.concat(hpEntries);
+  for(const id of Object.keys(hpById)){
+    const q=queueFor(id);
+    if(q.length)q[0].hpPct=hpById[id];
+    else q.push({kaijuId:id,dpDelta:0,hpPct:hpById[id]});
+  }
   const cityAttrs=(KW.cities[session.key]&&KW.cities[session.key].attrs)||{};
-  if(!all.length){
-    const r=await WorldAPI.progress(KW.profile.id,session.key,[],
-      cityLiveRecoveryFor(session),cityPeerId(session.key),cityAttrs);
-    return !!r;
-  }
   const batchSize=Math.min(4,maxEntries);
-  for(let i=0;i<all.length;i+=batchSize){
-    const r=await WorldAPI.progress(KW.profile.id,session.key,
-      all.slice(i,i+batchSize),cityLiveRecoveryFor(session),
-      cityPeerId(session.key),cityAttrs);
-    if(!r)return false; /* keep the ledger, retry next flush */
+  let sentDp=0;
+  /* Rounds: each request carries at most one entry per kaiju, so
+     the server always re-reads fresh DP between a kaiju's chunks. */
+  for(;;){
+    const batch=[];
+    for(const q of queues.values()){
+      if(q.length&&batch.length<batchSize)batch.push(q[0]);
+    }
+    if(!batch.length)break;
+    const r=await WorldAPI.progress(KW.profile.id,session.key,batch,
+      cityLiveRecoveryFor(session),cityPeerId(session.key),cityAttrs);
+    if(!r)return{ok:false,sentDp}; /* unsent ledger stays for retry */
+    const updatedById={};
+    for(const u of (r.updated||[]))updatedById[u.id]=u;
+    for(const entry of batch){
+      queues.get(entry.kaijuId).shift();
+      if(entry.dpDelta){
+        sentDp+=Math.abs(entry.dpDelta);
+        ledger[entry.kaijuId]=(ledger[entry.kaijuId]||0)-entry.dpDelta;
+        if(!ledger[entry.kaijuId])delete ledger[entry.kaijuId];
+      }
+      if(entry.kaijuId===KW.profile.id){
+        const u=updatedById[entry.kaijuId];
+        if(u&&u.dp!=null)KW.profile.dpServer=u.dp;
+        else if(entry.dpDelta&&KW.profile.dpServer!=null)
+          KW.profile.dpServer=Math.max(0,KW.profile.dpServer+entry.dpDelta);
+        saveProfile(KW.profile);
+      }
+    }
   }
-  for(const id of ids)delete ledger[id];
-  return true;
+  return{ok:true,sentDp};
+}
+async function flushProgress(session){
+  session=session||CS;
+  if(!session||session.role!=='host'||!KW.profile||!KW.profile.server)return false;
+  if(!WorldAPI.configured)return false;
+  /* one flush at a time: the interval flush and the leave-city
+     final flush must never send the same ledger twice */
+  if(session.flushPromise)return session.flushPromise;
+  const run=(async()=>{
+    for(let round=0;round<5;round++){
+      const res=await flushProgressOnce(session);
+      if(!res.ok)return false;
+      const left=Object.keys(session.dpLedger||{})
+        .some(id=>session.dpLedger[id]);
+      if(!left||!res.sentDp)return true;
+      /* earnings landed while flushing: send those too */
+    }
+    return true;
+  })();
+  session.flushPromise=run;
+  try{return await run;}
+  finally{if(session.flushPromise===run)session.flushPromise=null;}
+}
+/* When I become host, push any DP the server has not seen yet
+   (earnings from a city whose host vanished before flushing, or a
+   final flush that failed) so the leaderboard catches up. A fresh
+   world snapshot first, so already-flushed DP is never re-sent. */
+async function seedPendingDP(session){
+  if(!KW.profile||!KW.profile.server||!WorldAPI.configured)return;
+  await syncWorld();
+  if(CS!==session||session.role!=='host'||!KW.profile)return;
+  if(KW.profile.dpServer==null)return;
+  const inLedger=(session.dpLedger&&session.dpLedger[KW.profile.id])||0;
+  const diff=KW.profile.dp-KW.profile.dpServer-inLedger;
+  if(diff)ledgerDP(KW.profile.id,diff);
 }
 function cityLiveRecoveryFor(session){
   if(!session||!session.buildings||!session.buildings.length)return 100;
@@ -910,6 +1120,10 @@ function cityLiveRecoveryFor(session){
 function startHostDuties(session){
   stopHostDuties(session);
   if(!KW.profile||!KW.profile.server||!WorldAPI.configured)return;
+  if(!session.seededPendingDp){
+    session.seededPendingDp=true;
+    seedPendingDP(session);
+  }
   /* claim (or re-claim after migration: the old lease may need time
      to expire, so keep trying until the server says host) */
   const claim=async()=>{
@@ -952,13 +1166,22 @@ async function enterCity(key){
   if(occ.length>=MAX_CITY_PLAYERS&&!occ.some(r=>KW.profile&&r.id===KW.profile.id)){
     alertCityFull(key);return;
   }
+  const gate=cityEnterGate(key);
+  if(gate.blocked){
+    KW.selectedCity=key;refreshPinsAndCities();
+    $('net-status').textContent='🔒 '+cityDef(key).name+' is rebuilding — '+
+      Math.floor(gate.rec)+'% standing (need '+Math.round(gate.need)+'%). Try another city!';
+    try{SFX.pop();}catch(e){}
+    return;
+  }
   setLoading('Entering '+cityDef(key).name+'…');
   setHpPct(KW.profile,hpPctNow(KW.profile)); /* freeze regen at entry HP */
   const recoveryAtEnter=cityRecovery(key);
   const session={key,role:null,seed:citySeed(key),buildings:[],players:new Map(),army:[],
     projs:[],beams:[],events:[],joinOrder:[],me:null,time:0,snapT:0,standbyT:0,armyT:0,
     reportT:0,shake:0,camYaw:0,camPos:null,hitStop:0,localCds:{},deadHandled:false,armySeq:0,
-    recoveryAtEnter,welcomed:false,migrating:false,dpLedger:{},serverHost:false,hostTimer:null,flushTimer:null};
+    recoveryAtEnter,welcomed:false,migrating:false,dpLedger:{},serverHost:false,hostTimer:null,flushTimer:null,
+    destroyedDeadline:null,destroyedWarn60:false,destroyedWarn10:false,ejecting:false};
   CS=session;
   const handlers={
     onStatus(txt){showToast(txt,4200);},
@@ -981,12 +1204,17 @@ async function enterCity(key){
       const f=$('migration-fail');if(f)f.hidden=false;
       try{SFX.pop();}catch(e){}
     },
-    onFull(){
+    onFull(msg){
       const k=CS?CS.key:KW.selectedCity;
       setLoading(null);CS=null;
       CityLink.leave(null); /* drop the link, back to the globe, no hang */
       WorldAPI.presence(KW.profile.id,'world',null);
-      alertCityFull(k);
+      if(msg&&msg.reason==='rebuilding'){
+        KW.selectedCity=k;refreshPinsAndCities();
+        $('net-status').textContent='🔒 '+cityDef(k).name+
+          ' dropped below '+Math.round(minEnterRecoveryPct())+'% rebuilt — entry closed until it recovers!';
+        try{SFX.pop();}catch(e){}
+      }else alertCityFull(k);
     },
     onSnapshot(msg){guestSnapshot(msg);},
     onEvent(msg){guestEvent(msg);},
@@ -1099,6 +1327,7 @@ function finishEnterCity(toast){
   Presence.update();
   WorldAPI.presence(KW.profile.id,CS.key,CS.role==='host'?cityPeerId(CS.key):null);
   if(toast)showToast(toast);
+  updateDestroyedHud();
   try{SFX.roar(KW.profile.species,1);}catch(e){}
 }
 function updateHudSub(){
@@ -1134,13 +1363,18 @@ function hostAddGuest(profile){
        guests never knew the new host had accepted them . */
     const dead=CS.buildings.filter(b=>!b.alive).map(b=>b.id);
     const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
-    CityLink.sendTo(profile.id,{t:'welcome',version:WIRE_VERSION,rejoin:true,seed:CS.seed,dead,bHp,
-      joinOrder:CS.joinOrder.slice(),
+    CityLink.sendTo(profile.id,{t:'welcome',version:WIRE_VERSION,gameVersion:GAME_VERSION,rejoin:true,seed:CS.seed,dead,bHp,
+      destroyedInMs:destroyedInMs(),joinOrder:CS.joinOrder.slice(),
       players:[...CS.players.values()].map(q=>q.profile),you:profile.id});
     refreshHudPlayers();updateHudSub();
     return;
   }
   if(CS.players.size>=MAX_CITY_PLAYERS){CityLink.rejectGuest(profile.id);return;}
+  /* entry gate, live: a city that dropped below the rebuilt %
+     while being smashed takes no new kaiju (insiders stay) */
+  if(minEnterRecoveryPct()>0&&cityLiveRecovery()<minEnterRecoveryPct()){
+    CityLink.rejectGuest(profile.id,'rebuilding');return;
+  }
   const spawn=cityDef(CS.key).spawn,idx=CS.players.size;
   const a=idx/MAX_CITY_PLAYERS*Math.PI*2;
   const p=makePlayerEntity(profile,spawn.x+Math.sin(a)*260,spawn.y+Math.cos(a)*260);
@@ -1150,7 +1384,8 @@ function hostAddGuest(profile){
   ensurePlayerModel(p);
   const dead=CS.buildings.filter(b=>!b.alive).map(b=>b.id);
   const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
-  CityLink.sendTo(p.id,{t:'welcome',version:WIRE_VERSION,seed:CS.seed,dead,bHp,joinOrder:CS.joinOrder.slice(),
+  CityLink.sendTo(p.id,{t:'welcome',version:WIRE_VERSION,gameVersion:GAME_VERSION,seed:CS.seed,dead,bHp,
+    destroyedInMs:destroyedInMs(),joinOrder:CS.joinOrder.slice(),
     players:[...CS.players.values()].map(q=>q.profile),you:p.id});
   showToast('🦖 '+profile.name+' entered the city!');
   CS.events.push({k:'toast',txt:'🦖 '+profile.name+' entered the city!'});
@@ -1172,7 +1407,7 @@ function hostRemovePlayer(id,why){
 function standbyState(){
   const dead=CS.buildings.filter(b=>!b.alive).map(b=>b.id);
   const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
-  return{dead,bHp,seed:CS.seed,
+  return{dead,bHp,seed:CS.seed,destroyedInMs:destroyedInMs(),
     players:[...CS.players.values()].map(p=>({profile:p.profile,x:p.x,y:p.y,heading:p.heading,
       hp:p.hp,dpLive:p.dpLive,dead:!!p.dead,deadT:p.deadT||0,energy:p.energy})),
     army:CS.army.map(u=>({kind:u.kind,x:u.x,y:u.y,hp:u.hp,alt:u.alt,vx:u.vx||0,
@@ -1217,6 +1452,8 @@ function becomeCityHost(state){
   const oh=CS.players.get(oldHost);
   if(oh&&oldHost!==KW.profile.id){removePlayerModel(oh);CS.players.delete(oldHost);}
   CS.deadBroadcast=new Set(); /* one full dead resync in the next snapshot */
+  if(state&&'destroyedInMs' in state)applyDestroyedInMs(state.destroyedInMs);
+  maybeStartDestroyedTimer(); /* all down but no deadline carried over */
   showToast('👑 You are the new city host!');
   reportCityState(CS.players.size,KW.profile.name,false);
   startHostDuties(CS);
@@ -1240,6 +1477,7 @@ function guestWelcome(data){
     CS.players.set(CS.me.id,CS.me);ensurePlayerModel(CS.me);
   }
   CS.welcomed=true;
+  if('destroyedInMs' in data)applyDestroyedInMs(data.destroyedInMs);
   WorldAPI.presence(KW.profile.id,CS.key,null);
   finishEnterCity('Entered '+cityDef(CS.key).name+' — host is '+
     ((CS.players.get(CS.joinOrder[0])||{}).profile||{}).name+' 👑');
@@ -1259,6 +1497,7 @@ function guestRejoined(data){
     const b=CS.buildings[+id];
     if(b&&b.alive)b.hp=Math.min(b.maxhp,data.bHp[id]);
   }
+  if('destroyedInMs' in data)applyDestroyedInMs(data.destroyedInMs);
   const pill=$('migrating-pill');if(pill)pill.hidden=true;
   const fail=$('migration-fail');if(fail)fail.hidden=true;
   const hostP=CS.players.get(CS.joinOrder[0]);
@@ -1270,6 +1509,7 @@ function guestRejoined(data){
 function guestSnapshot(msg){
   if(!CS||CS.role!=='guest')return;
   CS.joinOrder=msg.joinOrder||CS.joinOrder;
+  if('destroyedInMs' in msg)applyDestroyedInMs(msg.destroyedInMs);
   const seen=new Set();
   for(const sp of msg.players||[]){
     seen.add(sp.id);
@@ -1323,6 +1563,7 @@ function guestEvent(msg){
     addDP(msg.amt,'kill',CS.me?CS.me.x:null,CS.me?CS.me.y:null);
     showToast('🏆 You killed '+msg.victimName+'! +'+msg.amt+' DP',4200);
   }else if(msg.t==='toast'){showToast(msg.txt);}
+  else if(msg.t==='eject'){ejectDestroyedCity();}
 }
 function playFxEvent(ev){
   if(!CS)return;
@@ -1378,9 +1619,10 @@ function nearestEdge(x,y){
   opts.sort((a,b)=>a.d-b.d);
   return opts[0];
 }
-async function leaveCity(fromDeath){
+async function leaveCity(fromDeath,opts){
   if(!CS)return false;
-  if(!fromDeath&&CS.me&&!atCityEdge(CS.me.x,CS.me.y)){
+  const ejected=!!(opts&&opts.ejected);
+  if(!fromDeath&&!ejected&&CS.me&&!atCityEdge(CS.me.x,CS.me.y)){
     const e=nearestEdge(CS.me.x,CS.me.y);
     showToast('🚧 Go to the city edge to leave! Nearest edge: '+e.name+
       ' ('+Math.max(0,Math.round(e.d-EDGE_BAND))+' to go) 🌍',3600);
@@ -1417,7 +1659,9 @@ async function leaveCity(fromDeath){
   CS=null;
   await CityLink.leave(state);
   backToWorld(leftKey);
-  if(fromDeath)showToast('💀 Revived on the globe at '+HP_REVIVE_PCT+'% HP — regenerating +'+HP_REGEN_PCT_PER_MIN+'%/min. Take revenge!',4600);
+  if(ejected)$('net-status').textContent=
+    '🏚️ City fully destroyed — everyone out! DP & HP kept. It regrows while empty.';
+  if(fromDeath)showToast('💀 Revived on the globe at '+HP_REVIVE_PCT+'% HP — regenerating +'+HP_REGEN_PER_MIN+'%/min. Take revenge!',4600);
   return true;
 }
 
@@ -1441,6 +1685,7 @@ function damageBuilding(b,dmg,attackerId){
     awardDP(attacker,dp,b.x,b.y,b.landmark?'landmark':'building');
   }
   updateHudSub();
+  maybeStartDestroyedTimer(); /* last building down: countdown starts */
 }
 function damageArmy(u,dmg,attackerId){
   if(u.hp<=0)return;
@@ -2290,6 +2535,7 @@ function hostSim(dtReal){
     for(const b of CS.buildings)if(!b.alive&&!CS.deadBroadcast.has(b.id)){
       CS.deadBroadcast.add(b.id);deadDiff.push(b.id);}
     CityLink.broadcast({t:'snap',joinOrder:CS.joinOrder.slice(),
+      destroyedInMs:destroyedInMs(),
       players:players.map(p=>({id:p.id,profile:p.profile,
         x:Math.round(p.x),y:Math.round(p.y),h:+p.heading.toFixed(3),
         hp:Math.round(p.hp),mhp:p.maxhp,en:Math.round(p.energy),
@@ -2823,6 +3069,7 @@ function loop(now){
     if(presencePosT<=0){presencePosT=4;Presence.update();}
   }else if(KW.screen==='city'&&CS){
     renderCity(dt,t);
+    tickDestroyedTimer();
   }else if(KW.screen==='start'){
     worldTickT-=dt;
     if(worldTickT<=0){worldTickT=5;renderKaijuList();} /* HP regen tick */
@@ -2850,6 +3097,7 @@ if('serviceWorker' in navigator&&document.querySelector('link[href^="style.css"]
 window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNow,
   sizeScaleForLevel,hpMulForLevel,dmgMulForLevel,LEVEL_CAP,COLOURS,CITY_KEYS,KW,Presence,CityLink,
   getCS:()=>CS,enterCity,leaveCity,addDP,hostAction,hostHit,moveVector,
+  cityEnterGate,maybeStartDestroyedTimer,destroyedInMs,tickDestroyedTimer,ejectDestroyedCity,fmtCountdown,
   spawnTank,spawnHeli,spawnJet,maxHpFor,localInput,atCityEdge,nearestEdge,
   buildingsNear,WORLD,EDGE_BAND,KAIJU,CITIES,buildWorldData,citySeed,
   setBeamHeld:v=>{beamHeld=!!v;},
@@ -2863,7 +3111,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   alertCityFull,CITY_LATLON,CITY_SCALE,standbyState,becomeCityHost,guestRejoined,hostRemovePlayer,
   setRosterForTest:r=>{KW.roster=r;refreshRoster();refreshPinsAndCities();},
   WorldAPI,loadKaijuList,renderKaijuList,syncSelection,backToSelection,hpPctNow,setHpPct,hpHintText,refreshMyHp,
-  applyServerWorld,updateNetStatus,ledgerDP,flushProgress,loadDevice,
+  applyServerWorld,updateNetStatus,ledgerDP,flushProgress,reconcileServerDP,loadDevice,
   get MAX_KAIJU(){return MAX_KAIJU;},
   applyWorldConfig,loadWorldConfig,refreshConfigUI,refreshLiveopsBanner,
   speciesDef,cityDef,colourById,getConfig:()=>WORLD_CONFIG,

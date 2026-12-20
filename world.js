@@ -1,4 +1,4 @@
-/* Kaiju World v1.2.0 — world.js: 3D globe + title poster + city scene */
+/* Kaiju World v1.3.0 — world.js: 3D globe + title poster + city scene */
 "use strict";
 function buildBoat(x,y,s,hull,sail){
   const g=new THREE.Group();
@@ -220,10 +220,22 @@ function buildScene(cityKey,kaijuKey,seed,opts){
   if(cityKey==='paris'){worldGroup.add(buildBoat(1860,3045,.85,'#5e35b1'));worldGroup.add(buildBoat(5280,2865,.8,'#00897b'));worldGroup.add(buildBoat(6960,2670,.85,'#ef6c00'));}
   if(cityKey==='london'){worldGroup.add(buildBoat(1860,2820,.9,'#1565c0'));worldGroup.add(buildBoat(4500,3165,.85,'#c62828'));worldGroup.add(buildBoat(7200,3630,.9,'#00838f'));}
   if(cityKey==='sf'){worldGroup.add(buildBoat(6240,1920,1,'#1565c0'));worldGroup.add(buildBoat(5160,1410,.85,'#ef6c00'));worldGroup.add(buildBoat(6450,3450,.95,'#2e7d32',true));}
+  if(cityKey==='melbourne'){worldGroup.add(buildBoat(1500,3080,1,'#00897b',true));worldGroup.add(buildBoat(3700,1680,.8,'#1565c0'));}
+  if(cityKey==='cairo'){worldGroup.add(buildBoat(2030,1500,.9,'#8d6e63',true));worldGroup.add(buildBoat(2070,2600,.85,'#00838f',true));}
+  if(cityKey==='rio'){worldGroup.add(buildBoat(4050,1400,1,'#1565c0'));worldGroup.add(buildBoat(2600,3180,.95,'#ef6c00',true));}
+  if(cityKey==='delhi'){worldGroup.add(buildBoat(4060,1700,.8,'#00897b',true));}
+  if(cityKey==='seoul'){worldGroup.add(buildBoat(2600,2210,.95,'#5e35b1'));worldGroup.add(buildBoat(3850,2190,.85,'#ef6c00'));}
+  if(cityKey==='beijing'){worldGroup.add(buildBoat(880,780,.7,'#c62828',true));}
+  if(cityKey==='moscow'){worldGroup.add(buildBoat(2450,1990,.9,'#1565c0'));worldGroup.add(buildBoat(3650,1970,.8,'#c62828'));}
+  if(cityKey==='rome'){worldGroup.add(buildBoat(1680,1850,.75,'#00897b'));}
   /* in-city hills the landmarks sit on */
   const hillSpots=cityKey==='paris'?[[5280,885,620,'#7fae7a']]
     :cityKey==='sf'?[[4560,1680,560,'#8fae7a'],[3540,1680,520,'#97b584'],[2460,3090,620,'#8fae7a']]
-    :cityKey==='london'?[[6735,4425,680,'#6fae6a']]:[];
+    :cityKey==='london'?[[6735,4425,680,'#6fae6a']]
+    :cityKey==='seoul'?[[2620,1520,780,'#6fae6a']]
+    :cityKey==='rio'?[[1840,1760,720,'#5da864']]
+    :cityKey==='cairo'?[[3640,2240,580,'#c9b183']]
+    :cityKey==='moscow'?[[1460,2540,640,'#7fae7a']]:[];
   for(const hs of hillSpots){
     const hill=cone(worldGroup,hs[3],hs[0]-WORLD.w/2,13,hs[1]-WORLD.h/2,hs[2],30,0,0,0,26,.92);
     hill.castShadow=false;
@@ -241,7 +253,9 @@ function buildScene(cityKey,kaijuKey,seed,opts){
     }
   }
   // backdrop mountains + clouds + sun ball
-  const hillCol=cityKey==='hk'?'#4e8a68':cityKey==='tokyo'?'#8fa3d9':cityKey==='paris'?'#8aa87e':cityKey==='london'?'#7d9b76':cityKey==='sf'?'#7e97a8':'#7e97b8';
+  const hillCol={hk:'#4e8a68',tokyo:'#8fa3d9',paris:'#8aa87e',london:'#7d9b76',sf:'#7e97a8',
+    melbourne:'#7fae8a',cairo:'#c9a86a',rio:'#4f9e57',delhi:'#a8a583',seoul:'#6a9a7a',
+    beijing:'#8aa87e',moscow:'#7d9b76',rome:'#a89a7e'}[cityKey]||'#7e97b8';
   for(let i=0;i<14;i++){
     const a=i/14*Math.PI*2,d=rnd(5800,7400);
     const h=cone(worldGroup,hillCol,Math.cos(a)*d,rnd(220,420),Math.sin(a)*d*.78,rnd(950,1600),rnd(620,1150),0,rnd(0,3),0,7,.95);

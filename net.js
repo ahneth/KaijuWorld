@@ -1,4 +1,4 @@
-/* Kaiju World v1.2.0 — net.js: PeerJS presence (world lobby) + city host links.
+/* Kaiju World v1.3.0 — net.js: PeerJS presence (world lobby) + city host links.
    GitHub static hosting, no own server: PeerJS Cloud is only the phone book
    (signaling); all game data travels peer-to-peer over WebRTC.
    The shared meeting point is a deterministic PeerJS ID: the first player
@@ -35,13 +35,19 @@
 const LOBBY_ID='kaiju-world-v2-lobby'; /* permanent-world meeting point */
 const cityPeerId=key=>'kaiju-world-v2-city-'+key;
 const GAME_VERSION=(typeof KW_VERSION!=='undefined')?KW_VERSION:'dev';
-/* Wire protocol: v1.2.0 still meets v1.1.x players for the original
-   species/cities, so handshakes keep sending WIRE_VERSION 1.1.0
-   (a strict 1.1.x host accepts it) while this build accepts both
-   1.1.x and 1.2.x. If config adds new species/cities, raise
-   liveops.minimumGameVersion to 1.2.0 so old clients update first. */
+/* Wire protocol: v1.3.0 still meets v1.1.x/v1.2.x players in the
+   lobby and the original 6 cities, so handshakes keep sending
+   WIRE_VERSION 1.1.0 (a strict old host accepts it) while this
+   build accepts 1.1.x-1.3.x. The 8 new v1.3.0 cities additionally
+   check the real gameVersion on city join/welcome: an old client
+   has no blueprint for them and would build a generic layout, so
+   it is told to update instead of desyncing. */
 const WIRE_VERSION='1.1.0';
-function versionCompatible(v){return /^1\.[12]\.\d+$/.test(String(v||''));}
+function versionCompatible(v){return /^1\.[123]\.\d+$/.test(String(v||''));}
+const CITIES_NEED_130=new Set(['melbourne','cairo','rio','delhi',
+  'seoul','beijing','moscow','rome']);
+const gameVersionAtLeast=(v,min)=>
+  typeof compareVersions==='function'&&compareVersions(v||'0.0.0',min)>=0;
 const NET_DEBUG=false;
 function netLog(){if(NET_DEBUG)console.log.apply(console,arguments);}
 /* ICE servers: STUN finds a direct path; TURN relays when both phones
@@ -524,7 +530,7 @@ const CityLink={
       conn.on('data',msg=>this.onHostData(msg,conn));
       conn.on('close',()=>{if(this.conn===conn)this.onHostGone();});
       conn.on('error',()=>{if(this.conn===conn)this.onHostGone();});
-      conn.send({t:'join',version:WIRE_VERSION,profile:Presence.publicProfile()});
+      conn.send({t:'join',version:WIRE_VERSION,gameVersion:GAME_VERSION,profile:Presence.publicProfile()});
       return true;
     }catch(e){return false;}
   },
@@ -547,7 +553,8 @@ const CityLink={
   onGuestData(conn,msg){
     if(!msg||!msg.t)return;
     if(msg.t==='join'&&msg.profile){
-      if(!versionCompatible(msg.version)){
+      if(!versionCompatible(msg.version)||
+        (CITIES_NEED_130.has(this.cityKey)&&!gameVersionAtLeast(msg.gameVersion,'1.3.0'))){
         try{conn.send({t:'versionMismatch',hostVersion:GAME_VERSION});}catch(e){}
         setTimeout(()=>{try{conn.close();}catch(e){}},450);
         return;
@@ -591,7 +598,8 @@ const CityLink={
       msg.joinOrder[0]===this.oldHostId;
     if(this.migrating&&conn&&conn===this.migOldConn&&
        (msg.t==='snap'||msg.t==='welcome'))this.hostResumed=true;
-    if(msg.t==='versionMismatch'||(msg.t==='welcome'&&!versionCompatible(msg.version))){
+    if(msg.t==='versionMismatch'||(msg.t==='welcome'&&(!versionCompatible(msg.version)||
+      (CITIES_NEED_130.has(this.cityKey)&&!gameVersionAtLeast(msg.gameVersion,'1.3.0'))))){
       this.mismatchVersion=msg.hostVersion||msg.version||'older';
       this.resolveProof('version');
       return;
@@ -604,7 +612,7 @@ const CityLink={
       if(this.handlers.onWelcome)this.handlers.onWelcome(msg);
     }else if(msg.t==='full'){
       this.resolveProof('full');
-      if(this.handlers.onFull)this.handlers.onFull();
+      if(this.handlers.onFull)this.handlers.onFull(msg);
     }else if(msg.t==='snap'){
       this.joinOrder=msg.joinOrder||this.joinOrder;
       this.guestLive=true;this.resolveProof('snap');
@@ -774,10 +782,10 @@ const CityLink={
     if(rec){try{rec.conn.send(msg);}catch(e){}}
   },
   /* host: turn a joiner away (city full) and drop their link cleanly */
-  rejectGuest(id){
+  rejectGuest(id,reason){
     const rec=this.conns.get(id);
     if(!rec)return;
-    try{rec.conn.send({t:'full'});}catch(e){}
+    try{rec.conn.send({t:'full',reason:reason||null});}catch(e){}
     this.conns.delete(id);
     setTimeout(()=>{try{rec.conn.close();}catch(e){}},350);
   },

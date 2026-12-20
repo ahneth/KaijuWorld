@@ -1,4 +1,4 @@
-/* Kaiju World v1.2.0 — data.js: kaiju + city map data */
+/* Kaiju World v1.3.0 — data.js: kaiju + city map data */
 "use strict";
 /* ============ DATA ============ */
 const KAIJU={
@@ -417,7 +417,449 @@ const CITIES={
       {type:'ferrybldg',name:'Ferry Building',x:1780,y:728},
       {type:'salesforce',name:'Salesforce Tower',x:1580,y:1090},
       {type:'alcatraz',name:'Alcatraz',x:1600,y:228}],
-    spawn:{x:1280,y:920}}
+    spawn:{x:1280,y:920}},
+  melbourne:{name:'MELBOURNE',emoji:'🚋',desc:'Eureka Tower, Flinders Street Station, the MCG & the Yarra River.',stat:'🇦🇺 AUSTRALIA',accent:'#26a69a',tag:'Trams, laneways, footy at the MCG and a golden tower!',
+    spots:['Eureka Tower','Flinders Street Station','MCG','Arts Centre Spire','Melbourne Star','Shrine of Remembrance'],skip:.1,
+    sky:0x8fc7e8,fog:0xd8e8ee,sun:0xfff0d0,ground:'#93a58f',block:'#b8bfae',road:'#4a4e5e',water:'#2b8a9e',park:'#4f9e57',
+    palette:['#f2d5a0','#e8b4b8','#a8dadc','#f6bd60','#bdb2ff','#90e0a8','#ffc8dd','#e9c46a','#84a59d','#f4a261'],
+    land:[
+      [[0,0],[2600,0],[2600,1750],[1550,1750],[1330,1530],[980,1410],[620,1440],[300,1300],[0,1360]]],
+    parks:[
+      [[760,180],[1180,150],[1210,470],[790,500]],
+      [[1680,620],[2050,600],[2080,940],[1710,960]],
+      [[1500,1080],[1980,1050],[2020,1460],[1540,1490]],
+      [[620,1240],[980,1220],[1010,1400],[650,1420]],
+      [[2050,180],[2420,160],[2450,470],[2080,490]],
+      [[180,760],[520,740],[550,1030],[210,1050]]],
+    deserts:[
+      [[300,1300],[620,1440],[980,1410],[1330,1530],[1400,1620],[900,1560],[420,1460],[220,1380]]],
+    waterLines:[
+      {pts:[[2600,760],[2200,800],[1850,830],[1500,860],[1180,880],[900,900],[700,980],[560,1180],[520,1400]],w:74}],
+    grids:[
+      {cx:1300,cy:620,w:900,h:760,ang:0.02,sp:88},
+      {cx:1300,cy:1150,w:1100,h:700,ang:-0.05,sp:94},
+      {cx:2150,cy:700,w:950,h:1250,ang:0.08,sp:98},
+      {cx:500,cy:560,w:950,h:1100,ang:-0.04,sp:100},
+      {cx:2050,cy:1420,w:1050,h:620,ang:0.05,sp:100}],
+    roads:[
+      {pts:[[1350,180],[1350,620],[1360,1080],[1450,1500]],w:30,name:'SWANSTON ST'},
+      {pts:[[760,640],[1200,650],[1700,660],[2250,700]],w:30,name:'COLLINS ST'},
+      {pts:[[1360,900],[1500,1180],[1620,1520]],w:32,name:'ST KILDA RD'},
+      {pts:[[1900,300],[1880,800],[1920,1350]],w:28,name:'PUNT RD'},
+      {pts:[[300,1050],[800,980],[1300,930],[2000,900],[2550,880]],w:26},
+      {pts:[[850,300],[900,700],[820,1100],[700,1420]],w:28,name:'CITYLINK'}],
+    rails:[
+      {pts:[[1050,520],[1350,500],[1620,560],[1650,800],[1400,900],[1080,860],[1020,660]],color:'#43a047',loop:true},
+      {pts:[[1350,860],[1750,820],[2150,760],[2500,700]],color:'#e53935'},
+      {pts:[[1080,860],[700,980],[350,1150]],color:'#1e88e5'}],
+    ferryLines:[[[520,1450],[760,1520],[1050,1500]]],
+    bridges:[
+      {a:[1180,820],b:[1200,960]},{a:[1500,800],b:[1520,940]},
+      {a:[1850,770],b:[1870,900]},{a:[820,850],b:[800,980]}],
+    zones:[
+      {x:1300,y:640,r:330,tall:1},{x:1220,y:1000,r:260,tall:.88},
+      {x:880,y:720,r:240,tall:.78},{x:820,y:1330,r:220,tall:.5},
+      {x:2050,y:1050,r:260,tall:.45},{x:560,y:420,r:240,tall:.4}],
+    labels:[
+      {t:'CBD',x:1300,y:560,c:'rgba(255,255,255,.7)',s:32},
+      {t:'YARRA RIVER',x:2050,y:845,c:'#eaf6ff',s:27},
+      {t:'PORT PHILLIP BAY',x:620,y:1620,c:'#eaf6ff',s:34},
+      {t:'🌳 ROYAL PARK',x:985,y:335,c:'#1e5631',s:25},
+      {t:'SOUTHBANK',x:1180,y:1085,c:'rgba(255,255,255,.65)',s:25},
+      {t:'DOCKLANDS',x:760,y:640,c:'rgba(255,255,255,.6)',s:24},
+      {t:'RICHMOND',x:2120,y:1020,c:'rgba(255,255,255,.6)',s:27},
+      {t:'ST KILDA',x:820,y:1365,c:'rgba(255,255,255,.7)',s:26},
+      {t:'FITZROY',x:1620,y:380,c:'rgba(255,255,255,.6)',s:26}],
+    landmarks:[
+      {type:'eureka',name:'Eureka Tower',x:1230,y:990},
+      {type:'flinders',name:'Flinders Street Station',x:1420,y:800},
+      {type:'mcg',name:'MCG',x:1880,y:780},
+      {type:'artscentre',name:'Arts Centre Spire',x:1520,y:1010},
+      {type:'melbstar',name:'Melbourne Star',x:850,y:700},
+      {type:'shrine',name:'Shrine of Remembrance',x:1760,y:1260}],
+    spawn:{x:1300,y:1150}},
+  cairo:{name:'CAIRO',emoji:'🔺',desc:'Giza Pyramids, the Sphinx, Cairo Tower & the mighty Nile.',stat:'🇪🇬 EGYPT',accent:'#e8a33d',tag:'Five thousand years old — and you are about to stomp it!',
+    spots:['Giza Pyramids','Great Sphinx','Cairo Tower','The Citadel','Al-Azhar Mosque','Egyptian Museum'],skip:.14,
+    sky:0xa8c8e0,fog:0xf2dfba,sun:0xffe8b8,ground:'#c9b183',block:'#dcc49a',road:'#6b5a44',water:'#2e8a9e',park:'#5da864',
+    palette:['#eed9ae','#e3c88f','#f3e5c3','#d9b878','#e8d3a2','#cfa96a','#f0dcb0','#e6cfae','#dcc7a0','#f6e7c8'],
+    land:[
+      [[0,0],[2600,0],[2600,1750],[0,1750]]],
+    parks:[
+      [[950,560],[1120,540],[1150,1020],[980,1040]],
+      [[1980,180],[2380,160],[2410,470],[2010,490]],
+      [[1500,1320],[1900,1300],[1930,1580],[1530,1600]],
+      [[1180,180],[1500,160],[1520,380],[1200,400]]],
+    deserts:[
+      [[0,820],[620,900],[700,1250],[640,1750],[0,1750]],
+      [[2050,820],[2600,760],[2600,1750],[2150,1750],[2050,1300]],
+      [[0,0],[520,0],[560,420],[0,520]]],
+    waterLines:[
+      {pts:[[880,0],[920,420],[900,860],[940,1300],[920,1750]],w:118},
+      {pts:[[1120,420],[1160,800],[1130,1180],[1160,1500]],w:56}],
+    grids:[
+      {cx:1450,cy:750,w:1100,h:1250,ang:0.06,sp:92},
+      {cx:2150,cy:620,w:950,h:1050,ang:-0.08,sp:96},
+      {cx:650,cy:620,w:750,h:900,ang:0.1,sp:98},
+      {cx:1500,cy:1450,w:1500,h:560,ang:0.03,sp:98}],
+    roads:[
+      {pts:[[1220,120],[1200,700],[1240,1300],[1280,1680]],w:30,name:'CORNICHE EL NIL'},
+      {pts:[[1150,980],[800,1120],[450,1250]],w:32,name:'PYRAMIDS ROAD'},
+      {pts:[[1450,820],[1750,1050],[2050,1400]],w:30,name:'SALAH SALEM'},
+      {pts:[[1350,420],[1850,380],[2350,420]],w:28,name:'RING ROAD'},
+      {pts:[[1250,650],[1650,620],[2100,580]],w:26}],
+    rails:[
+      {pts:[[1350,250],[1320,700],[1380,1150],[1450,1600]],color:'#e53935'},
+      {pts:[[900,1050],[1350,980],[1850,900],[2350,850]],color:'#1e88e5'}],
+    ferryLines:[[[1010,300],[1030,800],[1010,1300]]],
+    bridges:[
+      {a:[830,700],b:[1210,680]},{a:[840,1020],b:[1220,1000]},
+      {a:[850,380],b:[1200,360]},{a:[860,1400],b:[1210,1380]}],
+    zones:[
+      {x:1330,y:700,r:300,tall:.85},{x:2120,y:420,r:300,tall:.62},
+      {x:2050,y:900,r:280,tall:.6},{x:680,y:760,r:260,tall:.55},
+      {x:1450,y:1450,r:280,tall:.48},{x:1650,y:350,r:240,tall:.5}],
+    labels:[
+      {t:'NILE',x:1015,y:1180,c:'#eaf6ff',rot:-Math.PI/2,s:32},
+      {t:'GEZIRA ISLAND',x:1045,y:790,c:'#1e5631',rot:-Math.PI/2,s:23},
+      {t:'GIZA PLATEAU',x:330,y:1080,c:'rgba(120,85,30,.85)',s:30},
+      {t:'DOWNTOWN',x:1330,y:600,c:'rgba(255,255,255,.7)',s:26},
+      {t:'ISLAMIC CAIRO',x:1680,y:760,c:'rgba(255,255,255,.65)',s:25},
+      {t:'HELIOPOLIS',x:2180,y:330,c:'rgba(255,255,255,.65)',s:27},
+      {t:'NASR CITY',x:2120,y:1050,c:'rgba(255,255,255,.6)',s:26},
+      {t:'MAADI',x:1450,y:1560,c:'rgba(255,255,255,.6)',s:26},
+      {t:'🏜️ DESERT',x:2320,y:1420,c:'rgba(120,85,30,.8)',s:26}],
+    landmarks:[
+      {type:'pyramids',name:'Giza Pyramids',x:400,y:1280},
+      {type:'sphinx',name:'Great Sphinx',x:640,y:1420},
+      {type:'cairotower',name:'Cairo Tower',x:1045,y:700},
+      {type:'citadel',name:'The Citadel',x:1820,y:1120},
+      {type:'azhar',name:'Al-Azhar Mosque',x:1580,y:840},
+      {type:'cairomuseum',name:'Egyptian Museum',x:1300,y:720}],
+    spawn:{x:1450,y:950}},
+  rio:{name:'RIO DE JANEIRO',emoji:'🏖️',desc:'Christ the Redeemer, Sugarloaf, Copacabana & Guanabara Bay.',stat:'🇧🇷 BRAZIL',accent:'#00bfa5',tag:'Beaches, mountains and a giant statue with open arms!',
+    spots:['Christ the Redeemer','Sugarloaf Mountain','Maracanã','Copacabana Beach','Rio Cathedral','Niterói Museum'],skip:.1,
+    sky:0x7fc4ec,fog:0xcfe8e2,sun:0xfff2c8,ground:'#9db08a',block:'#c2bfa8',road:'#4a4e5e',water:'#1f9ab5',park:'#3f9e57',
+    palette:['#ffffff','#ffd6a5','#a8dadc','#ffc8dd','#caffbf','#f6bd60','#bdb2ff','#ffadad','#9bf6ff','#f9d976'],
+    land:[
+      [[0,0],[1720,0],[1840,320],[1640,580],[1900,740],[1760,940],[1960,1120],[1720,1340],[1400,1270],[1080,1410],[680,1370],[330,1500],[0,1460]],
+      [[2240,220],[2600,180],[2600,1080],[2330,970],[2180,640]]],
+    parks:[
+      [[420,520],[980,470],[1020,1020],[460,1070]],
+      [[1500,760],[1760,740],[1780,980],[1520,1000]],
+      [[1080,1020],[1400,1000],[1420,1220],[1100,1240]],
+      [[120,150],[560,130],[590,420],[150,440]]],
+    deserts:[
+      [[680,1370],[1080,1410],[1400,1270],[1500,1330],[1180,1500],[720,1470]],
+      [[1720,1340],[1960,1120],[2040,1180],[1820,1420]]],
+    waterLines:[
+      {pts:[[1180,1120],[1250,1120]],w:150}],
+    grids:[
+      {cx:1450,cy:620,w:900,h:950,ang:0.14,sp:90},
+      {cx:1200,cy:1280,w:1050,h:520,ang:-0.1,sp:90},
+      {cx:650,cy:330,w:1250,h:620,ang:0.05,sp:98},
+      {cx:2380,cy:650,w:520,h:900,ang:-0.06,sp:96},
+      {cx:350,cy:1250,w:650,h:700,ang:0.1,sp:100}],
+    roads:[
+      {pts:[[700,1340],[1080,1390],[1400,1280],[1680,1360]],w:30,name:'AV. ATLÂNTICA'},
+      {pts:[[1550,620],[1300,520],[900,430],[450,380]],w:32,name:'AV. BRASIL'},
+      {pts:[[1450,700],[1250,950],[1150,1250]],w:28,name:'TÚNEL REBOUÇAS'},
+      {pts:[[1550,450],[1900,420],[2200,430]],w:26},
+      {pts:[[350,700],[700,760],[1050,820]],w:26,name:'LINHA AMARELA'}],
+    rails:[
+      {pts:[[1550,580],[1350,800],[1200,1080],[1100,1300]],color:'#fb8c00'},
+      {pts:[[1550,580],[1200,480],[800,420]],color:'#43a047'}],
+    ferryLines:[[[1680,640],[1980,680],[2280,700]]],
+    bridges:[
+      {a:[1760,400],b:[2240,420],towers:true}],
+    zones:[
+      {x:1560,y:600,r:300,tall:.92},{x:1220,y:1300,r:300,tall:.78},
+      {x:1620,y:1080,r:240,tall:.7},{x:900,y:420,r:280,tall:.52},
+      {x:2380,y:650,r:240,tall:.55},{x:420,y:1150,r:260,tall:.45}],
+    labels:[
+      {t:'GUANABARA BAY',x:2020,y:760,c:'#eaf6ff',rot:-1.2,s:29},
+      {t:'ATLANTIC OCEAN',x:1150,y:1620,c:'#eaf6ff',s:34},
+      {t:'COPACABANA',x:1130,y:1335,c:'rgba(120,85,30,.85)',s:27},
+      {t:'🌳 TIJUCA FOREST',x:700,y:780,c:'#eaffea',s:26},
+      {t:'CENTRO',x:1560,y:500,c:'rgba(255,255,255,.7)',s:27},
+      {t:'NITERÓI',x:2400,y:520,c:'rgba(255,255,255,.65)',s:27},
+      {t:'IPANEMA',x:820,y:1425,c:'rgba(120,85,30,.8)',s:24},
+      {t:'LAGOA',x:1250,y:1120,c:'#eaf6ff',s:24}],
+    landmarks:[
+      {type:'christ',name:'Christ the Redeemer',x:920,y:880},
+      {type:'sugarloaf',name:'Sugarloaf Mountain',x:1860,y:1010},
+      {type:'maracana',name:'Maracanã Stadium',x:1220,y:430},
+      {type:'copa',name:'Copacabana Beach',x:1300,y:1345},
+      {type:'riocathedral',name:'Rio Cathedral',x:1500,y:660},
+      {type:'niteroi',name:'Niterói Museum',x:2360,y:760}],
+    spawn:{x:1450,y:1150}},
+  delhi:{name:'DELHI',emoji:'🪷',desc:'India Gate, Red Fort, Lotus Temple, Qutub Minar & the Yamuna.',stat:'🇮🇳 INDIA',accent:'#ef6c00',tag:'Old forts, grand avenues and a temple shaped like a lotus!',
+    spots:['India Gate','Red Fort','Lotus Temple','Qutub Minar','Humayun’s Tomb','Rashtrapati Bhavan'],skip:.18,
+    sky:0x9fc0e4,fog:0xf2e2c4,sun:0xffe9c0,ground:'#a8a583',block:'#c4b995',road:'#55504a',water:'#3f9ab5',park:'#57a05e',
+    palette:['#f3e5c3','#e8b4a0','#f6bd60','#e9c46a','#d9a066','#f2d5a0','#c08552','#e6ccb2','#a8dadc','#f4a261'],
+    land:[
+      [[0,0],[2600,0],[2600,1750],[0,1750]]],
+    parks:[
+      [[1180,1080],[1480,1060],[1500,1320],[1200,1340]],
+      [[2080,300],[2400,280],[2420,1450],[2100,1470]],
+      [[180,500],[520,480],[550,1050],[210,1070]],
+      [[760,1180],[1040,1160],[1060,1400],[780,1420]],
+      [[1550,180],[1900,160],[1920,400],[1570,420]]],
+    waterLines:[
+      {pts:[[2020,0],[1980,450],[2040,900],[2000,1350],[2040,1750]],w:104}],
+    grids:[
+      {cx:1300,cy:800,w:1500,h:1300,ang:0.04,sp:92},
+      {cx:700,cy:420,w:1250,h:800,ang:-0.07,sp:96},
+      {cx:1850,cy:1300,w:1100,h:800,ang:0.1,sp:96},
+      {cx:650,cy:1400,w:1150,h:650,ang:0.06,sp:98},
+      {cx:2280,cy:800,w:560,h:1500,ang:0,sp:100}],
+    roads:[
+      {pts:[[1050,920],[1450,940],[1900,960]],w:36,name:'RAJPATH'},
+      {pts:[[700,500],[1300,450],[1950,500],[1980,1100],[1500,1500],[800,1450],[650,1000]],w:30,name:'RING ROAD'},
+      {pts:[[1350,700],[1500,1050],[1650,1450]],w:28,name:'MATHURA ROAD'},
+      {pts:[[900,1050],[700,1350],[450,1650]],w:30,name:'NH-48'},
+      {pts:[[1050,920],[1050,500],[1100,180]],w:26}],
+    rails:[
+      {pts:[[600,650],[1100,680],[1600,650],[2050,700]],color:'#1e88e5'},
+      {pts:[[1350,250],[1330,700],[1400,1150],[1500,1600]],color:'#e53935'},
+      {pts:[[700,1150],[1200,1100],[1700,1200],[2100,1250]],color:'#8e24aa'}],
+    ferryLines:[[[2020,600],[2030,1100]]],
+    bridges:[
+      {a:[1880,650],b:[2180,680]},{a:[1890,1100],b:[2190,1130]},
+      {a:[1900,1450],b:[2200,1480]}],
+    zones:[
+      {x:1350,y:700,r:300,tall:.82},{x:1700,y:1300,r:280,tall:.7},
+      {x:950,y:620,r:260,tall:.58},{x:650,y:350,r:280,tall:.5},
+      {x:600,y:1350,r:280,tall:.52},{x:2280,y:900,r:240,tall:.5}],
+    labels:[
+      {t:'YAMUNA RIVER',x:2025,y:820,c:'#eaf6ff',rot:-Math.PI/2,s:27},
+      {t:'OLD DELHI',x:1450,y:360,c:'rgba(255,255,255,.7)',s:28},
+      {t:'NEW DELHI',x:1250,y:820,c:'rgba(255,255,255,.7)',s:28},
+      {t:'CONNAUGHT PLACE',x:1350,y:620,c:'rgba(255,255,255,.6)',s:23},
+      {t:'🌳 LODHI GARDENS',x:1340,y:1200,c:'#1e5631',s:23},
+      {t:'ROHINI',x:620,y:280,c:'rgba(255,255,255,.6)',s:26},
+      {t:'DWARKA',x:520,y:1500,c:'rgba(255,255,255,.6)',s:26},
+      {t:'NOIDA →',x:2330,y:1250,c:'rgba(255,255,255,.65)',s:25}],
+    landmarks:[
+      {type:'indiagate',name:'India Gate',x:1480,y:940},
+      {type:'redfort',name:'Red Fort',x:1720,y:430},
+      {type:'lotus',name:'Lotus Temple',x:1780,y:1420},
+      {type:'qutub',name:'Qutub Minar',x:920,y:1520},
+      {type:'humayun',name:'Humayun’s Tomb',x:1780,y:1020},
+      {type:'rashtrapati',name:'Rashtrapati Bhavan',x:1020,y:920}],
+    spawn:{x:1300,y:1050}},
+  seoul:{name:'SEOUL',emoji:'🏯',desc:'N Seoul Tower, Gyeongbokgung, Lotte World Tower & the Han River.',stat:'🇰🇷 SOUTH KOREA',accent:'#5e35b1',tag:'Palaces, neon towers and a very wide river!',
+    spots:['N Seoul Tower','Gyeongbokgung Palace','Lotte World Tower','63 Building','Dongdaemun DDP','Bukhansan'],skip:.22,
+    sky:0x93b8e8,fog:0xdfe4ee,sun:0xfff0d8,ground:'#95a3ad',block:'#b8c0c4',road:'#454a5e',water:'#2b7fbf',park:'#4f9e57',
+    palette:['#ffd6a5','#a8dadc','#ffc6ff','#caffbf','#f6bd60','#bdb2ff','#ffadad','#9bf6ff','#e9c46a','#f4a7b9'],
+    land:[
+      [[0,0],[2600,0],[2600,1750],[0,1750]]],
+    parks:[
+      [[1080,620],[1520,600],[1540,920],[1100,940]],
+      [[420,940],[820,920],[840,1140],[440,1160]],
+      [[1980,1420],[2380,1400],[2400,1680],[2000,1700]],
+      [[620,120],[1080,100],[1100,380],[640,400]],
+      [[1850,620],[2200,600],[2220,880],[1870,900]]],
+    waterLines:[
+      {pts:[[0,1080],[500,1020],[1000,1080],[1500,1140],[2000,1080],[2600,1140]],w:148}],
+    grids:[
+      {cx:1300,cy:520,w:1900,h:900,ang:0.03,sp:90},
+      {cx:1500,cy:1400,w:1700,h:650,ang:-0.02,sp:90},
+      {cx:550,cy:1350,w:950,h:650,ang:0.08,sp:96},
+      {cx:2250,cy:450,w:700,h:850,ang:-0.05,sp:96}],
+    roads:[
+      {pts:[[100,980],[900,940],[1700,1000],[2500,1020]],w:30,name:'GANG BYEON'},
+      {pts:[[100,1220],[900,1240],[1700,1280],[2500,1260]],w:30,name:'OLYMPIC-DAERO'},
+      {pts:[[1050,1420],[1600,1400],[2150,1380]],w:32,name:'TEHERAN-RO'},
+      {pts:[[1280,200],[1280,620],[1300,1000]],w:30,name:'SEJONG-DAERO'},
+      {pts:[[1650,560],[1900,850],[2150,1250]],w:26}],
+    rails:[
+      {pts:[[800,650],[1300,600],[1800,650],[1900,1050],[1500,1400],[900,1350],[750,950]],color:'#43a047',loop:true},
+      {pts:[[500,500],[1100,550],[1700,520],[2300,480]],color:'#1e88e5'},
+      {pts:[[1100,1450],[1600,1420],[2150,1400]],color:'#e53935'}],
+    ferryLines:[[[500,1060],[1200,1100],[1900,1100]]],
+    bridges:[
+      {a:[620,950],b:[640,1210]},{a:[1100,990],b:[1120,1250]},
+      {a:[1550,1040],b:[1570,1300]},{a:[2000,1000],b:[2020,1260]},
+      {a:[2350,1030],b:[2370,1290]}],
+    zones:[
+      {x:1550,y:1400,r:330,tall:1},{x:1300,y:600,r:300,tall:.86},
+      {x:640,y:1040,r:220,tall:.8},{x:2150,y:1300,r:260,tall:.78},
+      {x:650,y:650,r:260,tall:.62},{x:2050,y:450,r:240,tall:.55}],
+    labels:[
+      {t:'HAN RIVER',x:1300,y:1105,c:'#eaf6ff',s:32},
+      {t:'GANGNAM',x:1550,y:1330,c:'rgba(255,255,255,.7)',s:29},
+      {t:'JONGNO',x:1280,y:520,c:'rgba(255,255,255,.65)',s:26},
+      {t:'🌳 NAMSAN',x:1310,y:850,c:'#eaffea',s:25},
+      {t:'YEOUIDO',x:640,y:955,c:'#1e5631',s:23},
+      {t:'JAMSIL',x:2150,y:1210,c:'rgba(255,255,255,.65)',s:26},
+      {t:'MAPO',x:560,y:760,c:'rgba(255,255,255,.6)',s:26}],
+    landmarks:[
+      {type:'nseoultower',name:'N Seoul Tower',x:1310,y:760},
+      {type:'gyeongbok',name:'Gyeongbokgung Palace',x:1260,y:430},
+      {type:'lotte',name:'Lotte World Tower',x:2160,y:1320},
+      {type:'building63',name:'63 Building',x:640,y:1040},
+      {type:'ddp',name:'Dongdaemun DDP',x:1680,y:560},
+      {type:'bukhansan',name:'Bukhansan',x:860,y:250}],
+    spawn:{x:1000,y:760}},
+  beijing:{name:'BEIJING',emoji:'🐉',desc:'Forbidden City, Tiananmen, Temple of Heaven, CCTV & Bird’s Nest.',stat:'🇨🇳 CHINA',accent:'#c62828',tag:'Imperial palaces, ring roads and a tower like trousers!',
+    spots:['Forbidden City','Tiananmen','Temple of Heaven','CCTV Headquarters','Bird’s Nest Stadium','Beihai White Pagoda'],skip:.2,
+    sky:0x9db8dc,fog:0xe8ddc8,sun:0xfff0d0,ground:'#a3a08e',block:'#c0bba6',road:'#4a4a52',water:'#3f8fbf',park:'#57a05e',
+    palette:['#e8dcc0','#d9c7a7','#c08552','#e3d5b8','#b5654d','#f2e5c8','#a8b8c8','#e6ccb2','#cbb59a','#d8a878'],
+    land:[
+      [[0,0],[2600,0],[2600,1750],[0,1750]]],
+    parks:[
+      [[1380,1080],[1780,1060],[1800,1460],[1400,1480]],
+      [[1150,80],[1750,60],[1770,330],[1170,350]],
+      [[1950,950],[2350,930],[2370,1250],[1970,1270]],
+      [[920,520],[1120,500],[1140,760],[940,780]],
+      [[180,180],[620,160],[640,480],[200,500]],
+      [[1120,620],[1480,600],[1500,900],[1140,920]]],
+    waterLines:[
+      {pts:[[980,520],[1080,600],[1040,720]],w:64},
+      {pts:[[350,300],[500,380],[430,500]],w:84}],
+    grids:[
+      {cx:1300,cy:850,w:1500,h:1350,ang:0.01,sp:92},
+      {cx:2100,cy:800,w:950,h:1250,ang:-0.03,sp:94},
+      {cx:600,cy:900,w:1050,h:1300,ang:0.05,sp:96},
+      {cx:1300,cy:1550,w:1900,h:420,ang:0,sp:98}],
+    roads:[
+      {pts:[[150,980],[900,980],[1300,980],[2000,980],[2500,980]],w:38,name:'CHANG’AN AVE'},
+      {pts:[[1300,150],[1300,600],[1300,980],[1300,1500]],w:30,name:'CENTRAL AXIS'},
+      {pts:[[850,480],[1750,480],[1750,1280],[850,1280],[850,480]],w:30,name:'2ND RING ROAD'},
+      {pts:[[550,300],[2050,300],[2050,1450],[550,1450],[550,300]],w:28,name:'3RD RING ROAD'},
+      {pts:[[1300,980],[1750,1400],[2150,1650]],w:26}],
+    rails:[
+      {pts:[[850,480],[1750,480],[1750,1280],[850,1280]],color:'#1e88e5',loop:true},
+      {pts:[[400,980],[1300,980],[2200,980]],color:'#e53935'},
+      {pts:[[1300,250],[1300,980],[1300,1600]],color:'#43a047'}],
+    ferryLines:[[[430,380],[500,460]]],
+    bridges:[],
+    zones:[
+      {x:2080,y:850,r:320,tall:1},{x:620,y:850,r:280,tall:.86},
+      {x:650,y:420,r:280,tall:.8},{x:1950,y:420,r:260,tall:.66},
+      {x:1300,y:1450,r:300,tall:.5},{x:1450,y:300,r:260,tall:.45}],
+    labels:[
+      {t:'FORBIDDEN CITY',x:1300,y:720,c:'#1e5631',s:24},
+      {t:'TIANANMEN SQUARE',x:1300,y:1060,c:'rgba(255,255,255,.75)',s:24},
+      {t:'CBD · GUOMAO',x:2080,y:740,c:'rgba(255,255,255,.7)',s:26},
+      {t:'ZHONGGUANCUN',x:650,y:340,c:'rgba(255,255,255,.65)',s:25},
+      {t:'🌳 OLYMPIC PARK',x:1460,y:200,c:'#1e5631',s:25},
+      {t:'🌳 TEMPLE OF HEAVEN PARK',x:1590,y:1400,c:'#1e5631',s:23},
+      {t:'SUMMER PALACE',x:410,y:560,c:'rgba(255,255,255,.65)',s:24},
+      {t:'FINANCIAL STREET',x:620,y:760,c:'rgba(255,255,255,.6)',s:23}],
+    landmarks:[
+      {type:'forbidden',name:'Forbidden City',x:1300,y:760},
+      {type:'tiananmen',name:'Tiananmen',x:1300,y:950},
+      {type:'templeheaven',name:'Temple of Heaven',x:1590,y:1270},
+      {type:'cctv',name:'CCTV Headquarters',x:2080,y:860},
+      {type:'birdsnest',name:'Bird’s Nest Stadium',x:1460,y:300},
+      {type:'beihai',name:'Beihai White Pagoda',x:1030,y:640}],
+    spawn:{x:1600,y:1050}},
+  moscow:{name:'MOSCOW',emoji:'🪆',desc:'Kremlin, St Basil’s onion domes, Ostankino Tower & Moskva River.',stat:'🇷🇺 RUSSIA',accent:'#d32f2f',tag:'Rainbow onion domes, red walls and a needle tower!',
+    spots:['The Kremlin','St Basil’s Cathedral','Ostankino Tower','Moscow-City','Bolshoi Theatre','Christ the Saviour Cathedral'],skip:.22,
+    sky:0xa9c2e0,fog:0xe2e6ee,sun:0xfff3da,ground:'#9aa39b',block:'#bcc0b2',road:'#454a5e',water:'#3a7fb8',park:'#4f9e57',
+    palette:['#f2d5a0','#e8b4b8','#f3e5c3','#a8dadc','#e6ccb2','#ffc8dd','#d9c7a7','#b8d0b8','#f6bd60','#e3d5b8'],
+    land:[
+      [[0,0],[2600,0],[2600,1750],[0,1750]]],
+    parks:[
+      [[1250,1120],[1750,1100],[1770,1420],[1270,1440]],
+      [[1850,520],[2280,500],[2300,850],[1870,870]],
+      [[520,1120],[920,1100],[940,1420],[540,1440]],
+      [[1550,850],[1820,840],[1830,1030],[1560,1040]],
+      [[150,250],[560,230],[580,520],[170,540]]],
+    waterLines:[
+      {pts:[[0,760],[420,700],[760,780],[980,950],[1250,1010],[1600,950],[1900,1020],[2250,980],[2600,1060]],w:104}],
+    grids:[
+      {cx:1300,cy:650,w:1650,h:1050,ang:0.06,sp:94},
+      {cx:1400,cy:1350,w:1800,h:700,ang:-0.04,sp:96},
+      {cx:550,cy:600,w:950,h:950,ang:0.1,sp:96},
+      {cx:2150,cy:450,w:850,h:800,ang:-0.06,sp:98}],
+    roads:[
+      {pts:[[850,420],[1750,420],[1850,850],[1600,1250],[900,1250],[720,850],[850,420]],w:30,name:'GARDEN RING'},
+      {pts:[[1350,600],[1150,350],[950,120]],w:30,name:'TVERSKAYA'},
+      {pts:[[1100,1050],[850,1350],[600,1650]],w:28,name:'LENINSKY PROSPEKT'},
+      {pts:[[550,650],[950,800],[1250,880]],w:28,name:'KUTUZOVSKY'},
+      {pts:[[1500,700],[1900,600],[2350,550]],w:26}],
+    rails:[
+      {pts:[[850,420],[1750,420],[1850,850],[1600,1250],[900,1250],[720,850]],color:'#8d5a2b',loop:true},
+      {pts:[[1350,200],[1330,650],[1400,1150],[1450,1600]],color:'#e53935'},
+      {pts:[[500,900],[1100,850],[1750,900],[2350,850]],color:'#1e88e5'}],
+    ferryLines:[[[700,800],[1200,990],[1800,990]]],
+    bridges:[
+      {a:[980,900],b:[1040,1120]},{a:[1400,940],b:[1440,1140]},
+      {a:[1850,960],b:[1890,1160]},{a:[560,680],b:[620,880]}],
+    zones:[
+      {x:550,y:650,r:300,tall:1},{x:1300,y:700,r:320,tall:.46},
+      {x:900,y:850,r:260,tall:.52},{x:1750,y:1150,r:260,tall:.55},
+      {x:2050,y:450,r:260,tall:.5},{x:1250,y:1450,r:280,tall:.48}],
+    labels:[
+      {t:'MOSKVA RIVER',x:1650,y:985,c:'#eaf6ff',s:27},
+      {t:'RED SQUARE',x:1480,y:730,c:'rgba(255,255,255,.75)',s:25},
+      {t:'🌳 GORKY PARK',x:1500,y:1270,c:'#1e5631',s:25},
+      {t:'MOSCOW-CITY',x:550,y:540,c:'rgba(255,255,255,.7)',s:26},
+      {t:'ARBAT',x:920,y:760,c:'rgba(255,255,255,.6)',s:25},
+      {t:'SOKOLNIKI',x:2070,y:690,c:'rgba(255,255,255,.6)',s:25},
+      {t:'SPARROW HILLS',x:730,y:1270,c:'#1e5631',s:24}],
+    landmarks:[
+      {type:'kremlin',name:'The Kremlin',x:1240,y:800},
+      {type:'stbasil',name:'St Basil’s Cathedral',x:1500,y:830},
+      {type:'ostankino',name:'Ostankino Tower',x:1880,y:300},
+      {type:'moscowcity',name:'Moscow-City Towers',x:550,y:660},
+      {type:'bolshoi',name:'Bolshoi Theatre',x:1360,y:610},
+      {type:'christsaviour',name:'Christ the Saviour Cathedral',x:1040,y:1080}],
+    spawn:{x:1150,y:1350}},
+  rome:{name:'ROME',emoji:'🏛️',desc:'Colosseum, St Peter’s Basilica, Pantheon, Forum & the Tiber.',stat:'🇮🇹 ITALY',accent:'#c96f2e',tag:'Two thousand years of history. Stomp it gently. Or not!',
+    spots:['Colosseum','St Peter’s Basilica','Pantheon','Roman Forum','Castel Sant’Angelo','Vittoriano'],skip:.26,
+    sky:0x9cc8ec,fog:0xf6e3c8,sun:0xfff0d0,ground:'#a89a7e',block:'#c9b995',road:'#55506b',water:'#3f8fbf',park:'#5da864',
+    palette:['#f3e0b8','#eec27f','#e8a87c','#f6d8a8','#d9a066','#f2d5a0','#e6b88a','#c98a5a','#f0dcb0','#e3c88f'],
+    land:[
+      [[0,0],[2600,0],[2600,1750],[0,1750]]],
+    parks:[
+      [[1500,220],[1980,200],[2000,520],[1520,540]],
+      [[180,900],[560,880],[580,1220],[200,1240]],
+      [[1550,1180],[1950,1160],[1970,1400],[1570,1420]],
+      [[1950,1250],[2400,1230],[2420,1580],[1970,1600]],
+      [[1050,1350],[1400,1330],[1420,1580],[1070,1600]]],
+    waterLines:[
+      {pts:[[760,0],[820,350],[760,650],[880,900],[820,1200],[920,1500],[880,1750]],w:96}],
+    grids:[
+      {cx:1450,cy:800,w:1500,h:1250,ang:0.08,sp:94},
+      {cx:550,cy:700,w:950,h:1250,ang:-0.05,sp:96},
+      {cx:2100,cy:650,w:950,h:1100,ang:0.12,sp:96},
+      {cx:1300,cy:1480,w:1700,h:520,ang:-0.03,sp:98}],
+    roads:[
+      {pts:[[1250,350],[1280,700],[1300,1050]],w:30,name:'VIA DEL CORSO'},
+      {pts:[[1700,1100],[2050,1350],[2400,1600]],w:30,name:'VIA APPIA'},
+      {pts:[[900,250],[880,700],[960,1150],[1000,1600]],w:26,name:'LUNGOTEVERE'},
+      {pts:[[1300,600],[1650,450],[2000,400]],w:26,name:'VIA VENETO'},
+      {pts:[[400,1450],[1100,1500],[1900,1480],[2500,1520]],w:28,name:'GRA RING ROAD'}],
+    rails:[
+      {pts:[[600,700],[1100,750],[1600,800],[2100,850]],color:'#e53935'},
+      {pts:[[1400,300],[1450,800],[1500,1300]],color:'#1e88e5'}],
+    ferryLines:[[[800,450],[840,900],[860,1350]]],
+    bridges:[
+      {a:[720,720],b:[940,700]},{a:[760,980],b:[980,960]},
+      {a:[740,1250],b:[960,1230]},{a:[780,450],b:[980,430]}],
+    zones:[
+      {x:1400,y:850,r:340,tall:.34},{x:1120,y:1480,r:280,tall:.66},
+      {x:560,y:650,r:280,tall:.44},{x:2050,y:800,r:280,tall:.5},
+      {x:1750,y:420,r:240,tall:.4},{x:650,y:1250,r:260,tall:.38}],
+    labels:[
+      {t:'TIBER',x:835,y:1080,c:'#eaf6ff',rot:-Math.PI/2,s:29},
+      {t:'VATICAN CITY',x:560,y:600,c:'rgba(255,255,255,.75)',s:25},
+      {t:'HISTORIC CENTRE',x:1400,y:700,c:'rgba(255,255,255,.65)',s:25},
+      {t:'🌳 VILLA BORGHESE',x:1740,y:375,c:'#1e5631',s:24},
+      {t:'TRASTEVERE',x:560,y:1080,c:'rgba(255,255,255,.6)',s:25},
+      {t:'EUR',x:1120,y:1410,c:'rgba(255,255,255,.65)',s:27},
+      {t:'TERMINI',x:2050,y:720,c:'rgba(255,255,255,.6)',s:25}],
+    landmarks:[
+      {type:'colosseum',name:'Colosseum',x:1880,y:1060},
+      {type:'stpeters',name:'St Peter’s Basilica',x:600,y:720},
+      {type:'pantheonrome',name:'Pantheon',x:1280,y:830},
+      {type:'forum',name:'Roman Forum',x:1630,y:990},
+      {type:'castel',name:'Castel Sant’Angelo',x:930,y:740},
+      {type:'vittoriano',name:'Vittoriano',x:1470,y:910}],
+    spawn:{x:1400,y:1150}}
 };
 const MODES={
   city:{name:'CITY DESTRUCTION',emoji:'🏙️',desc:'Smash 80% of the city to win! Army & air-force waves try to stop you.',stat:'🏙️ SOLO SMASH · 80% TO WIN'},
@@ -436,7 +878,15 @@ const BATTLE_SPAWNS={
   hk:[{x:320,y:320},{x:2150,y:1160},{x:2300,y:320},{x:300,y:1320}],
   paris:[{x:300,y:300},{x:2300,y:1470},{x:2300,y:300},{x:300,y:1500}],
   london:[{x:300,y:260},{x:2320,y:1500},{x:2320,y:300},{x:320,y:1520}],
-  sf:[{x:320,y:180},{x:2470,y:1480},{x:2480,y:260},{x:320,y:1480}]
+  sf:[{x:320,y:180},{x:2470,y:1480},{x:2480,y:260},{x:320,y:1480}],
+  melbourne:[{x:320,y:300},{x:2300,y:1450},{x:2300,y:300},{x:320,y:1150}],
+  cairo:[{x:320,y:300},{x:2300,y:1450},{x:2300,y:300},{x:1400,y:1500}],
+  rio:[{x:320,y:300},{x:2380,y:900},{x:1500,y:300},{x:320,y:1300}],
+  delhi:[{x:320,y:300},{x:2300,y:1450},{x:2300,y:300},{x:320,y:1450}],
+  seoul:[{x:320,y:300},{x:2300,y:1450},{x:2300,y:300},{x:320,y:1450}],
+  beijing:[{x:320,y:300},{x:2300,y:1450},{x:2300,y:300},{x:320,y:1450}],
+  moscow:[{x:320,y:300},{x:2300,y:1450},{x:2300,y:300},{x:320,y:1450}],
+  rome:[{x:320,y:300},{x:2300,y:1450},{x:2300,y:300},{x:320,y:1450}]
 };
 /* Scale the authored 2600x1750 layouts to the 2x city map. Only
    POSITIONS and extents scale: road/river widths, label sizes, grid
@@ -449,6 +899,7 @@ function scaleCityData(){
     const c=CITIES[key];
     c.land=c.land.map(line);
     c.parks=c.parks.map(line);
+    if(c.deserts)c.deserts=c.deserts.map(line);
     for(const r of c.waterLines)r.pts=line(r.pts);
     for(const g of c.grids){g.cx*=S;g.cy*=S;g.w*=S;g.h*=S;} /* sp = building pitch, unchanged */
     for(const r of c.roads)r.pts=line(r.pts);
@@ -499,6 +950,7 @@ function blockedSpot(city,x,y,pad){
   if(!inLand(city,x,y))return true;
   if(pad>0&&(!inLand(city,x-34,y)||!inLand(city,x+34,y)||!inLand(city,x,y-34)||!inLand(city,x,y+34)))return true;
   for(const poly of city.parks)if(pointInPoly(x,y,poly))return true;
+  for(const poly of city.deserts||[])if(pointInPoly(x,y,poly))return true;
   for(const r of city.waterLines)if(distLine(x,y,r.pts)<r.w/2+16+pad*.4)return true;
   for(const r of city.roads)if(distLine(x,y,r.pts)<r.w/2+22+pad*.35)return true;
   return false;
@@ -549,7 +1001,15 @@ function buildWorldData(cityKey){
     eiffel:'#8a6d4f',arc:'#e8dcc0',notredame:'#e6d7b8',louvre:'#e8dcc0',sacre:'#f5f0e6',pantheon:'#e2d4b8',
     bigben:'#d9c49a',towerbridge:'#7fb6d9',londoneye:'#eceff1',stpauls:'#e8e0cc',buckingham:'#e6dcc4',
     shard:'#7fb6e8',towerlondon:'#d8cfb8',goldengate:'#e64a19',transamerica:'#ece5d8',coit:'#e8e0cc',
-    painted:'#f4a7b9',lombard:'#e57373',ferrybldg:'#e8dcc0',salesforce:'#8fb8d8',alcatraz:'#a89a86'};
+    painted:'#f4a7b9',lombard:'#e57373',ferrybldg:'#e8dcc0',salesforce:'#8fb8d8',alcatraz:'#a89a86',
+    eureka:'#f6c453',flinders:'#f2c14e',mcg:'#7fb069',artscentre:'#e8e0cc',melbstar:'#eceff1',shrine:'#d8cfb8',
+    pyramids:'#e3c88f',sphinx:'#d9b878',cairotower:'#c9a86a',citadel:'#d8c8a4',azhar:'#e8dcc0',cairomuseum:'#e6b88a',
+    christ:'#eceff1',sugarloaf:'#7fae7a',maracana:'#eceff1',copa:'#f2d492',riocathedral:'#b8c4c9',niteroi:'#e64a19',
+    indiagate:'#e3c88f',redfort:'#b5654d',lotus:'#f5f0e6',qutub:'#c08552',humayun:'#e8dcc0',rashtrapati:'#e3c88f',
+    nseoultower:'#b0bec5',gyeongbok:'#3f7a5e',lotte:'#a8c8e8',building63:'#f2c14e',ddp:'#cfd8dc',bukhansan:'#7fae8a',
+    forbidden:'#c62828',tiananmen:'#c62828',templeheaven:'#2e5aa8',cctv:'#90a4ae',birdsnest:'#b0bec5',beihai:'#f5f0e6',
+    kremlin:'#c62828',stbasil:'#ef5350',ostankino:'#b0bec5',moscowcity:'#7fb6e8',bolshoi:'#e8dcc0',christsaviour:'#f5f0e6',
+    colosseum:'#e3c88f',stpeters:'#e8dcc0',pantheonrome:'#d8c8a4',forum:'#d8cfb8',castel:'#c9a86a',vittoriano:'#f5f0e6'};
   /* v1.1.1 landmark prominence: LM_H is each landmark's visual top.
      Every skyscraper landmark (empire/chrysler/wtc/tower/skytree/
      ifc/boc/icc/eiffel/bigben/shard/transamerica/salesforce) is
@@ -562,16 +1022,30 @@ function buildWorldData(cityKey){
     eiffel:378,arc:216,notredame:190,louvre:170,sacre:308,pantheon:283,
     bigben:345,towerbridge:262,londoneye:297,stpauls:311,buckingham:196,
     shard:356,towerlondon:230,goldengate:242,transamerica:356,coit:252,
-    painted:167,lombard:157,ferrybldg:278,salesforce:350,alcatraz:193};
+    painted:167,lombard:157,ferrybldg:278,salesforce:350,alcatraz:193,
+    eureka:362,flinders:190,mcg:205,artscentre:332,melbstar:290,shrine:185,
+    pyramids:240,sphinx:175,cairotower:342,citadel:235,azhar:230,cairomuseum:185,
+    christ:305,sugarloaf:285,maracana:200,copa:165,riocathedral:245,niteroi:190,
+    indiagate:235,redfort:210,lotus:205,qutub:322,humayun:225,rashtrapati:240,
+    nseoultower:345,gyeongbok:195,lotte:375,building63:332,ddp:185,bukhansan:265,
+    forbidden:205,tiananmen:195,templeheaven:235,cctv:348,birdsnest:215,beihai:240,
+    kremlin:245,stbasil:255,ostankino:378,moscowcity:362,bolshoi:205,christsaviour:275,
+    colosseum:225,stpeters:315,pantheonrome:225,forum:180,castel:240,vittoriano:230};
   const LM_SCALE={liberty:1.15,bridge:1.12,times:1.15,torii:1.2,fuji:1.15,
     shibuya:1.15,castle:1.15,peak:1.15,ferry:1.15,buddha:1.15,eiffel:1.18,
     arc:1.18,sacre:1.12,pantheon:1.12,bigben:1.12,towerbridge:1.12,
     londoneye:1.1,stpauls:1.12,buckingham:1.12,shard:1.12,towerlondon:1.12,
     goldengate:1.1,transamerica:1.12,coit:1.15,painted:1.12,lombard:1.12,
-    ferrybldg:1.12,salesforce:1.12,alcatraz:1.15};
+    ferrybldg:1.12,salesforce:1.12,alcatraz:1.15,
+    flinders:1.15,mcg:1.18,melbstar:1.1,shrine:1.15,pyramids:1.25,sphinx:1.2,
+    citadel:1.15,azhar:1.12,christ:1.15,sugarloaf:1.2,maracana:1.18,copa:1.15,
+    indiagate:1.15,redfort:1.18,lotus:1.15,humayun:1.15,gyeongbok:1.18,ddp:1.15,
+    bukhansan:1.2,forbidden:1.2,templeheaven:1.12,birdsnest:1.18,beihai:1.12,
+    kremlin:1.18,stbasil:1.12,bolshoi:1.12,colosseum:1.2,forum:1.15,castel:1.12};
   for(const lm of city.landmarks){
     const isNature=['fuji','peak','buddha','torii','bridge','ferry','goldengate','towerbridge',
-      'lombard','painted','alcatraz','londoneye'].includes(lm.type);
+      'lombard','painted','alcatraz','londoneye','pyramids','sphinx','christ','sugarloaf',
+      'shrine','forum','bukhansan','beihai','copa'].includes(lm.type);
     buildings.push({x:lm.x,y:lm.y,w:112,d:86,rot:lm.rot||0,
       scale:(lm.scale||1)*(LM_SCALE[lm.type]||1),
       h:LM_H[lm.type]||215,

@@ -1,4 +1,4 @@
-/* Kaiju World v1.2.0 — style.css */
+/* Kaiju World v1.3.0 — style.css */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1b1040;
   font-family:"Baloo 2","Comic Sans MS","Chalkboard SE",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -87,20 +87,32 @@ button{font-family:inherit;cursor:pointer}
   background:rgba(15,8,40,.82);border:1.5px solid rgba(255,255,255,.85);
   display:grid;place-items:center;box-shadow:0 2px 5px rgba(0,0,0,.55)}
 .mini-kaiju svg{width:15px;height:15px;display:block}
-.city-pin .pin-name{font-size:9.5px;font-weight:900;color:#fff;background:rgba(15,8,40,.8);
+.city-pin .pin-name{font-size:8.5px;font-weight:900;color:#fff;background:rgba(15,8,40,.8);
   padding:1px 7px;border-radius:99px;white-space:nowrap;line-height:1.35}
-.city-pin .pin-bar{width:50px;height:6px;border-radius:99px;background:rgba(0,0,0,.55);
+.city-pin .pin-bar{width:44px;height:6px;border-radius:99px;background:rgba(0,0,0,.55);
   border:1px solid rgba(255,255,255,.7);overflow:hidden}
 .city-pin .pin-fill{display:block;height:100%;background:linear-gradient(90deg,#69f0ae,#00c853)}
 .city-pin .pin-dot{font-size:14px;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.65))}
 .city-pin.sel .pin-name{background:#ffd23f;color:#4a2c00}
 .city-pin.sel .pin-dot{transform:scale(1.35)}
 .city-pin.full .pin-name{background:#b71c1c;color:#fff}
-/* neighbouring cities: nudge labels apart so they never overlap */
-.pin-london .pin-name,.pin-london .pin-icons{transform:translateX(-22px)}
-.pin-paris .pin-name,.pin-paris .pin-icons{transform:translateX(22px)}
-.pin-hk .pin-name,.pin-hk .pin-icons{transform:translateX(-9px)}
-.pin-tokyo .pin-name,.pin-tokyo .pin-icons{transform:translateX(11px)}
+/* neighbouring cities: nudge labels apart so they never overlap
+   (14 pins since v1.3.0: Europe + Asia clusters) */
+.pin-london .pin-name,.pin-london .pin-icons{transform:translateX(-24px)}
+.pin-paris .pin-name,.pin-paris .pin-icons{transform:translateX(8px)}
+.pin-rome .pin-name,.pin-rome .pin-icons{transform:translateX(30px)}
+.pin-moscow .pin-name,.pin-moscow .pin-icons{transform:translateX(16px)}
+.pin-cairo .pin-name,.pin-cairo .pin-icons{transform:translateX(12px)}
+.pin-delhi .pin-name,.pin-delhi .pin-icons{transform:translateX(-14px)}
+.pin-beijing .pin-name,.pin-beijing .pin-icons{transform:translateX(-18px)}
+.pin-seoul .pin-name,.pin-seoul .pin-icons{transform:translateX(20px)}
+.pin-hk .pin-name,.pin-hk .pin-icons{transform:translateX(-12px)}
+.pin-tokyo .pin-name,.pin-tokyo .pin-icons{transform:translateX(14px)}
+.pin-melbourne .pin-name,.pin-melbourne .pin-icons{transform:translateX(10px)}
+/* rebuilding gate: city below the entry % is locked */
+.city-pin.locked .pin-name{background:rgba(90,30,30,.88);color:#ffcdd2}
+.city-pin.locked .pin-dot{filter:grayscale(1) drop-shadow(0 2px 3px rgba(0,0,0,.65));opacity:.75}
+.city-pin.locked .pin-fill{background:linear-gradient(90deg,#ffb74d,#ef6c00)}
 .net-retry{position:absolute;left:8px;bottom:94px;z-index:5;
   font:inherit;font-size:13px;font-weight:900;letter-spacing:.04em;
   color:#2a1600;background:linear-gradient(180deg,#ffe082,#ffb300);
@@ -261,6 +273,16 @@ button{font-family:inherit;cursor:pointer}
 .toast{position:absolute;left:50%;top:19%;transform:translateX(-50%);max-width:92vw;text-align:center;
   background:rgba(15,8,40,.88);border:2px solid #ffd23f;border-radius:16px;padding:11px 18px;
   font-size:16px;font-weight:900;z-index:8}
+.destroyed-timer{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 118px);
+  transform:translateX(-50%);z-index:30;pointer-events:none;white-space:nowrap;
+  font-size:17px;font-weight:900;letter-spacing:.03em;color:#fff;
+  background:rgba(140,30,20,.88);border:2px solid #ffccbc;border-radius:99px;
+  padding:7px 16px;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+.destroyed-timer.urgent{background:rgba(183,28,28,.95);border-color:#fff;
+  animation:destroyed-pulse .6s ease-in-out infinite alternate}
+@keyframes destroyed-pulse{from{transform:translateX(-50%) scale(1)}
+  to{transform:translateX(-50%) scale(1.07)}}
+@media (prefers-reduced-motion:reduce){.destroyed-timer.urgent{animation:none}}
 .migrating-pill{position:absolute;left:50%;transform:translateX(-50%);
   top:calc(168px + env(safe-area-inset-top,0px));max-width:94vw;text-align:center;
   background:rgba(60,38,0,.88);border:2px solid #ffd23f;color:#ffe9a8;

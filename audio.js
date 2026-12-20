@@ -1,4 +1,4 @@
-/* Kaiju World v1.2.0 — audio.js: synthesized kaiju roars, SFX + theme BGM */
+/* Kaiju World v1.3.0 — audio.js: synthesized kaiju roars, SFX + theme BGM */
 "use strict";
 /* ============ AUDIO: rich synthesized roars, SFX + theme BGM ============
    No recordings and no 8-bit beeps: every voice is layered WebAudio
