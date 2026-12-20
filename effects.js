@@ -1,4 +1,4 @@
-/* Kaiju World v1.6.0 — effects.js: particles, beams, explosions */
+/* Kaiju World v1.8.0 — effects.js: particles, beams, explosions */
 "use strict";
 /* ============ PARTICLES / FLOATERS / BEAMS ============ */
 const PMAX=2800;
@@ -306,17 +306,22 @@ function clearStompFx(){
 function stompImpact(a,scale){
   if(!a)return;
   const cfg=speciesDef(a.kind);
-  if(a.kind==='mothra'){ /* wing gust: sweeping rings + petals, no crater */
-    spawnRing(a.x,80,a.y,190*(scale||1),'#f8bbd0',true,0);
-    spawnRing(a.x,30,a.y,250*(scale||1),'#ce93d8',true,.1);
+  if(a.kind==='mothra'){ /* BODY SLAM impact: ground shockwave + crater + petals */
+    spawnRing(a.x,4,a.y,235*(scale||1),'#ce93d8',false,0);
+    spawnRing(a.x,4,a.y,330*(scale||1),'#f8bbd0',false,.12);
+    spawnRing(a.x,60,a.y,190*(scale||1),'#f8bbd0',true,0);
+    spawnCrack(a.x,a.y,215*(scale||1));
+    spawnFlash(a.x,30,a.y,270*(scale||1),'#f8bbd0');
+    burst(a.x,24,a.y,42,['#d7ccc8','#ce93d8','#ffffff'],390,1.1,360);
+    spawnDebris(a.x,a.y,20,scale||1);
     for(let i=0;i<30;i++){
       const ang=rnd(0,Math.PI*2);
       spawnP(a.x+Math.cos(ang)*30,rnd(40,110),a.y+Math.sin(ang)*30,
         Math.cos(ang)*rnd(220,420),rnd(10,70),Math.sin(ang)*rnd(220,420),
         rnd(.5,.95),i%2?'#f8bbd0':'#ffffff',-60,true);
     }
-    dust(a.x,a.y,10,false,16);
-    try{SFX.stomp(.55);}catch(e){}
+    dust(a.x,a.y,34,true,12);
+    try{SFX.slam();SFX.stomp(.9);}catch(e){}
     return;
   }
   const big=a.kind==='gamera',s=scale||1;

@@ -1,4 +1,4 @@
-/* Kaiju World v1.6.0 — kaiju.js: SD kaiju models */
+/* Kaiju World v1.8.0 — kaiju.js: SD kaiju models */
 "use strict";
 /* ============ SD KAIJU MODELS ============ */
 function addEyes(p,y,z,spread,s,eyeCol,glow){
@@ -358,10 +358,10 @@ function buildKaiju(kind,colourHex){
       const scar=box(body,'#f3e0c8',-14+i*13,84-i*9,60,4,26,3,0,0,.5,.7);
       scar.castShadow=false;
     }
-    for(let i=0;i<12;i++){ /* fur tufts around shoulders/back */
-      const a=i/12*Math.PI*2;
-      sph(body,i%2?fur:dark,Math.cos(a)*54,104+Math.sin(a)*40,-14,15,15,15,.92);
-    }
+    /* smooth ape back/shoulders (v1.6.1): one flattened fur shell,
+       no bumps/tufts sticking out of his back */
+    sph(body,fur,0,112,-24,54,48,34,.86);
+    sph(body,dark,0,128,-30,44,30,26,.88);
     /* long grappler arms ending in big knuckle fists */
     for(const sx of[-1,1]){
       const arm=new THREE.Group();arm.position.set(sx*54,124,8);body.add(arm);
@@ -387,35 +387,26 @@ function buildKaiju(kind,colourHex){
     R.mouth=addMouth(head,0,-28,56,1.05);
     R.chargeGlow=addChargeGlow(head,0,-26,66,'#ffb74d');
     R.mouthY=140;
-    /* CHEST-BEAT RED AURA (v1.5.2): layered translucent shells +
-       tilted rings around the whole body, so the ATK/speed boost
-       reads from every facing. Pulsed + faded in animateKaiju
-       from opts.buffT; hidden when the boost ends. */
+    /* CHEST-BEAT RED GLOW (v1.6.1): no rings — just a soft
+       pulsing red glow hugging the body plus a flat ground glow.
+       Fresnel-style shell (brightest at silhouette edge) + inner
+       halo; pulsed/faded in animateKaiju from opts.buffT. */
     const aura=new THREE.Group();aura.position.y=104;aura.visible=false;
-    /* normal blending, deep red: additive washed out to pink
-       over the bright city in the first screenshot check */
-    const auraMat=(color,opacity)=>new THREE.MeshBasicMaterial({color,
+    const glowMat=(color,opacity)=>new THREE.MeshBasicMaterial({color,
       transparent:true,opacity,depthWrite:false,side:THREE.DoubleSide});
-    const shell=new THREE.Mesh(new THREE.SphereGeometry(96,28,20),
-      auraMat(0xd50000,.24));
-    shell.scale.set(.92,1.18,.92);shell.renderOrder=8;aura.add(shell);
-    const core=new THREE.Mesh(new THREE.SphereGeometry(76,24,18),
-      auraMat(0xff3d00,.18));
-    core.scale.set(.9,1.22,.9);core.renderOrder=8;aura.add(core);
-    const ringMat=auraMat(0xff0000,.8);
-    const rings=[];
-    for(const [ry,tilt] of [[-58,.28],[2,-.2],[62,.34]]){
-      const ring=new THREE.Mesh(new THREE.TorusGeometry(88,4.5,10,44),ringMat);
-      ring.position.y=ry;ring.rotation.x=Math.PI/2+tilt;
-      ring.renderOrder=9;aura.add(ring);rings.push(ring);
-    }
-    const ground=new THREE.Mesh(new THREE.TorusGeometry(104,6,10,44),
-      auraMat(0xd50000,.65));
-    ground.position.y=-98;ground.rotation.x=Math.PI/2;
-    ground.renderOrder=9;aura.add(ground);
+    const shell=new THREE.Mesh(new THREE.SphereGeometry(88,28,20),
+      glowMat(0xe60000,.2));
+    shell.scale.set(.94,1.16,.94);shell.renderOrder=8;aura.add(shell);
+    const core=new THREE.Mesh(new THREE.SphereGeometry(72,24,18),
+      glowMat(0xff2a00,.15));
+    core.scale.set(.92,1.2,.92);core.renderOrder=8;aura.add(core);
+    const ground=new THREE.Mesh(new THREE.CircleGeometry(104,40),
+      glowMat(0xff2222,.3));
+    ground.position.y=-100;ground.rotation.x=-Math.PI/2;
+    ground.renderOrder=7;aura.add(ground);
     aura.traverse(o=>{o.castShadow=false;o.receiveShadow=false;});
     body.add(aura);
-    R.buffAura={group:aura,shell,core,rings,ground};
+    R.buffAura={group:aura,shell,core,ground};
   }
   else{ // GENERIC config species: cute winged kaiju, tinted by colour
     const skin=sh('#8e6cc8',1),dark=sh('#684a9e',.72),light=sh('#b79ae0',1.25);
@@ -492,8 +483,23 @@ function animateKaiju(R,t,moving,walk,opts){
   let bob=moving?Math.abs(Math.sin(walk))*8:Math.sin(t*2.2)*2.6;
   if(R.kind==='gamera'&&opts.stompT>0) /* shell-bounce hop, belly-first landing */
     bob+=Math.sin(clamp((.45-opts.stompT)/.45,0,1)*Math.PI)*40;
+  /* MOTHRA BODY SLAM (v1.6.1): rise, dive right down to the street,
+     squash on impact, climb back to hover. stompT runs .72s;
+     impact at u=.42 (host damage lands then, see app.js). */
+  let slamU=-1,slamY=0;
+  if(R.kind==='mothra'&&opts.stompT>0){
+    slamU=clamp(1-opts.stompT/.72,0,1);
+    if(slamU<.18)slamY=34*(slamU/.18); /* wind-up rise */
+    else if(slamU<.42){const w=(slamU-.18)/.24;slamY=34-118*w*w;} /* dive to ground */
+    else if(slamU<.58)slamY=-84+Math.sin((slamU-.42)/.16*Math.PI)*7; /* impact settle */
+    else{const w=(slamU-.58)/.42,e=1-Math.pow(1-w,3);slamY=-84*(1-e);} /* recover hover */
+    bob+=slamY;
+  }
   if(tuck>0)bob+=tuck*30; /* jet spin hovers */
-  const squash=opts.stompT>0?1-Math.sin((.32-opts.stompT)/.32*Math.PI)*.15:1;
+  const stompDur=R.kind==='gamera'?.45:R.kind==='mothra'?.72:.32;
+  const squash=opts.stompT>0?(R.kind==='mothra'&&slamU>=.38&&slamU<.62
+    ?1-Math.sin((slamU-.38)/.24*Math.PI)*.24
+    :1-Math.sin(clamp((stompDur-opts.stompT)/stompDur,0,1)*Math.PI)*.15):1;
   const happy=opts.happy?Math.abs(Math.sin(t*6))*16:0;
   const collapse=opts.collapse||0;
   if(collapse>0&&collapse<1)bob-=Math.sin(collapse*Math.PI)*13; /* knees buckle */
@@ -540,23 +546,48 @@ function animateKaiju(R,t,moving,walk,opts){
       R.legR.rotation.x=lerp(-swing,.55,collapse);
     }else{R.legL.rotation.x=swing;R.legR.rotation.x=-swing;}
   }
-  if(R.armL){const base=R.kind==='mecha'?.22:.5;
+  /* KONG KNUCKLE-WALK HUNCH (v1.6.1): torso pitched forward,
+     long arms down/forward with fists planted in front near the
+     ground, head counter-pitched up looking forward. Chest beat
+     rises upright; chunk throw / fist slam keep the hunch. */
+  const kongChest=R.kind==='kong'&&opts.roarT>0&&!(opts.throwT>0)&&collapse<=0;
+  const kongHunch=R.kind==='kong'&&collapse<=0&&!kongChest;
+  if(R.kind==='kong'&&collapse<=0){
+    R.body.rotation.x=kongChest?-.08:.30;
+    R.body.rotation.z=moving&&kongHunch?Math.sin(walk)*.045:0;
+    if(moving&&kongHunch)R.body.position.y+=Math.abs(Math.sin(walk))*5;
+  }
+  if(R.armL){const base=R.kind==='mecha'?.22:R.kind==='kong'?.18:.5;
     if(collapse>0){ /* arms flail for balance, then droop */
       const flail=Math.sin(t*7.5)*.55*(1-collapse);
       R.armL.rotation.x=lerp(-swing*.8,-.5+flail,collapse);
       R.armR.rotation.x=lerp(swing*.8,.45-flail,collapse);
       R.armL.rotation.z=base+collapse*.85+flail*.4;
       R.armR.rotation.z=-base-collapse*.85+flail*.4;
+    }else if(kongHunch){
+      /* knuckle-walking: fists in front, alternating steps
+         opposite the legs; idle fists stay planted */
+      const step=moving?swing*.5:Math.sin(t*2.2)*.04;
+      R.armL.rotation.x=-.58+step;R.armR.rotation.x=-.58-step;
+      R.armL.rotation.z=base;R.armR.rotation.z=-base;
     }else{
       R.armL.rotation.x=-swing*.8;R.armR.rotation.x=swing*.8;
       R.armL.rotation.z=base+(opts.roarT>0?.55:0);
       R.armR.rotation.z=-base-(opts.roarT>0?.55:0);
     }}
-  if(opts.roarT>0&&R.kind==='kong'&&R.armL){ /* chest beat */
+  if(kongChest&&R.armL){ /* chest beat: rises upright to pump */
     const beat=Math.abs(Math.sin(t*13));
     R.armL.rotation.x=-1.15+beat*.55;R.armR.rotation.x=-1.15+(1-beat)*.55;
     R.armL.rotation.z=.18;R.armR.rotation.z=-.18;
-    R.body.rotation.x=-.1;
+    R.body.rotation.x=-.08;
+  }
+  if(R.kind==='kong'&&opts.throwT>0&&R.armR&&collapse<=0){
+    /* chunk throw from the hunch: right arm winds back overhead,
+       hurls forward; left fist stays planted */
+    const u=clamp(1-opts.throwT/.45,0,1);
+    R.armR.rotation.x=u<.35?lerp(-.58,1.7,u/.35):lerp(1.7,-1.45,(u-.35)/.65);
+    R.armR.rotation.z=-.3;
+    R.body.rotation.x=lerp(.18,.4,u);
   }
   if(opts.roarT>0&&R.kind==='mothra') /* chirp: wings flare wide */
     for(const w of R.wings)w.g.rotation.z=w.sx*(.85+Math.sin(t*15)*.18);
@@ -564,6 +595,12 @@ function animateKaiju(R,t,moving,walk,opts){
   if(R.tail2)R.tail2.rotation.y=Math.sin(t*(moving?4.4:2.6)+1.6)*.24;
   for(const w of R.wings)w.g.rotation.z=w.sx*((R.kind==='mothra'?.3:.18)+
     Math.sin(t*(R.kind==='mothra'?(moving?17:11):(moving?10:4.6)))*(R.kind==='mothra'?.5:.38));
+  if(slamU>=0){ /* wings fold in the dive, flare wide on impact */
+    const fold=slamU<.18?slamU/.18*.7:slamU<.42?.7:slamU<.58?-.45*(1-(slamU-.42)/.16):0;
+    for(const w of R.wings)w.g.rotation.z-=w.sx*fold;
+    R.body.rotation.x=slamU<.42?.5*Math.min(1,slamU/.42):.5*(1-Math.min(1,(slamU-.42)/.3));
+    if(R.legL){R.legL.rotation.x=.9;R.legR.rotation.x=.9;}
+  }
   R.heads.forEach((h,i)=>{
     if(h.userData.base){
       const b=h.userData.base;
@@ -572,7 +609,8 @@ function animateKaiju(R,t,moving,walk,opts){
       h.rotation.y=Math.sin(t*1.8+b.ph)*.22;
     }else{
       h.rotation.x=(opts.roarT>0?-.34:0)+(opts.beamOn?.1:0)+Math.sin(t*2.2)*.03
-        +collapse*.38; /* head droops as it goes down */
+        +collapse*.38 /* head droops as it goes down */
+        -(kongHunch?.30:0); /* Kong head up, looking forward */
       h.rotation.y=Math.sin(t*1.4)*.07;
       h.rotation.z=collapse*Math.sin(t*3.2)*.1*(1-collapse)+collapse*.22;
     }
@@ -591,12 +629,13 @@ function animateKaiju(R,t,moving,walk,opts){
       if(R.armL){R.armL.rotation.x=lerp(R.armL.rotation.x,-1.4*a,env);
         R.armR.rotation.x=lerp(R.armR.rotation.x,-1.4*a,env);}
     }else if(R.kind==='kong'){
-      /* double fist slam: arms wind up overhead, slam down together */
+      /* double fist slam from the hunch: arms wind up overhead,
+         slam down together, fists landing in front on the ground */
       for(const arm of[R.armL,R.armR])if(arm){
-        arm.rotation.x=lerp(arm.rotation.x,a<0?2.5*(-a):-1.55*a,env);
-        arm.rotation.z=lerp(arm.rotation.z,(arm===R.armL?1:-1)*(a<0?.12:.3),env);
+        arm.rotation.x=lerp(arm.rotation.x,a<0?lerp(-.58,2.35,-a):lerp(2.35,-.62,a),env);
+        arm.rotation.z=lerp(arm.rotation.z,(arm===R.armL?1:-1)*(a<0?.12:.24),env);
       }
-      R.body.rotation.x=(a<0?-.14*a:.34*a)*env;
+      R.body.rotation.x=.30+(a<0?-.2*a:.2*a)*env;
       R.body.position.y+=(a<0?16*(-a):-12*a)*env;
     }else if(R.kind==='godzilla'||R.kind==='mecha'||!['ghidorah','gamera'].includes(R.kind)){
       /* big arm swipe across the body with a torso twist */
@@ -658,15 +697,11 @@ function animateKaiju(R,t,moving,walk,opts){
       const pulse=.5+.5*Math.sin(t*7.5);
       const s=1+pulse*.09;
       aura.group.scale.set(s,1+pulse*.05,s);
-      aura.shell.material.opacity=(.2+pulse*.18)*fade;
-      aura.core.material.opacity=(.14+pulse*.16)*fade;
-      aura.rings.forEach((ring,i)=>{
-        ring.rotation.z=t*(i%2? -1.7:1.7)+i*1.3;
-        ring.material.opacity=(.55+pulse*.4)*fade;
-      });
-      const gs=1+pulse*.13;
+      aura.shell.material.opacity=(.13+pulse*.15)*fade;
+      aura.core.material.opacity=(.09+pulse*.13)*fade;
+      const gs=1+pulse*.16;
       aura.ground.scale.set(gs,gs,1);
-      aura.ground.material.opacity=(.45+pulse*.35)*fade;
+      aura.ground.material.opacity=(.22+pulse*.26)*fade;
     }
   }
   const chg=opts.charge||0;

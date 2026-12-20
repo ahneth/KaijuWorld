@@ -1,3 +1,200 @@
+KAIJU WORLD v1.8.0 — PAINTED KAIJU + CITY ICONS, IMAGES FOLDER
+====================================================================
+Upload the root files AND the whole images/ folder to GitHub Pages /
+your web server over HTTPS, overwriting the old release. Code files
+keep their stable flat filenames; ALL images now live in images/.
+NO Worker re-paste. NO SQL needed for this release.
+
+IMPORTANT — DELETE THESE OLD ROOT IMAGE FILES FROM GITHUB
+--------------------------------------------------------------------
+They moved into images/, so the root copies are orphans now:
+  title-poster.jpg        banner.jpg
+  favicon.ico             favicon.svg          favicon-32.png
+  apple-touch-icon.png    icon-192.png         icon-512.png
+  icon-maskable-512.png
+(Deleting is tidy-up, not required for the game to run — but do it
+so nobody edits the wrong copy later.)
+
+WHAT'S NEW
+--------------------------------------------------------------------
+- FIERCE SD KAIJU ICONS: kaiju emoji are gone. Godzilla, Ghidorah,
+  Mecha, Gamera, Mothra and Kong are painted lava-medallion icons
+  (angry glowing eyes, battle poses) on selection cards, the create
+  screen, globe occupant icons, leaderboard, players list, your
+  kaiju card and the city HUD. Your chosen colour is the ring
+  around the medallion, so players are still told apart by colour.
+- 20 SQUARE CITY ICONS showing the landmarks: New York (Statue of
+  Liberty + Empire State), Tokyo (Tokyo Tower + Fuji), Hong Kong
+  (Bank of China + IFC + Star Ferry), Paris (Eiffel Tower), London
+  (Big Ben + London Eye), San Francisco (Golden Gate), Cairo
+  (Pyramids + Sphinx), Rio (Christ the Redeemer + Sugarloaf), Delhi
+  (India Gate + Lotus Temple), Seoul (palace + Lotte Tower),
+  Beijing (Forbidden City + CCTV), Moscow (St Basil's + Kremlin),
+  Rome (Colosseum + St Peter's), Sydney (Opera House + Harbour
+  Bridge), Honolulu (Diamond Head + Waikiki), Dubai (Burj Khalifa
+  + Burj Al Arab), Buenos Aires (Obelisco + La Boca), Cape Town
+  (Table Mountain), Mexico City (Angel + cathedral) and Singapore
+  (Marina Bay Sands + Merlion + Supertrees). They appear on globe
+  pins, the Cities list, the selected-city card, players' locations
+  and the city HUD.
+- IMAGES FOLDER: title poster, banner, favicon/desktop/home-screen
+  icons and all 26 new icons (images/kaiju-<species>.jpg,
+  images/city-<city>.jpg, 256x256) live in images/. index.html,
+  manifest.webmanifest, style.css, app.js and sw.js precache all
+  point there. Config-only species/cities added later still fall
+  back to their config emoji until icon art is added for them.
+- No gameplay, DP, city, balance or server changes.
+
+UPDATE CHECK
+--------------------------------------------------------------------
+After uploading (root files + images/ folder), open the game: title
++ selection show v1.8.0, selection cards show medallion icons, and
+the globe pins/city list show landmark thumbnails. Installed app
+not updating? Refresh once in a Chrome tab (the service worker then
+auto-updates future releases). If icons 404, the images/ folder did
+not upload — check it sits beside index.html.
+
+PREVIOUS NOTES (v1.7.0 and earlier) — kept below
+====================================================================
+KAIJU WORLD v1.7.0 — SHADOW HOST (HOT STANDBY) 🌙👑
+====================================================================
+Upload ALL 30 files in this zip flat (same folder) to GitHub Pages /
+your web server over HTTPS, overwriting the old release. Same stable
+filenames as v1.6.1 — nothing new to add, nothing to delete, nothing
+to hand-edit. NO Worker re-paste. NO SQL needed for this release.
+(If you never ran the v1.6.1 Kong/Mothra SQL below, it is still in
+the previous notes — run it once so live HP/speed match.)
+
+WHAT'S NEW
+--------------------------------------------------------------------
+- 🌙 SHADOW HOST (hot standby): the second kaiju into a city is now
+  the shadow host. Guests connect to BOTH the 👑 primary host and
+  the 🌙 shadow, and send every input/action to both. The primary
+  broadcasts the authoritative city (~10 updates/sec + full state
+  every 3s) to everyone including the shadow, which keeps a live
+  copy ready: buildings, HP, DP, destroyed-city countdown, army
+  and kaiju positions.
+- ⚡ INSTANT TAKEOVER: host leaves or dies -> one handover message,
+  shadow promotes immediately, guests just switch which link they
+  listen to. No reconnect, no reload, no "reconnecting" pill, kaiju
+  keep moving. Toast: "👑 <name> is now host!".
+- 💥 CRASH TAKEOVER: primary<->shadow heartbeat every 500ms. If the
+  host phone crashes/hangs, silence is detected in ~1.4s and the
+  shadow promotes. After promotion the next player in join order
+  becomes the new shadow, receives the full city state, confirms
+  ready, and is hot. The new host also claims the city address in
+  the background so new joiners still find the city.
+- 🛡️ NO DOUBLE ANYTHING: every host message carries an epoch +
+  sequence/event ids. Stale snapshots and replayed DP/toast/eject
+  events are ignored, so buildings never die twice and DP is never
+  counted twice. If two hosts ever meet (network split), the newer
+  epoch wins and the loser steps down to guest and rejoins.
+- 👑🌙 UI: crown = host, moon = shadow host, in the city player
+  list and HUD ("🌙 shadow host" when it is you). Nothing else
+  changes: same cities, DP, combat, army, countdown rules.
+- 👴 OLD VERSIONS: shadow needs everyone on v1.7.0. If any kaiju in
+  the city is older, no shadow is assigned and the classic
+  few-seconds handover is used, exactly as before. Solo = host with
+  no shadow; 2 players = host + shadow works.
+
+UPDATE CHECK
+--------------------------------------------------------------------
+After uploading, open the game: title + selection show v1.7.0.
+Best test: 3-4 phones in one city. Check P2 shows 🌙 in the player
+list, then host leaves at the edge — takeover should be a blink
+with a "👑 <name> is now host!" toast and P3 gaining the 🌙.
+Then try host force-closing the app: takeover in about 1-2 seconds.
+Installed app not updating? Refresh once in a Chrome tab (the
+service worker then auto-updates future releases).
+
+PREVIOUS NOTES (v1.6.1 and earlier) — kept below
+====================================================================
+KAIJU WORLD v1.6.1 — FAST KONG + MOTHRA, GLOW NOT RINGS 🦍🦋
+====================================================================
+Upload ALL 30 files in this zip flat (same folder) to GitHub Pages /
+your web server over HTTPS, overwriting the old release. Same stable
+filenames as v1.6.0 — nothing new to add, nothing to delete, nothing
+to hand-edit. NO Worker re-paste. One small pure-SQL snippet below
+updates the permanent-world config so the live stats match (run it
+once; without it the server config still overrides Kong/Mothra HP
+and speed with the old values).
+
+WHAT'S NEW
+--------------------------------------------------------------------
+- 🔴 KONG GLOW, NO RINGS: the big red chest-beat rings are GONE.
+  Just a soft red pulsing glow around his body + a flat ground
+  glow for the whole +25% attack / +22% speed boost.
+- 🦍 SMOOTH BACK + KNUCKLE-WALK: the bumps on Kong's back are
+  removed. He now walks hunched over like a real ape — torso
+  pitched forward, long arms down/forward, fists planted in front
+  near the ground, head up looking forward. CHEST BEAT rises
+  upright to pump his chest, then drops back into the hunch.
+  Fist slam and chunk throw keep the hunch.
+- 💨 SPEED FOR HP (much much faster, much lower HP):
+    GODZILLA      HP 13,000 · SPEED 185
+    GAMERA        HP 12,000 · SPEED 162
+    MECHA         HP 11,500 · SPEED 205
+    GHIDORAH      HP  9,500 · SPEED 235
+    KING KONG     HP  8,200 · SPEED 255  (was 12,500 / 190)
+    MOTHRA        HP  6,800 · SPEED 285  (was  9,000 / 252, fastest)
+  Existing kaiju keep their HP % — only the max changes, so a
+  Kong at 50% stays at 50% of the new 8,200.
+- 🦋 MOTHRA SCALE CLOUD FLAT + FAST: thrown like Kong's chunk
+  (~12 degrees tap, ~14 degrees full, speed 638-840) instead of
+  the old ~30-degree lob. Full-charge range drops from ~2,600 to
+  ~1,515 — same as Kong's chunk. Poison patch + slow unchanged.
+- 🦋 MOTHRA BODY SLAM: STOMP is now a real ground slam. She rises,
+  dives from hover, slams her whole body into the street with a
+  shockwave, crater and dust, then climbs back to hover. Damage
+  lands on impact (~0.3s after the press); building damage is
+  unchanged, so a normal building still takes exactly 2 stomps.
+
+PERMANENT-WORLD SQL (run once, pure SQL, copy all)
+--------------------------------------------------------------------
+The game defaults above are already new, but your live config
+document lists Kong/Mothra with the old HP/speed and overrides
+them. Copy ALL of the SQL between the dashed lines into the D1
+console and run it once. Safe to re-run. The UPDATE answers
+"This query returned no data" — normal. The final SELECT should
+show two rows: mothra 6800 285 and kong 8200 255.
+--------------------------------------------------------------------
+UPDATE config
+SET document = json_set(document,
+  '$.species[' || (SELECT key FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='kong') || '].baseHp', 8200,
+  '$.species[' || (SELECT key FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='kong') || '].speed', 255,
+  '$.species[' || (SELECT key FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='kong') || '].trait', '🦍 Very fast · 💔 HP 8,200',
+  '$.species[' || (SELECT key FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='mothra') || '].baseHp', 6800,
+  '$.species[' || (SELECT key FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='mothra') || '].speed', 285,
+  '$.species[' || (SELECT key FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='mothra') || '].trait', '🦋 Fastest · 💔 HP 6,800'),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world'
+  AND EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='kong')
+  AND EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='mothra');
+SELECT json_extract(value,'$.id') AS species,
+  json_extract(value,'$.baseHp') AS base_hp,
+  json_extract(value,'$.speed') AS speed
+FROM config, json_each(json_extract(document,'$.species'))
+WHERE config.key = 'world'
+  AND json_extract(value,'$.id') IN ('kong','mothra');
+--------------------------------------------------------------------
+
+UPDATE CHECK
+--------------------------------------------------------------------
+1. Upload/overwrite the 30 files on GitHub, run the SQL above once.
+2. Open the game: poster shows v1.6.1. Create/select Kong: card
+   shows HP 8,200 · SPEED 255; Mothra HP 6,800 · SPEED 285.
+3. In a city as Kong: he knuckle-walks hunched with fists in
+   front, smooth back. CHEST BEAT -> rises upright, soft red
+   pulsing glow, NO rings.
+4. As Mothra: SCALE flies flat and fast like Kong's chunk;
+   STOMP dives and body-slams the ground with a shockwave.
+5. Installed app: sw.js auto-update picks up v1.6.1 on next launch.
+
+====================================================================
+PREVIOUS NOTES (v1.6.0 and earlier) — kept below
+====================================================================
+
 KAIJU WORLD v1.6.0 — BORDERLESS INTERFACE ✨🦖
 ====================================================================
 Upload ALL 30 files in this zip flat (same folder) to GitHub Pages /

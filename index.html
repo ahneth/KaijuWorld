@@ -5,31 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"/>
 <meta name="theme-color" content="#1b1040"/>
 <title>Kaiju World</title>
-<link rel="icon" href="favicon.ico" sizes="any"/>
-<link rel="icon" type="image/svg+xml" href="favicon.svg"/>
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/>
-<link rel="apple-touch-icon" href="apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.6.0"/>
-<link rel="stylesheet" href="style.css?v=1.6.0"/>
-<link rel="preload" as="image" href="title-poster.jpg?v=1.6.0"/>
+<link rel="icon" href="images/favicon.ico" sizes="any"/>
+<link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
+<link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
+<link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.8.0"/>
+<link rel="stylesheet" href="style.css?v=1.8.0"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.8.0"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="title-poster.jpg?v=1.6.0" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.8.0" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
-  <div class="title-ver">v1.6.0</div>
+  <div class="title-ver">v1.8.0</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
 <!-- ============ KAIJU SELECTION (config-driven species/colours) ============ -->
 <section id="screen-start" class="screen" hidden>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="banner.jpg?v=1.6.0" alt="KAIJU WORLD — cracked lava-stone logo with a mini dinosaur kaiju, Mothra and planet Earth"/></h1>
-    <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍🦖</p>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.8.0" alt="KAIJU WORLD — cracked lava-stone logo with a mini dinosaur kaiju, Mothra and planet Earth"/></h1>
+    <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
     <div class="select-head">
@@ -59,14 +59,14 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.6.0</div>
+    <div class="ver">v1.8.0</div>
   </div>
 </section>
 
 <!-- delete confirmation -->
 <div id="delete-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="delete-title">
   <div class="modal-box">
-    <div id="delete-emoji" class="modal-emoji">🦖</div>
+    <div id="delete-emoji" class="modal-emoji"></div>
     <div id="delete-title" class="modal-title">Delete this kaiju?</div>
     <p id="delete-sub" class="modal-sub"></p>
     <button id="btn-delete-yes" class="big-btn danger" type="button">🗑️ YES, DELETE FOREVER</button>
@@ -76,7 +76,7 @@
 
 <!-- ============ WORLD GLOBE ============ -->
 <section id="screen-world" class="screen" hidden>
-  <div class="world-banner-wrap"><img class="kw-banner world-banner" src="banner.jpg?v=1.6.0" alt="KAIJU WORLD — cracked lava-stone logo"/></div>
+  <div class="world-banner-wrap"><img class="kw-banner world-banner" src="images/banner.jpg?v=1.8.0" alt="KAIJU WORLD — cracked lava-stone logo"/></div>
   <div class="world-layout">
     <div class="map-pane">
       <div id="map-box" class="map-box" aria-label="3D globe — drag to spin, tap a city pin">
@@ -86,7 +86,7 @@
         <div id="spin-hint" class="spin-hint">↔ Drag to spin</div>
       </div>
       <div id="city-card" class="city-card">
-        <div id="city-card-emoji" class="city-card-emoji">🌃</div>
+        <div id="city-card-emoji" class="city-card-emoji"></div>
         <div class="city-card-main">
           <div class="city-card-top">
             <span id="city-card-name">HONG KONG</span>
@@ -101,7 +101,7 @@
     </div>
     <aside class="side-pane">
       <div class="my-card">
-        <div id="my-emoji" class="my-emoji">🦖</div>
+        <div id="my-emoji" class="my-emoji"></div>
         <div class="my-info">
           <div class="my-name-row"><span id="my-name">Kaiju</span><span id="my-level" class="level-badge">Lv 1</span></div>
           <div class="dp-bar"><div id="my-dp-fill" class="dp-fill"></div><span id="my-dp-text" class="dp-text">0 DP</span></div>
@@ -111,7 +111,7 @@
         <button id="btn-sound" class="icon-btn" type="button" aria-label="Sound on or off">🔊</button>
       </div>
       <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="cities" type="button">🏙️ Cities</button>
+        <button class="tab active" data-tab="cities" type="button">Cities</button>
         <button class="tab" data-tab="board" type="button">🏆 Board</button>
         <button class="tab" data-tab="players" type="button">👥 Players <span id="player-count"></span></button>
       </div>
@@ -178,29 +178,31 @@
         <p><b>Landmarks tower over the city</b> now, with a golden ring at their base and a
         ⭐ name label — skyscraper landmarks are taller than every normal tower. Smash one for
         <b>300 DP</b>!</p>
-        <p>The first player into a city is its <b>host</b>. If the host leaves, dies or disconnects,
-        the next player becomes host automatically — you will see a
-        <b>“Host left — reconnecting…”</b> pill for a few seconds while the crown passes over,
-        then a <b>👑 new host</b> message and you can keep stomping.
+        <p>The first player into a city is its <b>👑 host</b> and the second is the
+        <b>🌙 shadow host</b>, keeping a live copy of the city ready. If the host leaves,
+        dies or disconnects, the shadow becomes host <b>instantly</b> — just a
+        <b>“👑 name is now host”</b> message, no reconnecting, keep stomping.
+        (Cities with an older-version kaiju use the classic few-seconds
+        “Host left — reconnecting…” handover until everyone updates.)
         Cities only rebuild while <b>empty</b>: full repairs take 30 minutes. The green bar shows how much of the city is standing.</p>
         <p>Anyone with the game link can join — no account, no password. City fighting itself
         still travels directly between players' phones; the server is only the world's memory
         and phone book (who is online, who hosts each city).</p>
-        <p><b>🦋🦍 Two new kaiju (v1.5.0):</b> <b>MOTHRA</b> hovers above
+        <p><b>Two new kaiju (v1.5.0):</b> <b>MOTHRA</b> hovers above
         the streets (tank shells mostly miss, jets still bite), wing-slaps
-        flyers, and her charged <b>SCALE CLOUD</b> arcs down into a poison
-        patch that keeps hurting and <b>slows</b> rival kaiju — but she is
-        fragile and weak to HIT. <b>KING KONG</b> is the agile ape
-        grappler (<b>SPEED 190</b> — about Godzilla pace, faster than
-        Gamera): biggest <b>double fist slam</b>, no beam — he rips up a
-        <b>building chunk</b> and hurls it fast and flat, and his
-        <b>CHEST BEAT</b> pumps a <b>pulsing red aura</b> with
+        flyers, and her charged <b>SCALE CLOUD</b> flies fast and flat
+        into a poison patch that keeps hurting and <b>slows</b> rival
+        kaiju — but she is fragile and weak to HIT. <b>KING KONG</b>
+        is the very fast ape grappler: biggest <b>double fist slam</b>,
+        no beam — he rips up a <b>building chunk</b> and hurls it fast
+        and flat, and his <b>CHEST BEAT</b> pumps a
+        <b>soft pulsing red glow</b> with
         <b>+25% attack and +22% speed</b> while it lasts.
         Six species total now!</p>
-        <p><b>🌍 20 cities (v1.5.0):</b> Sydney 🐚 (Melbourne was a mix-up —
-        sorry, Melbourne! 🦘), Honolulu 🌺, Dubai 🏙️, Buenos Aires 💃,
-        Cape Town ⛰️, Mexico City 🌮, Singapore 🦁, Cairo 🔺, Rio de Janeiro 🏖️,
-        Delhi 🪷, Seoul 🏯, Beijing 🐉, Moscow 🪆 and Rome 🏛️ join the globe —
+        <p><b>🌍 20 cities (v1.5.0):</b> Sydney (Melbourne was a mix-up —
+        sorry, Melbourne! 🦘), Honolulu, Dubai, Buenos Aires,
+        Cape Town, Mexico City, Singapore, Cairo, Rio de Janeiro,
+        Delhi, Seoul, Beijing, Moscow and Rome join the globe —
         each with its real river/coast, districts and landmarks (Opera House
         sails + Harbour Bridge, Diamond Head + Waikiki, Burj Khalifa + Palm
         Jumeirah, Obelisco + La Boca, Table Mountain, Ángel + Zócalo, Marina
@@ -228,7 +230,7 @@
         the game now opens on a painted poster, lava-cracked stone logo and all,
         with a slow zoom, twinkling stars and a pulsing TAP TO CONTINUE.
         Tap it to roar and pick your kaiju, same as before.</p>
-        <p><b>🦍 v1.5.2 fixes:</b> a 2nd kaiju no longer vanishes from
+        <p><b>v1.5.2 fixes:</b> a 2nd kaiju no longer vanishes from
         the selection screen — if the permanent world has not confirmed
         it yet (for example Kong/Mothra before the species SQL is run),
         it stays as a <b>📱 phone-only · ⏳ unsynced</b> card with the
@@ -237,7 +239,7 @@
         flatter chunk throw, and agile-ape speed. If your world config
         already lists Kong at the old speed 168, run the small
         speed SQL in the package README to set him to 190.</p>
-        <p><b>🦖 v1.5.3 invisible-kaiju fix:</b> if the permanent
+        <p><b>v1.5.3 invisible-kaiju fix:</b> if the permanent
         world held kaiju the selection screen was not showing
         (phone said 1/6 but creating said “already has 6 kaiju”),
         they are back. The kaiju list is now always fetched fresh
@@ -245,7 +247,7 @@
         and if creating ever hits the cap the game re-fetches and
         lists all your kaiju so you can delete one to make room.
         No kaiju can hide and block a slot any more.</p>
-        <p><b>🦖 v1.5.4 list-load fix:</b> the world really held
+        <p><b>v1.5.4 list-load fix:</b> the world really held
         <b>6 active kaiju</b> for the phone (PapaGODZ, two PapaKONG,
         PapaGHID, PapaMOTH, PapaKING — all on the leaderboard), but
         the kaiju-list request could fail silently on a slow
@@ -263,14 +265,56 @@
         matching the title poster) now tops both the kaiju
         selection screen and the world globe page. The globe
         shrinks a little to make room — pins, city card and tabs
-        all stay put. One new flat file: <b>banner.jpg</b>.</p>
+        all stay put. The banner lives in the <b>images/</b> folder since v1.8.0.</p>
         <p><b>✨ v1.6.0 borderless interface:</b> the thick coloured
         borders around every section are gone. Selection, creation,
         the globe and the city HUD now use soft layered glass
         surfaces, gentle shadows, segmented tabs and slim bars —
         same game, calmer and more professional. No gameplay,
         DP, city or server changes, and no SQL needed.</p>
-        <p class="ver-line">Kaiju World v1.6.0</p>
+        <p><b>v1.6.1 speed-for-HP rebalance:</b> Kong's red rings
+        are gone — just a <b>soft pulsing red glow</b> — and the bumps
+        on his back are removed for a smooth ape back, and he now
+        <b>knuckle-walks hunched over</b> with his fists in front
+        (chest beat rises upright, then back to the hunch). <b>Kong SPEED
+        255, HP 8,200</b> and <b>Mothra SPEED 285 (fastest), HP
+        6,800</b>: much faster, much lower HP than the others.
+        Mothra's <b>SCALE CLOUD</b> now throws fast and flat like
+        Kong's chunk instead of lobbing far away, and her
+        <b>STOMP is a real body slam</b> — she dives from hover,
+        slams the ground with a shockwave, then climbs back up.
+        Existing kaiju keep their HP %; only the max changes.
+        Permanent-world owners: run the small pure-SQL snippet in
+        the package README once so the live config matches.</p>
+        <p><b>🌙 v1.7.0 shadow host (hot standby):</b> the second kaiju
+        into a city is now the <b>shadow host</b> 🌙 — connected to
+        everyone, receiving every input and every city update in real
+        time, silently keeping a live copy of the city ready. If the
+        👑 host leaves, dies or crashes, the shadow takes over in a
+        blink: no reconnecting, no frozen kaiju, buildings/DP/countdown
+        exactly as they were, and the next player becomes the new
+        shadow. Watch for 👑 = host and 🌙 = shadow in the player
+        list. Cities with an older-version kaiju use the classic
+        handover until everyone updates. No SQL, no Worker change.</p>
+        <p><b>v1.8.0 painted icons + images folder:</b> kaiju emoji are
+        gone — the six kaiju are now fierce SD lava-medallion icons
+        (angry eyes, battle poses) on selection cards, the create
+        screen, globe pins, leaderboard, players and the city HUD,
+        with your colour as the ring around the medallion. All
+        <b>20 cities</b> got square landmark icons too (Statue of
+        Liberty, Tokyo Tower + Fuji, Bank of China tower, Eiffel
+        Tower, Big Ben + London Eye, Golden Gate, Pyramids + Sphinx,
+        Christ the Redeemer, India Gate + Lotus Temple, palace +
+        Lotte Tower, Forbidden City + CCTV, St Basil's, Colosseum,
+        Opera House + Harbour Bridge, Diamond Head + Waikiki, Burj
+        Khalifa, Obelisco + La Boca, Table Mountain, Ángel + cathedral,
+        Marina Bay Sands + Merlion) — see them on the globe pins,
+        city list and selected-city card. Every image (title poster,
+        banner, desktop/home-screen icons and all 26 new icons) now
+        lives in one <b>images/</b> folder; code files stay flat.
+        Config-only species/cities still fall back to their emoji
+        until art is added. No SQL, no Worker change.</p>
+        <p class="ver-line">Kaiju World v1.8.0</p>
         </div>
       </details>
     </aside>
@@ -314,23 +358,23 @@
   </div>
 </section>
 
-<div id="loading" class="loading" hidden><div class="loading-box"><div class="loading-emoji">🦖</div><div id="loading-text">Loading…</div></div></div>
+<div id="loading" class="loading" hidden><div class="loading-box"><div class="loading-emoji"><img src="images/kaiju-godzilla.jpg?v=1.8.0" alt=""/></div><div id="loading-text">Loading…</div></div></div>
 
-<script src="three.min.js?v=1.6.0"></script>
-<script src="peerjs.min.js?v=1.6.0"></script>
-<script src="utils.js?v=1.6.0"></script>
-<script src="data.js?v=1.6.0"></script>
-<script src="profile.js?v=1.6.0"></script>
-<script src="scene-setup.js?v=1.6.0"></script>
-<script src="city.js?v=1.6.0"></script>
-<script src="landmarks.js?v=1.6.0"></script>
-<script src="kaiju.js?v=1.6.0"></script>
-<script src="army.js?v=1.6.0"></script>
-<script src="effects.js?v=1.6.0"></script>
-<script src="audio.js?v=1.6.0"></script>
-<script src="world.js?v=1.6.0"></script>
-<script src="world-config.js?v=1.6.0"></script>
-<script src="net.js?v=1.6.0"></script>
-<script src="app.js?v=1.6.0"></script>
+<script src="three.min.js?v=1.8.0"></script>
+<script src="peerjs.min.js?v=1.8.0"></script>
+<script src="utils.js?v=1.8.0"></script>
+<script src="data.js?v=1.8.0"></script>
+<script src="profile.js?v=1.8.0"></script>
+<script src="scene-setup.js?v=1.8.0"></script>
+<script src="city.js?v=1.8.0"></script>
+<script src="landmarks.js?v=1.8.0"></script>
+<script src="kaiju.js?v=1.8.0"></script>
+<script src="army.js?v=1.8.0"></script>
+<script src="effects.js?v=1.8.0"></script>
+<script src="audio.js?v=1.8.0"></script>
+<script src="world.js?v=1.8.0"></script>
+<script src="world-config.js?v=1.8.0"></script>
+<script src="net.js?v=1.8.0"></script>
+<script src="app.js?v=1.8.0"></script>
 </body>
 </html>

@@ -1,11 +1,11 @@
-/* Kaiju World v1.6.0 — profile.js: flexible config document, colours,
+/* Kaiju World v1.8.0 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.6.0';
+const KW_VERSION='1.8.0';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -496,6 +496,10 @@ const DEFAULT_WORLD_CONFIG={
       "chunkSpeedCharge": 230,
       "chunkLiftBase": 125,
       "chunkLiftCharge": 85,
+      "scaleSpeedBase": 610,
+      "scaleSpeedCharge": 230,
+      "scaleLiftBase": 125,
+      "scaleLiftCharge": 85,
       "flyerDamageMultiplier": 1.15,
       "kaijuDamageMultiplier": 1,
       "minEnergyCost": 12,
@@ -733,7 +737,7 @@ const DEFAULT_WORLD_CONFIG={
     },
     {
       "accentColor": "#ce93d8",
-      "baseHp": 9000,
+      "baseHp": 6800,
       "beamColor": "#ce93d8",
       "beamCoreColor": "#f3e5f5",
       "beamDamage": 95,
@@ -767,13 +771,13 @@ const DEFAULT_WORLD_CONFIG={
         "slowSec": 3.2,
         "tankDamageMul": 0.45
       },
-      "speed": 252,
+      "speed": 285,
       "stompDamage": 232,
       "stompRadius": 170
     },
     {
       "accentColor": "#ffb74d",
-      "baseHp": 12500,
+      "baseHp": 8200,
       "beamColor": "#ffb74d",
       "beamCoreColor": "#fff3e0",
       "beamDamage": 140,
@@ -800,12 +804,12 @@ const DEFAULT_WORLD_CONFIG={
         "buildingDamage": 18,
         "cooldownSec": 9,
         "damage": 40,
-        "icon": "🦍",
+        "icon": "💪",
         "kaijuRadius": 340,
         "name": "CHEST BEAT",
         "radius": 340
       },
-      "speed": 190,
+      "speed": 255,
       "stompDamage": 266,
       "stompRadius": 172
     }

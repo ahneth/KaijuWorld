@@ -1,9 +1,9 @@
-/* Kaiju World v1.6.0 — data.js: kaiju + city map data */
+/* Kaiju World v1.8.0 — data.js: kaiju + city map data */
 "use strict";
 /* ============ DATA ============ */
 const KAIJU={
   godzilla:{name:'GODZILLA',emoji:'🦖',desc:'Dark grey with glowing blue back spikes! HUGE atomic breath + a shockwave ROAR. Slow, super tough.',stat:'HP 13000 · BEAM ★★★★★',
-    tag:'Slow, super tough — the biggest beam of all!',trait:'🐢 Slow · 🛡️ Super tanky',
+    tag:'Slow, super tough — the biggest beam of all!',trait:'Slow · 🛡️ Super tanky',
     moves:[['👣','STOMP','Big shockwave stomp that crushes buildings and landmarks. Only tickles kaiju!'],
       ['👊','HIT','Big arm swipe! Huge damage to kaiju, swats jets from the sky. Barely scratches buildings.'],
       ['🔥','ATOMIC BREATH','Tap BEAM: quick blast. HOLD to charge Lv1→Lv3 — FULL = mega beam, uses ALL energy!'],
@@ -30,7 +30,7 @@ const KAIJU={
     color:'#b0bec5',hp:1150,speed:205,beamDmg:125,beamColor:'#cfe8ff',beamCore:'#ffffff',beamScale:1,stompR:150,stompDmg:224,scale:1.08,
     specialName:'MISSILES',specialIcon:'🚀',specialCd:5},
   gamera:{name:'GAMERA',emoji:'🐢',desc:'Friendly turtle with a huge shell! Hold FIREBALL to charge, JET SPIN smashes everything. Shell blocks hits from behind!',stat:'HP 12000 · FIRE ★★★★★',
-    tag:'Friendly turtle with a huge shell. Slowest walker!',trait:'🐢 Slowest · 🐚 Tanky shell',
+    tag:'Friendly turtle with a huge shell. Slowest walker!',trait:'Slowest · 🐚 Tanky shell',
     moves:[['👣','STOMP','Shell-bounce hop, belly-first landing, biggest dust ring.'],
       ['👊','HIT','Headbutt lunge! Huge damage to kaiju, swats jets from the sky.'],
       ['🔥','FIREBALL','Tap: quick fireball. HOLD to charge — bigger splash, longer burn. FULL = all energy!'],
@@ -38,24 +38,24 @@ const KAIJU={
       ['🐚','SHELL GUARD','Passive: 15% less damage from behind. Turn your shell to danger!']],
     color:'#66bb3a',hp:1200,speed:162,beamDmg:120,beamColor:'#ff7043',beamCore:'#ffe082',beamScale:1.15,stompR:182,stompDmg:259,scale:1.1,
     specialName:'JET SPIN',specialIcon:'🌀',specialCd:11},
-  mothra:{name:'MOTHRA',emoji:'🦋',desc:'Giant fuzzy moth who hovers above the streets! Poison scale clouds slow enemies down. Fragile, but jets beware!',stat:'HP 9000 · SPEED ★★★★★',
-    tag:'Fastest flyer — hovers over tanks, swats jets!',trait:'🦋 Hovers · 💔 Fragile to HIT',
-    moves:[['👣','WING GUST','Dives with a wing gust that crushes buildings and blows flyers away. Only tickles kaiju!'],
+  mothra:{name:'MOTHRA',emoji:'🦋',desc:'Giant fuzzy moth who hovers above the streets! Fastest kaiju of all, but very fragile. Poison scale clouds slow enemies down — jets beware!',stat:'HP 6800 · SPEED 285',
+    tag:'Fastest kaiju — hovers over tanks, swats jets!',trait:'Fastest · 💔 HP 6,800',
+    moves:[['👣','BODY SLAM','Dives from hover and SLAMS her whole body into the ground — shockwave crushes buildings, blows flyers away. Only tickles kaiju!'],
       ['👊','WING SLAP','Big wing slap! Huge damage to kaiju, swats jets and helis from the sky.'],
-      ['🦋','SCALE CLOUD','Tap BEAM: quick scale puff. HOLD to charge — arcing poison cloud that keeps hurting and SLOWS kaiju inside!'],
+      ['✨','SCALE CLOUD','Tap BEAM: quick scale puff. HOLD to charge — fast, flat poison cloud (like Kong chunk) that keeps hurting and SLOWS kaiju inside!'],
       ['📣','CHIRP','Silk chirp: stuns the army and slows rival kaiju.'],
       ['⭐','TRAIT','Hovers above the ground — tank shells hurt much less, but jets can still hit her. Weak to HIT!']],
-    color:'#ce93d8',hp:900,speed:252,beamDmg:95,beamColor:'#ce93d8',beamCore:'#f3e5f5',beamScale:1.1,stompR:170,stompDmg:232,scale:1.02,
+    color:'#ce93d8',hp:680,speed:285,beamDmg:95,beamColor:'#ce93d8',beamCore:'#f3e5f5',beamScale:1.1,stompR:170,stompDmg:232,scale:1.02,
     specialName:'CHIRP',specialIcon:'📣',specialCd:7},
-  kong:{name:'KING KONG',emoji:'🦍',desc:'Giant ape grappler! Double fist slam, hurls fast building chunks, chest-beat pumps a red aura: stronger AND faster!',stat:'HP 12500 · HIT ★★★★★',
-    tag:'Agile ape grappler — biggest fists in the world!',trait:'🦍 Grappler · 💨 Agile (SPEED 190)',
+  kong:{name:'KING KONG',emoji:'🦍',desc:'Giant ape grappler who knuckle-walks hunched over! Much, much faster now — but much lower HP. Double fist slam, hurls fast building chunks, chest-beat glow makes him stronger AND faster!',stat:'HP 8200 · SPEED 255',
+    tag:'Very fast ape grappler — biggest fists, glass jaw!',trait:'Very fast · 💔 HP 8,200',
     moves:[['👣','STOMP','Heavy ape stomp that crushes buildings and landmarks. Only tickles kaiju!'],
       ['👊','FIST SLAM','DOUBLE fist slam! Biggest HIT damage of all, swats flyers, cracks buildings too.'],
       ['🪨','CHUNK THROW','Tap BEAM: quick chunk. HOLD to charge — rips up a building chunk and hurls it fast and flat, like a Gamera fireball but quicker. Splash!'],
-      ['🦍','CHEST BEAT','Pumps his chest: pulsing RED AURA, +25% attack and +22% speed for 6 seconds, and shakes the street!'],
+      ['💪','CHEST BEAT','Pumps his chest: soft pulsing RED GLOW, +25% attack and +22% speed for 6 seconds, and shakes the street!'],
       ['⭐','TRAIT','No energy beam — just fists, chunks and fury.']],
-    color:'#ffb74d',hp:1250,speed:190,beamDmg:140,beamColor:'#ffb74d',beamCore:'#fff3e0',beamScale:1.2,stompR:172,stompDmg:266,scale:1.14,
-    specialName:'CHEST BEAT',specialIcon:'🦍',specialCd:9}
+    color:'#ffb74d',hp:820,speed:255,beamDmg:140,beamColor:'#ffb74d',beamCore:'#fff3e0',beamScale:1.2,stompR:172,stompDmg:266,scale:1.14,
+    specialName:'CHEST BEAT',specialIcon:'💪',specialCd:9}
 };
 /* City map is 2x wider and 2x longer than the original
    (4x area; toned down from the 3x/9x map, which felt too big).

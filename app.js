@@ -1,4 +1,5 @@
-/* Kaiju World v1.6.0 — app.js: title poster, globe, city game (host-authoritative) */
+/* Kaiju World v1.8.0 — app.js: title poster, globe, city game
+   (host-authoritative + shadow host hot standby, see net.js) */
 "use strict";
 const $=id=>document.getElementById(id);
 const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],
@@ -21,6 +22,38 @@ const cfgN=(path,fallback,min,max)=>{
   return Number.isFinite(n)?clamp(n,min==null?-1e12:min,max==null?1e12:max):fallback;
 };
 const energyMax=()=>cfgN('combat.beam.energyMax',100,1,10000);
+/* ---- v1.8.0 painted icons (images/ folder) ----
+   IMG base is derived from the banner <img> so the same code works
+   in the flat package (images/) and the Muse space (assets/images/).
+   Unknown/config species or cities fall back to their emoji. */
+const IMG_BASE=(()=>{const b=document.querySelector('.kw-banner');
+  if(b){const s=b.getAttribute('src')||'';const i=s.lastIndexOf('/');
+    if(i>=0)return s.slice(0,i+1);}return 'images/';})();
+const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
+const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
+  seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
+  capetown:1,mexicocity:1,singapore:1};
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.8.0':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.8.0':null;
+function iconImg(src,alt,cls){
+  const img=document.createElement('img');
+  img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
+  img.loading='lazy';img.decoding='async';img.draggable=false;
+  return img;
+}
+/* fill a fixed box (my-kaiju / delete / city card) with an icon image,
+   or the emoji fallback for config-only species/cities */
+function setIconBox(el,src,fallbackEmoji,alt){
+  if(!el)return;el.innerHTML='';
+  if(src)el.appendChild(iconImg(src,alt,'kw-icon-fill'));
+  else el.textContent=fallbackEmoji||'';
+}
+function cityIconEl(key,cls){
+  const src=cityIconSrc(key);
+  if(src)return iconImg(src,cityDef(key).name+' icon',cls||'city-icon');
+  const s=document.createElement('span');s.className=(cls||'city-icon')+' icon-fallback';
+  s.textContent=cityDef(key).emoji;return s;
+}
 const chargePowOf=p=>p.charging?clamp(Math.min(
   p.chargeT/CHARGE_TIME,(p.chargeStartEn||0)/energyMax()),0,1):0;
 function chargeTier(pow){
@@ -66,15 +99,15 @@ function addDP(amount,reason,x,y){
     showBanner('💔 Level dropped to '+after);
   }
   refreshMyCard();refreshHudDp();
-  if(CS&&KW.profile)$('hpname').textContent=
-    speciesDef(KW.profile.species).emoji+' '+KW.profile.name;
+  if(CS&&KW.profile)refreshHudName();
   Presence.update();
 }
 function refreshMyCard(){
   if(!KW.profile)return;
   const p=KW.profile,prog=levelProgress(p.dp),col=colourById(p.colour);
   document.documentElement.style.setProperty('--my-colour',col.hex);
-  $('my-emoji').textContent=speciesDef(p.species).emoji;
+  setIconBox($('my-emoji'),kaijuIconSrc(p.species),speciesDef(p.species).emoji,p.name);
+  $('my-emoji').style.boxShadow='0 0 0 3px '+col.hex+',0 6px 16px rgba(0,0,0,.35)';
   $('my-name').textContent=p.name;
   $('my-level').textContent=prog.max?'Lv '+LEVEL_CAP+' MAX':'Lv '+prog.level;
   $('my-dp-fill').style.width=(prog.frac*100)+'%';
@@ -358,7 +391,7 @@ function renderKaijuList(){
     main.setAttribute('aria-label','Play as '+k.name);
     const nm=document.createElement('div');nm.className='kc-name';nm.textContent=k.name;
     const meta=document.createElement('div');meta.className='kc-meta';
-    meta.textContent=speciesDef(k.species).emoji+' '+speciesDef(k.species).name+' · '+
+    meta.textContent=speciesDef(k.species).name+' · '+
       colourById(k.colour).name+' · Lv '+lv+(lv>=LEVEL_CAP?' MAX':'')+
       ' · '+k.dp.toLocaleString()+' DP';
     const where=document.createElement('div');where.className='kc-where';
@@ -408,7 +441,8 @@ function openDeleteModal(k){
   const block=liveopsBlockReason('delete');
   if(block){$('select-status').textContent=block;return;}
   KW.deleteTarget=k;
-  $('delete-emoji').textContent=speciesDef(k.species).emoji;
+  setIconBox($('delete-emoji'),kaijuIconSrc(k.species),speciesDef(k.species).emoji,k.name);
+  $('delete-emoji').style.boxShadow='0 0 0 3px '+colourById(k.colour).hex+',0 8px 22px rgba(0,0,0,.4)';
   $('delete-title').textContent='Delete '+k.name+'?';
   $('delete-sub').textContent=k.name+' (Lv '+levelFromDP(k.dp)+', '+
     k.dp.toLocaleString()+' DP) will be deleted FOREVER'+
@@ -447,7 +481,11 @@ function renderSpeciesMoves(key){
   const k=speciesDef(key);
   box.innerHTML='';
   const head=document.createElement('div');head.className='sm-head';
-  head.textContent=k.emoji+' '+k.name+(k.stat?' · '+k.stat:'');
+  const hsrc=kaijuIconSrc(key);
+  if(hsrc)head.appendChild(iconImg(hsrc,k.name+' icon','sm-icon'));
+  const htxt=document.createElement('span');
+  htxt.textContent=(hsrc?'':k.emoji+' ')+k.name+(k.stat?' · '+k.stat:'');
+  head.appendChild(htxt);
   box.appendChild(head);
   if(k.desc){const d=document.createElement('div');d.className='sm-desc';
     d.textContent=k.desc;box.appendChild(d);}
@@ -469,7 +507,10 @@ function buildCreateOptions(){
     btn.type='button';btn.className='species-card'+(key===KW.selSpecies?' sel':'');
     btn.dataset.species=key;btn.setAttribute('role','radio');
     btn.setAttribute('aria-checked',key===KW.selSpecies?'true':'false');
-    const em=document.createElement('span');em.className='sp-emoji';em.textContent=k.emoji;
+    const em=document.createElement('span');em.className='sp-emoji';
+    const ksrc=kaijuIconSrc(key);
+    if(ksrc)em.appendChild(iconImg(ksrc,k.name+' icon','sp-icon'));
+    else em.textContent=k.emoji;
     const nm=document.createElement('span');nm.className='sp-name';nm.textContent=k.name;
     const tg=document.createElement('span');tg.className='sp-tag';tg.textContent=k.trait;
     btn.append(em,nm,tg);
@@ -619,7 +660,7 @@ async function createKaijuFlow(){
           $('create-box').hidden=true;warn.hidden=true;
           renderKaijuList();
           if(WorldAPI.lastMyKaijuOk===true&&recovered.length>=MAX_KAIJU){
-            $('select-status').textContent='🦖 Found all '+recovered.length+
+            $('select-status').textContent='Found all '+recovered.length+
               ' kaiju on this phone in the permanent world — they are '+
               'listed above. Delete one (🗑️) to make room for '+name+'.';
           }else{
@@ -696,7 +737,8 @@ function continueFromTitle(){
   if(loadKaijuList().length)$('create-box').hidden=true;
   syncSelection();
 }
-/* mini kaiju occupant icons: species silhouette in the player's colour */
+/* mini kaiju icons: painted medallion + player-colour ring (v1.8.0);
+   silhouette paths remain only as the config-only species fallback */
 const MINI_KAIJU_PATHS={
   godzilla:'M7 41 L13 31 L12 21 L16 12 L19 17 L22 9 L25 16 L29 10 L31 17 L37 15 L43 20 L38 25 L34 24 L35 33 L38 41 L31 41 L29 35 L24 35 L22 41 L15 41 L13 36 Z',
   ghidorah:'M9 42 L12 27 L7 14 L13 10 L15 21 L20 27 L22 12 L26 8 L28 21 L33 27 L35 14 L41 12 L38 27 L40 42 L33 42 L31 35 L17 35 L15 42 Z',
@@ -710,25 +752,11 @@ function miniKaijuIcon(species,colourId,name){
   const span=document.createElement('span');
   span.className='mini-kaiju';
   span.title=name||'';
-  const extra=species==='gamera'
-    ?'<circle cx="42" cy="25" r="5" fill="'+hex+'" stroke="'+shadeHex(hex,.55)+'" stroke-width="1.6"/>'+
-     '<path d="M13 24 L23 20 L33 24 L31 34 L15 34 Z" fill="none" stroke="'+shadeHex(hex,.55)+'" stroke-width="1.6"/>'
-    :species==='mecha'
-    ?'<rect x="19" y="26" width="11" height="8" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="1.8"/>'+
-     '<circle cx="37" cy="20" r="1.8" fill="#fff"/>'
-    :species==='ghidorah'
-    ?'<path d="M11 31 L2 20 L13 23 Z M37 31 L46 20 L35 23 Z" fill="'+hex+'" opacity=".72"/>'+
-     '<circle cx="11" cy="13" r="1.7" fill="#fff"/><circle cx="24" cy="11" r="1.7" fill="#fff"/><circle cx="37" cy="13" r="1.7" fill="#fff"/>'
-    :species==='mothra'
-    ?'<circle cx="10" cy="20" r="3.4" fill="#263238"/><circle cx="10" cy="20" r="1.7" fill="#fff"/>'+
-     '<circle cx="38" cy="20" r="3.4" fill="#263238"/><circle cx="38" cy="20" r="1.7" fill="#fff"/>'+
-     '<path d="M21 13 L15 4 M27 13 L33 4" stroke="'+shadeHex(hex,.55)+'" stroke-width="2"/>'
-    :species==='kong'
-    ?'<rect x="17" y="24" width="14" height="11" fill="#d7a679" opacity=".9"/>'+
-     '<circle cx="20" cy="19" r="1.8" fill="#fff"/><circle cx="28" cy="19" r="1.8" fill="#fff"/>'
-    :species==='godzilla'
-    ?'<circle cx="37" cy="20" r="1.9" fill="#fff"/>'
-    :'<path d="M18 27 L3 13 L15 34 Z M32 27 L47 13 L35 34 Z" fill="'+hex+'" opacity=".72"/>'+
+  span.style.boxShadow='0 0 0 2px '+hex+',0 2px 6px rgba(0,0,0,.55)';
+  const src=kaijuIconSrc(species);
+  if(src){span.appendChild(iconImg(src,(name||speciesDef(species).name)+' icon','mini-kaiju-img'));return span;}
+  /* config-only species: generic winged silhouette in player colour */
+  const extra='<path d="M18 27 L3 13 L15 34 Z M32 27 L47 13 L35 34 Z" fill="'+hex+'" opacity=".72"/>'+
      '<path d="M20 13 L15 4 M30 13 L35 4" stroke="'+shadeHex(hex,.55)+'" stroke-width="2"/>'+
      '<circle cx="15" cy="4" r="2.4" fill="#fff"/><circle cx="35" cy="4" r="2.4" fill="#fff"/>'+
      '<circle cx="36" cy="20" r="1.9" fill="#fff"/>';
@@ -835,7 +863,8 @@ function buildPins(){
     btn.setAttribute('aria-label','Select '+cityDef(key).name);
     btn.innerHTML='<span class="pin-icons"></span><span class="pin-name"></span>'+
       '<span class="pin-bar"><span class="pin-fill"></span></span>'+
-      '<span class="pin-dot">📍</span>';
+      '<span class="pin-dot"></span>';
+    btn.querySelector('.pin-dot').appendChild(cityIconEl(key,'pin-city-icon'));
     btn.addEventListener('click',ev=>{ev.stopPropagation();selectCity(key,true);});
     btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
     layer.appendChild(btn);
@@ -868,14 +897,15 @@ function refreshPinsAndCities(){
     const rec=Math.round(cityRecovery(key)),occ=cityOccupants(key);
     const row=document.createElement('button');
     row.type='button';row.className='city-row'+(key===KW.selectedCity?' sel':'');
-    const em=document.createElement('span');em.className='cr-emoji';em.textContent=cityDef(key).emoji;
+    const em=document.createElement('span');em.className='cr-emoji';
+    em.appendChild(cityIconEl(key,'cr-city-icon'));
     const main=document.createElement('span');main.className='cr-main';
     const nm=document.createElement('span');nm.className='cr-name';nm.textContent=key==='sf'?'SAN FRAN':key==='rio'?'RIO':cityDef(key).name;
     const sub=document.createElement('div');sub.className='cr-sub';
     const gate=cityEnterGate(key);
     sub.textContent=gate.blocked?gateText(gate)
       :occ.length>=MAX_CITY_PLAYERS
-      ?'🏙️ FULL '+occ.length+'/'+MAX_CITY_PLAYERS+' kaiju inside'
+      ?'FULL '+occ.length+'/'+MAX_CITY_PLAYERS+' kaiju inside'
       :occ.length?('👥 '+occ.length+'/'+MAX_CITY_PLAYERS+' inside: '+
           occ.map(r=>r.name).join(', '))
       :(rec>=100?'Fully rebuilt':'Rebuilding…');
@@ -896,7 +926,7 @@ function refreshCityCard(){
   const key=KW.selectedCity;if(!key)return;
   const rec=Math.round(cityRecovery(key)),occ=cityOccupants(key);
   const full=occ.length>=MAX_CITY_PLAYERS;
-  $('city-card-emoji').textContent=cityDef(key).emoji;
+  setIconBox($('city-card-emoji'),cityIconSrc(key),cityDef(key).emoji,cityDef(key).name);
   $('city-card-name').textContent=cityDef(key).name;
   $('city-card-count').textContent='👥 '+occ.length+'/'+MAX_CITY_PLAYERS;
   $('city-card-fill').style.width=rec+'%';
@@ -953,7 +983,7 @@ function projectPins(){
 }
 function locationLabel(loc){
   if(!loc||loc==='world')return'🌍 World map';
-  return cityDef(loc).emoji+' '+cityDef(loc).name;
+  return cityDef(loc).name;
 }
 function refreshRoster(){
   const roster=KW.roster.length?KW.roster:[Presence.publicProfile()].filter(Boolean);
@@ -971,10 +1001,9 @@ function refreshRoster(){
     row.className='board-row'+(KW.profile&&r.id===KW.profile.id?' me':'');
     const rank=document.createElement('span');rank.className='rank';
     rank.textContent=['🥇','🥈','🥉'][i]||('#'+(i+1));
-    const chip=document.createElement('span');chip.className='colour-chip';
-    chip.style.background=colourById(r.colour).hex;
+    const chip=miniKaijuIcon(r.species,r.colour,r.name);chip.classList.add('row-kaiju-icon');
     const nm=document.createElement('span');nm.className='b-name';
-    nm.textContent=speciesDef(r.species).emoji+' '+r.name+' · Lv '+(r.level||levelFromDP(r.dp||0));
+    nm.textContent=r.name+' · Lv '+(r.level||levelFromDP(r.dp||0));
     const dp=document.createElement('span');dp.className='b-dp';
     dp.textContent=(r.dp||0).toLocaleString()+' DP';
     row.append(rank,chip,nm,dp);board.appendChild(row);
@@ -987,12 +1016,14 @@ function refreshRoster(){
   for(const r of roster){
     const row=document.createElement('div');
     row.className='player-row'+(KW.profile&&r.id===KW.profile.id?' me':'');
-    const chip=document.createElement('span');chip.className='colour-chip';
-    chip.style.background=colourById(r.colour).hex;
+    const chip=miniKaijuIcon(r.species,r.colour,r.name);chip.classList.add('row-kaiju-icon');
     const nm=document.createElement('span');nm.className='p-name';
-    nm.textContent=speciesDef(r.species).emoji+' '+r.name+' · Lv '+(r.level||1);
+    nm.textContent=r.name+' · Lv '+(r.level||1);
     const loc=document.createElement('span');loc.className='p-loc';
-    loc.textContent=locationLabel(r.location);
+    if(r.location&&r.location!=='world'&&cityIconSrc(r.location))
+      loc.appendChild(cityIconEl(r.location,'p-city-icon'));
+    const loct=document.createElement('span');loct.textContent=locationLabel(r.location);
+    loc.appendChild(loct);
     row.append(chip,nm,loc);page.appendChild(row);
   }
   if(!roster.length)page.innerHTML='<div class="empty-note">Nobody online yet.</div>';
@@ -1173,7 +1204,7 @@ const hoverH=p=>p.profile.species==='mothra'&&!p.dead?
   ((speciesDef('mothra').config.special||{}).hoverHeight||64):0;
 function maxHpFor(profile,dp){
   /* Config baseHp is the level-1 battle HP (defaults: Godzilla 13000,
-     Ghidorah 9500, Mecha 11500, Gamera 12000, Mothra 9000, Kong 12500). */
+     Ghidorah 9500, Mecha 11500, Gamera 12000, Mothra 6800, Kong 8200). */
   return Math.round(speciesDef(profile.species).hp*10*hpMulForLevel(levelFromDP(dp||0)));
 }
 function makePlayerEntity(profile,x,y){
@@ -1184,7 +1215,7 @@ function makePlayerEntity(profile,x,y){
     walk:0,moving:false,dead:false,deadT:0,lastHurt:-99,lastAttacker:null,stepT:0,
     cds:{stomp:0,hit:0,special:0},charge:0,charging:false,chargeT:0,chargeStartEn:energyMax(),
     blastT:0,blastPow:0,beamOn:false,beamHeld:false,enDelay:0,hintCd:0,
-    spinT:0,jetHitCd:0,roarT:0,stompT:0,hitT:0,hitSide:1,stunT:0,kx:0,ky:0,
+    spinT:0,jetHitCd:0,roarT:0,throwT:0,stompT:0,hitT:0,hitSide:1,stunT:0,kx:0,ky:0,
     slowT:0,slowPct:0,buffT:0,buffMul:1,
     liftT:0,liftH:0,input:{vx:0,vz:0,mag:0,beam:false},
     dpLive:profile.dp||0,model:null,ring:null,label:null,hpBar:null};
@@ -1429,7 +1460,7 @@ async function enterCity(key){
   const block=liveopsBlockReason('');
   if(block){$('net-status').textContent=block;refreshLiveopsBanner();return;}
   if(!CITY_KEYS.includes(key)){
-    $('net-status').textContent='🏙️ '+cityDef(key).name+' is closed right now.';
+    $('net-status').textContent=cityDef(key).name+' is closed right now.';
     return;
   }
   if(WorldAPI.configured)await syncWorld(); /* registry first: fresh occupants/host */
@@ -1453,7 +1484,8 @@ async function enterCity(key){
     projs:[],beams:[],events:[],patches:[],joinOrder:[],me:null,time:0,snapT:0,standbyT:0,armyT:0,
     reportT:0,shake:0,camYaw:0,camPos:null,hitStop:0,localCds:{},deadHandled:false,armySeq:0,
     recoveryAtEnter,welcomed:false,migrating:false,dpLedger:{},serverHost:false,hostTimer:null,flushTimer:null,
-    destroyedDeadline:null,destroyedWarn60:false,destroyedWarn10:false,ejecting:false};
+    destroyedDeadline:null,destroyedWarn60:false,destroyedWarn10:false,ejecting:false,
+    shadowId:null,shadowReadyId:null,epoch:0,shadowLedger:null};
   CS=session;
   const handlers={
     onStatus(txt){showToast(txt,4200);},
@@ -1490,7 +1522,48 @@ async function enterCity(key){
     },
     onSnapshot(msg){guestSnapshot(msg);},
     onEvent(msg){guestEvent(msg);},
-    onBecomeHost(state){becomeCityHost(state);}
+    onBecomeHost(state,opts){becomeCityHost(state,opts);},
+    onShadowChange(shadowId,readyId){
+      if(!CS)return;
+      CS.shadowId=shadowId;CS.shadowReadyId=readyId;
+      refreshHudPlayers();updateHudSub();
+    },
+    onShadowAssigned(shadowId){
+      /* new shadow: full state at once so it is hot immediately */
+      if(CS&&CS.role==='host')
+        CityLink.sendTo(shadowId,Object.assign({t:'standby',
+          state:standbyState(),joinOrder:CS.joinOrder.slice()},
+          CityLink.hostMeta()));
+    },
+    onStandby(state){mergeStandbyState(state);},
+    onHostAnnounce(hostId,hostName){
+      if(!CS)return;
+      CS.role='guest';CS.migrating=false;
+      CS.joinOrder=CityLink.joinOrder.slice();
+      CS.shadowId=CityLink.shadowId;CS.shadowReadyId=CityLink.shadowReadyId;
+      CS.epoch=CityLink.epoch;
+      const pill=$('migrating-pill');if(pill)pill.hidden=true;
+      const fail=$('migration-fail');if(fail)fail.hidden=true;
+      const hostP=CS.players.get(hostId);
+      showToast('👑 '+((hostP&&hostP.profile.name)||hostName||'New host')+
+        ' is now host!',3600);
+      refreshHudPlayers();updateHudSub();
+      Presence.update();
+      WorldAPI.presence(KW.profile.id,CS.key,null);
+    },
+    onStepDown(info){
+      /* split-brain loser: I am a guest again, winner runs the city */
+      if(!CS)return;
+      CS.role='guest';CS.migrating=false;
+      stopHostDuties(CS);
+      CS.joinOrder=CityLink.joinOrder.slice();
+      CS.shadowId=CityLink.shadowId;CS.epoch=CityLink.epoch;
+      const pill=$('migrating-pill');if(pill)pill.hidden=true;
+      showToast('👑 Host crown passed — keep stomping!',3600);
+      refreshHudPlayers();updateHudSub();
+      Presence.update();
+      WorldAPI.presence(KW.profile.id,CS.key,null);
+    }
   };
   let res;
   if(!featureEnabled('multiplayer')){
@@ -1532,7 +1605,7 @@ async function enterCity(key){
 }
 function alertCityFull(key){
   const name=key?cityDef(key).name:'That city';
-  $('net-status').textContent='🏙️ '+name+' is full ('+MAX_CITY_PLAYERS+'/'+
+  $('net-status').textContent=name+' is full ('+MAX_CITY_PLAYERS+'/'+
     MAX_CITY_PLAYERS+' kaiju). Try another city!';
   if(key&&CITY_KEYS.includes(key))KW.selectedCity=key;
   refreshPinsAndCities();
@@ -1578,6 +1651,16 @@ function buildingsNear(x,y,r){
   }
   return out;
 }
+function refreshHudName(){
+  if(!KW.profile)return;
+  const el=$('hpname');if(!el)return;el.innerHTML='';
+  const src=kaijuIconSrc(KW.profile.species);
+  if(src){const ic=miniKaijuIcon(KW.profile.species,KW.profile.colour,KW.profile.name);
+    ic.classList.add('hud-kaiju-icon');el.appendChild(ic);}
+  const t=document.createElement('span');
+  t.textContent=(src?'':speciesDef(KW.profile.species).emoji+' ')+KW.profile.name;
+  el.appendChild(t);
+}
 function finishEnterCity(toast){
   setLoading(null);
   const pill=$('migrating-pill');if(pill)pill.hidden=true;
@@ -1585,12 +1668,16 @@ function finishEnterCity(toast){
   $('screen-world').hidden=true;$('screen-city').hidden=false;
   KW.screen='city';
   KW.profile.location=CS.key;
-  $('hud-city').textContent=cityDef(CS.key).emoji+' '+cityDef(CS.key).name;
+  const hc=$('hud-city');hc.innerHTML='';
+  if(cityIconSrc(CS.key))hc.appendChild(cityIconEl(CS.key,'hud-city-icon'));
+  const hct=document.createElement('span');
+  hct.textContent=(cityIconSrc(CS.key)?'':cityDef(CS.key).emoji+' ')+cityDef(CS.key).name;
+  hc.appendChild(hct);
   const sp=speciesDef(KW.profile.species);
   $('btnRoar').querySelector('.btn-face').innerHTML=sp.specialIcon+'<br>'+sp.specialName;
   $('btnBeam').querySelector('.btn-face').innerHTML=
     (KW.profile.species==='gamera'?'🔥<br>FIREBALL'
-      :KW.profile.species==='mothra'?'🦋<br>SCALE'
+      :KW.profile.species==='mothra'?'✨<br>SCALE'
       :KW.profile.species==='kong'?'🪨<br>CHUNK':'🔥<br>BEAM')+
     '<span class="hold">HOLD = CHARGE</span>';
   $('btnBeam').style.fontSize=['gamera','mothra','kong'].includes(KW.profile.species)?'10px':'12px';
@@ -1601,7 +1688,7 @@ function finishEnterCity(toast){
     :KW.profile.species==='gamera'
     ?'👉 Tap FIREBALL = quick blast · HOLD = charge Lv3!'
     :'👉 Tap BEAM = quick blast · HOLD = charge Lv3!';
-  $('hpname').textContent=sp.emoji+' '+KW.profile.name;
+  refreshHudName();
   $('chargeHint').classList.remove('gone');
   CS.hintUntil=performance.now()+7000;
   refreshHudDp();refreshHudPlayers();updateHudSub();
@@ -1614,23 +1701,25 @@ function finishEnterCity(toast){
 function updateHudSub(){
   if(!CS)return;
   const n=CS.players.size;
-  $('hud-sub').textContent='🏙️ '+cityLiveRecovery()+'% · 👥 '+n+'/'+MAX_CITY_PLAYERS+
-    (CS.role==='host'?' · 👑 host':'');
+  $('hud-sub').textContent=cityLiveRecovery()+'% standing · 👥 '+n+'/'+MAX_CITY_PLAYERS+
+    (CS.role==='host'?' · 👑 host'
+      :CS.shadowId===KW.profile.id?' · 🌙 shadow host':'');
 }
 function refreshHudPlayers(){
   const box=$('hud-players');box.innerHTML='';
   if(!CS)return;
   for(const p of CS.players.values()){
     const row=document.createElement('div');row.className='hud-player';
-    const chip=document.createElement('span');chip.className='colour-chip';
-    chip.style.background=colourById(p.profile.colour).hex;
+    const chip=miniKaijuIcon(p.profile.species,p.profile.colour,p.profile.name);
+    chip.classList.add('hud-row-icon');
     const nm=document.createElement('span');nm.className='pname';
-    nm.textContent=(CS.joinOrder[0]===p.id?'👑 ':'')+p.profile.name+' Lv'+levelFromDP(p.dpLive)+(levelFromDP(p.dpLive)>=LEVEL_CAP?' MAX':'');
+    nm.textContent=(CS.joinOrder[0]===p.id?'👑 ':CS.shadowId===p.id?'🌙 ':'')+p.profile.name+' Lv'+levelFromDP(p.dpLive)+(levelFromDP(p.dpLive)>=LEVEL_CAP?' MAX':'');
     const mini=document.createElement('span');mini.className='hp-mini';
     const fill=document.createElement('div');
     fill.style.width=clamp(p.hp/p.maxhp*100,0,100)+'%';
     if(p.hp/p.maxhp<.3)fill.style.background='#ff5252';
     mini.appendChild(fill);
+    if(CS.shadowId===p.id)row.title='Shadow host (hot standby)';
     row.append(chip,nm,mini);box.appendChild(row);
   }
 }
@@ -1644,9 +1733,11 @@ function hostAddGuest(profile){
        guests never knew the new host had accepted them . */
     const dead=CS.buildings.filter(b=>!b.alive).map(b=>b.id);
     const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
-    CityLink.sendTo(profile.id,{t:'welcome',version:WIRE_VERSION,gameVersion:GAME_VERSION,rejoin:true,seed:CS.seed,dead,bHp,
+    CityLink.sendTo(profile.id,Object.assign({t:'welcome',version:WIRE_VERSION,gameVersion:GAME_VERSION,rejoin:true,seed:CS.seed,dead,bHp,
       destroyedInMs:destroyedInMs(),joinOrder:CS.joinOrder.slice(),
-      players:[...CS.players.values()].map(q=>q.profile),you:profile.id});
+      players:[...CS.players.values()].map(q=>q.profile),you:profile.id},
+      CityLink.hostMeta()));
+    CityLink.refreshShadow();
     refreshHudPlayers();updateHudSub();
     return;
   }
@@ -1665,12 +1756,14 @@ function hostAddGuest(profile){
   ensurePlayerModel(p);
   const dead=CS.buildings.filter(b=>!b.alive).map(b=>b.id);
   const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
-  CityLink.sendTo(p.id,{t:'welcome',version:WIRE_VERSION,gameVersion:GAME_VERSION,seed:CS.seed,dead,bHp,
+  CityLink.sendTo(p.id,Object.assign({t:'welcome',version:WIRE_VERSION,gameVersion:GAME_VERSION,seed:CS.seed,dead,bHp,
     destroyedInMs:destroyedInMs(),joinOrder:CS.joinOrder.slice(),
-    players:[...CS.players.values()].map(q=>q.profile),you:p.id});
-  showToast('🦖 '+profile.name+' entered the city!');
-  CS.events.push({k:'toast',txt:'🦖 '+profile.name+' entered the city!'});
+    players:[...CS.players.values()].map(q=>q.profile),you:p.id},
+    CityLink.hostMeta()));
+  showToast(profile.name+' entered the city!');
+  CS.events.push({k:'toast',txt:profile.name+' entered the city!'});
   reportCityState(CS.players.size,KW.profile.name,false);
+  CityLink.refreshShadow(); /* P2 becomes (or stops being) the shadow */
   refreshHudPlayers();updateHudSub();
 }
 function hostRemovePlayer(id,why){
@@ -1682,6 +1775,7 @@ function hostRemovePlayer(id,why){
   if(CS.role==='host'){
     reportCityState(CS.players.size,KW.profile.name,false);
     if(why==='left')showToast('👋 '+p.profile.name+' left the city');
+    CityLink.refreshShadow(); /* shadow gone: next player goes hot */
   }
   refreshHudPlayers();updateHudSub();
 }
@@ -1689,6 +1783,7 @@ function standbyState(){
   const dead=CS.buildings.filter(b=>!b.alive).map(b=>b.id);
   const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
   return{dead,bHp,seed:CS.seed,destroyedInMs:destroyedInMs(),
+    epoch:CityLink.epoch,dpLedger:Object.assign({},CS.dpLedger||{}),
     patches:(CS.patches||[]).map(pa=>({x:pa.x,y:pa.y,r:pa.r,t:pa.t,dur:pa.dur,
       dps:pa.dps,owner:pa.owner,slowPct:pa.slowPct})),
     players:[...CS.players.values()].map(p=>({profile:p.profile,x:p.x,y:p.y,heading:p.heading,
@@ -1697,17 +1792,24 @@ function standbyState(){
       dirX:u.dirX,dirY:u.dirY,orbit:u.orbit||0,seed:u.seed||0,dropped:u.dropped||0,
       fireT:u.fireT,stunT:u.stunT||0}))};
 }
-function becomeCityHost(state){
+function becomeCityHost(state,opts){
   if(!CS)return;
   CS.role='host';CS.migrating=false;
   const pill=$('migrating-pill');if(pill)pill.hidden=true;
   const fail=$('migration-fail');if(fail)fail.hidden=true;
-  const oldHost=CS.joinOrder[0];
+  opts=opts||{};
+  const oldHost=opts.oldHostId||CS.joinOrder[0];
   /* I am host now: crown first, everyone else keeps join order
      (covers escalating past a successor who also vanished) */
-  CS.joinOrder=[KW.profile.id].concat(
-    CS.joinOrder.filter(id=>id!==oldHost&&id!==KW.profile.id));
+  CS.joinOrder=(opts.joinOrder&&opts.joinOrder.length)?opts.joinOrder.slice()
+    :[KW.profile.id].concat(
+      CS.joinOrder.filter(id=>id!==oldHost&&id!==KW.profile.id));
   CityLink.joinOrder=CS.joinOrder;
+  CS.epoch=CityLink.epoch;CS.shadowId=null;CS.shadowReadyId=null;
+  /* DP ledger from the old host's last standby/snapshot: gains the
+     server has not seen yet survive the takeover exactly once */
+  const ledger=(state&&state.dpLedger)||CS.shadowLedger;
+  if(ledger)CS.dpLedger=Object.assign({},ledger);
   if(state){
     if(state.dead)for(const id of state.dead){
       const b=CS.buildings[id];
@@ -1724,7 +1826,9 @@ function becomeCityHost(state){
       p.hp=sp.hp;p.dpLive=sp.dpLive;
       if(sp.energy!=null)p.energy=sp.energy;
       p.dead=!!sp.dead;p.deadT=sp.deadT||0;
-      p.input={vx:0,vz:0,mag:0};
+      /* hot inputs the shadow kept receiving: movement continues
+         without a frozen frame; my own stick is read locally */
+      p.input=CityLink.shadowInputs[p.id]||{vx:0,vz:0,mag:0};
     }
     if(state.army){for(const u of CS.army)removeArmyModel(u);CS.army=[];
       for(const su of state.army){const u=spawnArmyUnit(su.kind,su.x,su.y,su.hp);
@@ -1738,10 +1842,44 @@ function becomeCityHost(state){
   CS.deadBroadcast=new Set(); /* one full dead resync in the next snapshot */
   if(state&&'destroyedInMs' in state)applyDestroyedInMs(state.destroyedInMs);
   maybeStartDestroyedTimer(); /* all down but no deadline carried over */
+  /* replay only actions sent after the last snapshot I applied —
+     earlier ones the old host already executed (no double stomp) */
+  if(opts.viaShadow){
+    const since=CityLink.lastSnapAt||0;
+    for(const rec of CityLink.shadowActions)
+      if(rec.at>since&&CS.players.has(rec.id))hostAction(rec.id,rec.action);
+    CityLink.shadowActions=[];
+  }
   showToast('👑 You are the new city host!');
   reportCityState(CS.players.size,KW.profile.name,false);
   startHostDuties(CS);
   refreshHudPlayers();updateHudSub();
+}
+/* Shadow host hot copy: merge the primary's full standby state
+   into my live city (patches with owner/dps, army detail, DP
+   ledger, countdown) on top of the 10/sec snapshots, so promotion
+   needs no reload and nothing is lost or double-counted. */
+function mergeStandbyState(state){
+  if(!CS||!state||CS.role==='host')return;
+  if(state.dpLedger)CS.shadowLedger=state.dpLedger;
+  if(state.patches)CS.patches=state.patches;
+  if('destroyedInMs' in state)applyDestroyedInMs(state.destroyedInMs);
+  if(state.dead)for(const id of state.dead){
+    const b=CS.buildings[id];
+    if(b&&b.alive){b.alive=false;b.hp=0;collapseBuildingVisual(b,true);}
+  }
+  if(state.bHp)for(const id in state.bHp){
+    const b=CS.buildings[+id];
+    if(b&&b.alive)b.hp=Math.min(b.maxhp,state.bHp[id]);
+  }
+  if(state.players)for(const sp of state.players){
+    const p=CS.players.get(sp.profile.id);
+    if(!p)continue;
+    if(p.id!==KW.profile.id){p.tx=sp.x;p.ty=sp.y;p.heading=sp.heading;}
+    p.hp=sp.hp;p.dpLive=sp.dpLive;
+    if(sp.energy!=null)p.energy=sp.energy;
+    p.dead=!!sp.dead;p.deadT=sp.deadT||0;
+  }
 }
 /* ---- guest side ---- */
 function guestWelcome(data){
@@ -1761,6 +1899,8 @@ function guestWelcome(data){
     CS.players.set(CS.me.id,CS.me);ensurePlayerModel(CS.me);
   }
   CS.welcomed=true;
+  CS.shadowId=CityLink.shadowId;CS.shadowReadyId=CityLink.shadowReadyId;
+  CS.epoch=CityLink.epoch;
   if('destroyedInMs' in data)applyDestroyedInMs(data.destroyedInMs);
   WorldAPI.presence(KW.profile.id,CS.key,null);
   finishEnterCity('Entered '+cityDef(CS.key).name+' — host is '+
@@ -1773,14 +1913,23 @@ function guestRejoined(data){
   CS.role='guest';CS.migrating=false;
   CS.joinOrder=data.joinOrder||CS.joinOrder;
   CityLink.joinOrder=CS.joinOrder;
-  if(data.dead)for(const id of data.dead){
-    const b=CS.buildings[id];
-    if(b&&b.alive){b.alive=false;b.hp=0;collapseBuildingVisual(b,true);}
+  if(data.dead){
+    const deadSet=new Set(data.dead);
+    for(const id of data.dead){
+      const b=CS.buildings[id];
+      if(b&&b.alive){b.alive=false;b.hp=0;collapseBuildingVisual(b,true);}
+    }
+    /* a building only my stale copy killed stands again */
+    for(const b of CS.buildings)if(!b.alive&&!deadSet.has(b.id)){
+      b.alive=true;b.hp=b.maxhp;restoreBuildingVisual(b);
+    }
   }
   if(data.bHp)for(const id in data.bHp){
     const b=CS.buildings[+id];
     if(b&&b.alive)b.hp=Math.min(b.maxhp,data.bHp[id]);
   }
+  CS.shadowId=CityLink.shadowId;CS.shadowReadyId=CityLink.shadowReadyId;
+  CS.epoch=CityLink.epoch;
   if('destroyedInMs' in data)applyDestroyedInMs(data.destroyedInMs);
   const pill=$('migrating-pill');if(pill)pill.hidden=true;
   const fail=$('migration-fail');if(fail)fail.hidden=true;
@@ -1793,6 +1942,9 @@ function guestRejoined(data){
 function guestSnapshot(msg){
   if(!CS||CS.role!=='guest')return;
   CS.joinOrder=msg.joinOrder||CS.joinOrder;
+  CS.shadowId=CityLink.shadowId;CS.shadowReadyId=CityLink.shadowReadyId;
+  CS.epoch=CityLink.epoch;
+  if(msg.dpLedger)CS.shadowLedger=msg.dpLedger;
   if('destroyedInMs' in msg)applyDestroyedInMs(msg.destroyedInMs);
   const seen=new Set();
   for(const sp of msg.players||[]){
@@ -1806,7 +1958,7 @@ function guestSnapshot(msg){
     p.tx=sp.x;p.ty=sp.y;p.heading=sp.h;p.hp=sp.hp;p.maxhp=sp.mhp;
     p.energy=sp.en;p.moving=sp.mov;p.walk=sp.walk;p.dead=sp.dead;p.deadT=sp.deadT||0;
     p.charge=sp.charge||0;p.spinT=sp.spin||0;p.roarT=sp.roar||0;p.liftH=sp.lift||0;
-    p.hitT=sp.hit||0;p.hitSide=sp.hitSide||1;p.stompT=sp.stomp||0;
+    p.throwT=sp.throw||0;p.hitT=sp.hit||0;p.hitSide=sp.hitSide||1;p.stompT=sp.stomp||0;
     p.beamOn=!!sp.beam;p.stunT=sp.stun||0;
     p.slowT=sp.slow||0;p.slowPct=sp.slowPct||0;p.buffT=sp.buff||0;
     p.dpLive=sp.dp;
@@ -1855,7 +2007,9 @@ function playFxEvent(ev){
   if(!CS)return;
   if(ev.k==='boom'){explodeAt(ev.x,ev.h||60,ev.y,ev.big?1.5:.9);
     try{SFX.boom(ev.big);}catch(e){}shakeNear(ev.x,ev.y,ev.big?9:5);}
-  else if(ev.k==='stomp'){stompImpact({x:ev.x,y:ev.y},ev.big?1.4:1);
+  else if(ev.k==='stomp'){
+    if(!(ev.id===KW.profile.id&&ev.species==='mothra')) /* own slam FX predicted */
+      stompImpact({x:ev.x,y:ev.y,kind:ev.species},ev.species==='gamera'?1.28:1);
     try{SFX.stomp(ev.big?1:.7);}catch(e){}}
   else if(ev.k==='hit'){
     if(ev.id!==KW.profile.id){ /* own swing already played locally */
@@ -2161,11 +2315,19 @@ function releaseCharge(p,id){
   burst(p.x+fx*70,140,p.y+fy*70,Math.round(16+pow*40),
     [cfg.beamColor,'#ffffff','#ffb74d'],320+pow*220,.7,240);
   if(p.profile.species==='mothra'){
-    /* arcing poison scale cloud: bursts into a slowing DoT patch */
+    /* poison scale cloud, thrown FAST and FLAT like Kong's chunk
+       (v1.6.1): ~12deg tap / ~14deg full (was ~30deg, flying
+       ~2,600 at full charge; now ~1,530, same as the chunk).
+       Bursts into a slowing DoT patch where it lands. */
     p.roarT=Math.max(p.roarT,.35);
+    const beamCfg=WORLD_CONFIG.combat.beam;
+    const scaleSpeed=(beamCfg.scaleSpeedBase??beamCfg.chunkSpeedBase)+
+      (beamCfg.scaleSpeedCharge??beamCfg.chunkSpeedCharge)*pow;
     CS.projs.push({kind:'scalepuff',friendly:true,owner:id,
-      x:p.x+fx*62,y:p.y+fy*62,h:170+hoverH(p),
-      vx:fx*(430+330*pow),vy:fy*(430+330*pow),vh:250+190*pow,
+      x:p.x+fx*62,y:p.y+fy*62,h:170+hoverH(p)*.35,
+      vx:fx*scaleSpeed,vy:fy*scaleSpeed,
+      vh:(beamCfg.scaleLiftBase??beamCfg.chunkLiftBase)+
+        (beamCfg.scaleLiftCharge??beamCfg.chunkLiftCharge)*pow,
       t:0,pow,dmg:(46+cfg.beamDmg*pow)*dmgMul,
       splash:190+150*pow,id:'pr'+(++CS.armySeq)});
     return;
@@ -2175,7 +2337,7 @@ function releaseCharge(p,id){
        (v1.5.2): same launch angle as a Gamera fireball
        (lift/speed ~0.21 tap, ~0.25 full) but ~20% quicker,
        instead of the old sky-high lob. */
-    p.roarT=Math.max(p.roarT,.4);
+    p.roarT=Math.max(p.roarT,.4);p.throwT=.45;
     dust(p.x+fx*70,p.y+fy*70,16,true,20);
     const chunkSpeed=WORLD_CONFIG.combat.beam.chunkSpeedBase+
       WORLD_CONFIG.combat.beam.chunkSpeedCharge*pow;
@@ -2256,32 +2418,22 @@ function tickBeam(p,id,dt){
     [cfg.beamColor,'#ffffff','#ffb74d','#ff7043'],300+pow*240,.65,240);
   fireP(ex,70,ey,Math.round((3+pow*7)*(cfg.beamScale||1)));
 }
-function hostAction(id,action){
-  if(!CS||CS.role!=='host'||!action)return;
-  const p=CS.players.get(id);
-  if(!p||p.dead||p.stunT>0||p.liftT>0)return;
+function applyStompDamage(p,id){
   const cfg=speciesDef(p.profile.species);
-  const sp=cfg.config.special||{};
   const dmgMul=atkMulFor(p);
-  if(action.k==='stomp'&&p.cds.stomp<=0&&p.spinT<=0&&!p.charging){
-    /* STOMP: full damage to buildings/landmarks + tanks, only ~15%
-       of stomp damage to kaiju, cannot reach flying jets/helis. */
-    p.cds.stomp=cooldownFor(p.profile.species,'stomp');p.stompT=p.profile.species==='gamera'?.45:.32;
-    CS.events.push({k:'stomp',x:p.x,y:p.y,big:p.profile.species==='gamera'||p.profile.species==='kong'});
-    stompImpact({x:p.x,y:p.y,kind:p.profile.species},
-      p.profile.species==='gamera'?1.28:p.profile.species==='mothra'?.85:1);
-    shakeNear(p.x,p.y,9);
-    if(p.profile.species==='mothra')
-      spawnRing(p.x,90,p.y,cfg.stompR+70,'#ce93d8',true);
+  CS.events.push({k:'stomp',id,x:p.x,y:p.y,species:p.profile.species,
+    big:p.profile.species==='gamera'||p.profile.species==='kong'||p.profile.species==='mothra'});
+  stompImpact({x:p.x,y:p.y,kind:p.profile.species},
+    p.profile.species==='gamera'?1.28:1);
+  shakeNear(p.x,p.y,p.profile.species==='mothra'?12:9);
     for(const b of buildingsNear(p.x,p.y,cfg.stompR+70))
       if(b.alive&&dist2(b.x,b.y,p.x,p.y)<Math.pow(cfg.stompR+b.w*.4,2))
         damageBuilding(b,cfg.stompDmg*dmgMul,id);
     for(const u of CS.army){
       if(u.hp<=0||dist2(u.x,u.y,p.x,p.y)>=cfg.stompR*cfg.stompR)continue;
       if(u.kind==='tank')
-        damageArmy(u,WORLD_CONFIG.combat.stomp.tankDamage*dmgMul*
-          (p.profile.species==='mothra'?.5:1),id);
-      else if(p.profile.species==='mothra'){ /* wing gust reaches flyers */
+        damageArmy(u,WORLD_CONFIG.combat.stomp.tankDamage*dmgMul,id);
+      else if(p.profile.species==='mothra'){ /* body-slam shockwave reaches flyers */
         u.stunT=Math.max(u.stunT||0,1.1);
         damageArmy(u,cfg.stompDmg*.62*dmgMul,id);
       }
@@ -2295,6 +2447,25 @@ function hostAction(id,action){
         q.kx=(q.kx||0)+(q.x-p.x)*inv*WORLD_CONFIG.combat.stomp.knockback;q.ky=(q.ky||0)+(q.y-p.y)*inv*WORLD_CONFIG.combat.stomp.knockback;
       }
     }
+}
+function hostAction(id,action){
+  if(!CS||CS.role!=='host'||!action)return;
+  const p=CS.players.get(id);
+  if(!p||p.dead||p.stunT>0||p.liftT>0)return;
+  const cfg=speciesDef(p.profile.species);
+  const sp=cfg.config.special||{};
+  const dmgMul=atkMulFor(p);
+  if(action.k==='stomp'&&p.cds.stomp<=0&&p.spinT<=0&&!p.charging){
+    /* STOMP: full damage to buildings/landmarks + tanks, only ~15%
+       of stomp damage to kaiju, cannot reach flying jets/helis.
+       Mothra BODY-SLAMS (v1.6.1): she dives from hover and the
+       damage + shockwave land on impact, ~0.30s after the press,
+       at her position then. Building damage is unchanged, so a
+       normal building still takes exactly 2 stomps. */
+    p.cds.stomp=cooldownFor(p.profile.species,'stomp');
+    p.stompT=p.profile.species==='gamera'?.45:p.profile.species==='mothra'?.72:.32;
+    if(p.profile.species==='mothra')p.slamT=.30;
+    else applyStompDamage(p,id);
   }else if(action.k==='hit'&&p.cds.hit<=0&&p.spinT<=0){
     hostHit(p,id);
   }else if(action.k==='special'&&p.cds.special<=0&&p.spinT<=0&&!p.charging){
@@ -2385,7 +2556,7 @@ function hostAction(id,action){
       shakeNear(p.x,p.y,5);
       spawnRing(p.x,150,p.y,sp.armyRadius||420,'#f8bbd0',true,0);
       spawnRing(p.x,4,p.y,(sp.kaijuRadius||430)*1.1,'#ce93d8',false,.12);
-      floater(p.x,330,p.y,'🦋 CHIRP!','#f8bbd0',30);
+      floater(p.x,330,p.y,'✨ CHIRP!','#f8bbd0',30);
       for(const u of CS.army)
         if(u.hp>0&&dist2(u.x,u.y,p.x,p.y)<(sp.armyRadius||420)*(sp.armyRadius||420)){
           u.stunT=Math.max(u.stunT||0,sp.armyStunSec||2.2);
@@ -2409,9 +2580,8 @@ function hostAction(id,action){
       CS.events.push({k:'roar',x:p.x,y:p.y,species:'kong'});
       try{SFX.roar('kong',1);}catch(e){}
       shakeNear(p.x,p.y,13);
-      spawnRing(p.x,4,p.y,sp.armyRadius||330,'#ff2222',false,0);
-      spawnRing(p.x,120,p.y,(sp.kaijuRadius||340),'#ff5252',true,.1);
-      floater(p.x,340,p.y,'🦍 CHEST BEAT! ATK + SPEED UP!','#ff5252',30);
+      /* no red rings (v1.6.1) — just the soft pulsing glow on his body */
+      floater(p.x,340,p.y,'💪 CHEST BEAT! ATK + SPEED UP!','#ff5252',30);
       burst(p.x,190,p.y,34,['#ff2222','#ff7043','#ffffff'],330,.7,260);
       for(const u of CS.army)
         if(u.hp>0&&dist2(u.x,u.y,p.x,p.y)<(sp.armyRadius||330)*(sp.armyRadius||330)){
@@ -2519,8 +2689,10 @@ function hostSim(dtReal){
   const players=[...CS.players.values()];
   for(const p of players){
     for(const k in p.cds)p.cds[k]=Math.max(0,p.cds[k]-dt);
-    p.roarT=Math.max(0,p.roarT-dt);
+    p.roarT=Math.max(0,p.roarT-dt);p.throwT=Math.max(0,(p.throwT||0)-dt);
     p.stompT=Math.max(0,p.stompT-dt);
+    if(p.slamT>0){p.slamT-=dt;
+      if(p.slamT<=0&&!p.dead)applyStompDamage(p,p.id);}
     p.hitT=Math.max(0,p.hitT-dt);
     p.stunT=Math.max(0,(p.stunT||0)-dt);
     p.slowT=Math.max(0,(p.slowT||0)-dt);if(p.slowT<=0)p.slowPct=0;
@@ -2795,7 +2967,7 @@ function hostSim(dtReal){
     if(pr.delay>0){pr.delay-=dt;continue;}
     pr.t+=dt;
     if(pr.kind==='fireball'||pr.kind==='scalepuff'||pr.kind==='chunk'){
-      pr.vh-=(pr.kind==='chunk'?340:295)*dt;
+      pr.vh-=(pr.kind==='fireball'?295:340)*dt; /* chunk + scale cloud share gravity */
       pr.x+=pr.vx*dt;pr.y+=pr.vy*dt;pr.h+=pr.vh*dt;
       if(pr.kind==='fireball')fireP(pr.x,pr.h,pr.y,3);
       else if(pr.kind==='scalepuff')
@@ -2821,7 +2993,7 @@ function hostSim(dtReal){
             dur:3.2+2.6*pr.pow,dps:26+52*pr.pow,owner:pr.owner,
             slowPct:((sp.slowPct||38)/100)});
           spawnRing(pr.x,26,pr.y,R,'#ce93d8',false);
-          floater(pr.x,300,pr.y,'🦋 SCALE CLOUD!','#ce93d8',26);
+          floater(pr.x,300,pr.y,'✨ SCALE CLOUD!','#ce93d8',26);
           for(let j=0;j<36;j++)
             spawnP(pr.x+rnd(-R,R)*.8,rnd(24,130),pr.y+rnd(-R,R)*.8,
               rnd(-30,30),rnd(6,34),rnd(-30,30),rnd(.8,1.5),
@@ -2972,13 +3144,14 @@ function hostSim(dtReal){
     const deadDiff=[];
     for(const b of CS.buildings)if(!b.alive&&!CS.deadBroadcast.has(b.id)){
       CS.deadBroadcast.add(b.id);deadDiff.push(b.id);}
-    CityLink.broadcast({t:'snap',joinOrder:CS.joinOrder.slice(),
+    CityLink.broadcast(Object.assign({t:'snap',joinOrder:CS.joinOrder.slice(),
       destroyedInMs:destroyedInMs(),
+      dpLedger:Object.assign({},CS.dpLedger||{}),
       players:players.map(p=>({id:p.id,profile:p.profile,
         x:Math.round(p.x),y:Math.round(p.y),h:+p.heading.toFixed(3),
         hp:Math.round(p.hp),mhp:p.maxhp,en:Math.round(p.energy),
         mov:p.moving,walk:+p.walk.toFixed(2),dead:p.dead,deadT:+p.deadT.toFixed(2),
-        charge:+(p.charge||0).toFixed(2),spin:+p.spinT.toFixed(2),roar:+p.roarT.toFixed(2),
+        charge:+(p.charge||0).toFixed(2),spin:+p.spinT.toFixed(2),roar:+p.roarT.toFixed(2),throw:+((p.throwT||0)).toFixed(2),
         hit:+p.hitT.toFixed(2),hitSide:p.hitSide,stomp:+p.stompT.toFixed(2),
         beam:p.beamOn?1:0,stun:+(p.stunT||0).toFixed(2),
         slow:+(p.slowT||0).toFixed(2),slowPct:p.slowPct||0,buff:+(p.buffT||0).toFixed(2),
@@ -2992,7 +3165,7 @@ function hostSim(dtReal){
       beams:CS.beams,dead:deadDiff,
       patches:(CS.patches||[]).map(pa=>({x:Math.round(pa.x),y:Math.round(pa.y),
         r:Math.round(pa.r),t:+pa.t.toFixed(2),dur:pa.dur})),
-      bHp,events:CS.events});
+      bHp,events:CS.events},CityLink.hostMeta()));
     CS.events=[];
     refreshHudPlayers();
   }
@@ -3001,8 +3174,9 @@ function hostSim(dtReal){
     CS.standbyT=3;
     /* standby state to EVERY guest : whoever ends up next in
        line — even if the successor also vanishes — can take over */
-    if(CS.players.size>1)CityLink.broadcast({t:'standby',state:standbyState(),
-      joinOrder:CS.joinOrder.slice()});
+    if(CS.players.size>1)CityLink.broadcast(Object.assign(
+      {t:'standby',state:standbyState(),joinOrder:CS.joinOrder.slice()},
+      CityLink.hostMeta()));
   }
   CS.reportT-=dt;
   if(CS.reportT<=0){
@@ -3043,7 +3217,7 @@ function renderCity(dt,t){
       p.y=lerp(p.y,p.ty,Math.min(1,dt*10));
       p.hitT=Math.max(0,(p.hitT||0)-dt);
       p.stompT=Math.max(0,(p.stompT||0)-dt);
-      p.roarT=Math.max(0,(p.roarT||0)-dt);
+      p.roarT=Math.max(0,(p.roarT||0)-dt);p.throwT=Math.max(0,(p.throwT||0)-dt);
       p.buffT=Math.max(0,(p.buffT||0)-dt); /* aura fade between snapshots */
       if(p.dead)p.deadT+=dt;
     }
@@ -3060,7 +3234,7 @@ function renderCity(dt,t){
     /* During a host handover my kaiju keeps walking locally (and the
        camera still drags) instead of freezing; the new host's first
        snapshot gently pulls me to the authoritative position. */
-    if(CS.migrating&&!me.dead){
+    if((CS.migrating||CityLink.awaitingShadowSince)&&!me.dead){
       const mv=moveVector(localInput.x,localInput.y,CS.camYaw);
       me.moving=mv.mag>.1;
       if(me.moving){
@@ -3120,7 +3294,7 @@ function renderCity(dt,t){
           Math.random()<.6?'#ff2222':'#ff7043',60,true);
       }
       animateKaiju(p.model,t,p.moving,p.walk,{
-        charge:p.charge||0,roarT:p.roarT||0,stompT:p.stompT||0,
+        charge:p.charge||0,roarT:p.roarT||0,throwT:p.throwT||0,stompT:p.stompT||0,
         buffT:p.profile.species==='kong'?(p.buffT||0):0,
         hitT:p.hitT||0,hitDur:WORLD_CONFIG.combat.hit.durationSec,hitSide:p.hitSide||1,
         beamOn:!!p.beamOn||(p.charge||0)>0,
@@ -3354,9 +3528,12 @@ function doAction(action){
       try{SFX.melee(me.profile.species,false);}catch(e){}
     }else if(action.k==='stomp'&&(CS.localCds.stomp||0)<=now){
       CS.localCds.stomp=now+cooldownFor(me.profile.species,'stomp');
-      me.stompT=me.profile.species==='gamera'?.45:.32;
-      stompImpact({x:me.x,y:me.y,kind:me.profile.species},
-        me.profile.species==='gamera'?1.28:me.profile.species==='mothra'?.85:1);
+      me.stompT=me.profile.species==='gamera'?.45:me.profile.species==='mothra'?.72:.32;
+      if(me.profile.species==='mothra'){ /* impact FX when she lands */
+        const sx=me.x,sy=me.y;
+        setTimeout(()=>{if(CS)stompImpact({x:sx,y:sy,kind:'mothra'},1);},300);
+      }else stompImpact({x:me.x,y:me.y,kind:me.profile.species},
+        me.profile.species==='gamera'?1.28:1);
     }else if(action.k==='special'){
       CS.localCds.special=now+speciesDef(KW.profile.species).specialCd;
       me.roarT=.85;
@@ -3582,7 +3759,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   get MAX_CITY_PLAYERS(){return MAX_CITY_PLAYERS;},
   Globe,globeFaceCity,cityOccupants,projectPins,selectCity,
   continueFromTitle,miniKaijuIcon,refreshPinsAndCities,refreshRoster,hostAddGuest,
-  alertCityFull,CITY_LATLON,CITY_SCALE,standbyState,becomeCityHost,guestRejoined,hostRemovePlayer,
+  alertCityFull,CITY_LATLON,CITY_SCALE,standbyState,becomeCityHost,guestRejoined,hostRemovePlayer,mergeStandbyState,
   setRosterForTest:r=>{KW.roster=r;refreshRoster();refreshPinsAndCities();},
   WorldAPI,loadKaijuList,renderKaijuList,syncSelection,retryPendingKaiju,backToSelection,createKaijuFlow,enterWorld,hpPctNow,setHpPct,hpHintText,refreshMyHp,
   mergeServerKaiju,reconcileKaijuList,confirmDeleteKaiju,openDeleteModal,

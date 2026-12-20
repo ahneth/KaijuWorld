@@ -1,4 +1,4 @@
-/* Kaiju World v1.6.0 — net.js: PeerJS presence (world lobby) + city host links.
+/* Kaiju World v1.8.0 — net.js: PeerJS presence (world lobby) + city host links.
    GitHub static hosting, no own server: PeerJS Cloud is only the phone book
    (signaling); all game data travels peer-to-peer over WebRTC.
    The shared meeting point is a deterministic PeerJS ID: the first player
@@ -452,52 +452,122 @@ const Presence={
    onWelcome(data) guest accepted (data.rejoin = reconnected after a
    host migration); onFull(); onSnapshot(msg); onEvent(msg);
    onJoin(profile) host side; onInput(id,input); onAction(id,action);
-   onLeave(id); onBecomeHost(state) migration; onStatus(text);
-   onMigrating(active) host handover in progress; onMigrationFailed().
+   onLeave(id); onBecomeHost(state,opts) migration/promotion;
+   onStatus(text); onMigrating(active); onMigrationFailed();
+   onShadowChange(shadowId,readyId); onShadowAssigned(shadowId) host
+   side (send the new shadow a full standby state at once);
+   onStandby(state) shadow side (merge into the hot copy);
+   onHostAnnounce(hostId,hostName) guest switched primary in place;
+   onStepDown(info) split-brain loser reverts to guest.
 
-   HOST MIGRATION. The old code froze every remaining
-   player when the host left or died:
-   - the successor tried to claim the city peer id while the old host
-     still held it, got 'unavailable-id', and wrongly assumed somebody
-     else had taken over — it joined the DYING host as a guest, then
-     hung on 9s connect timeouts;
-   - other guests waited a fixed ~5s, then also hung on 9s timeouts
-     connecting to an id nobody held yet;
-   - a crashed/disconnected host was only noticed when WebRTC felt
-     like firing 'close', which can take half a minute.
-   Now: the successor retries the claim with backoff until the old
-   host releases the id (never joining the dying host), guests retry
-   short connects until the new host answers, every guest receives
-   standby snapshots (not just the successor), a heartbeat watchdog
-   spots a silent host in ~4s, and a failed handover shows a clear
-   message with a return-to-globe button instead of a silent freeze. */
+   SHADOW HOST (hot standby, v1.7.0). Join order decides: P1 is the
+   primary host, P2 the shadow host, P3/P4 guests. Guests hold TWO
+   links — one to the primary, one to the shadow — and send every
+   input/action to both. The primary broadcasts authoritative
+   snapshots (~10/sec) to everyone including the shadow, and a full
+   standby state every 3s; the shadow applies both to its own live
+   copy of the city (buildings, HP, DP, countdown, army, positions)
+   and keeps the latest guest inputs, so it is always ready.
+   Primary<->shadow heartbeat ping/pong every 500ms on top of the
+   snapshot stream. Graceful leave/death: the primary sends one
+   'handover' message and the shadow promotes instantly; guests just
+   switch which link they listen to — no reconnect, no reload, no
+   migrating pill. Crash/drop: silence >~1.4s promotes the shadow.
+   After promotion the next player in join order becomes the new
+   shadow, is sent a full standby state, answers 'shadowReady' and
+   is hot. The promoted shadow also claims the deterministic city
+   peer id in the background so NEW joiners still find the city;
+   existing players never wait for that claim.
+   Split-brain: every host message carries an epoch (incremented on
+   each promotion) and snapshots a sequence number; guests ignore
+   stale-epoch/stale-seq snapshots and dedupe DP/toast/eject events
+   by event id, so nothing is ever counted twice. If two primaries
+   ever meet, the higher epoch wins (equal epoch: earlier join
+   order wins) and the loser steps down to guest and rejoins the
+   winner. Old-version players (pre-1.7.0) have no shadow support:
+   if anyone in the city is old, no shadow is assigned and the
+   classic claim-the-city-id migration below is used unchanged. */
+const SHADOW_MIN_VERSION='1.7.0';
+const shadowVersionOk=v=>gameVersionAtLeast(v,SHADOW_MIN_VERSION);
 const CityLink={
-  peer:null,conn:null,conns:new Map(),isHost:false,offline:false,cityKey:null,
+  peer:null,cityPeer:null,conn:null,shadowConn:null,conns:new Map(),
+  shadowConns:new Map(),isHost:false,offline:false,cityKey:null,
   profile:null,handlers:{},joinOrder:[],leaving:false,standby:null,
   gen:0,migrating:false,migGen:0,migSuccessor:false,oldHostId:null,
   migOldPeer:null,migOldConn:null,hostResumed:false,guestLive:false,
   lastHostMsgAt:0,watchdog:null,proofWaiters:[],
+  /* shadow-host state */
+  peerIds:{},versions:{},shadowId:null,shadowReadyId:null,hostId:null,
+  epoch:0,snapSeq:0,lastSnapSeq:-1,seenEids:new Set(),eidSeq:0,
+  shadowInputs:{},shadowActions:[],actionSeq:0,seenActions:new Set(),
+  lastShadowMsgAt:0,pingTimer:null,claimTimer:null,awaitingShadowSince:0,
+  shadowStandbyAt:0,lastSnapAt:0,promotedAt:0,mismatchVersion:null,
+  get isShadow(){return !this.isHost&&!!this.profile&&
+    this.shadowId===this.profile.id;},
+  shadowActive(){return !!this.shadowId;},
+  allShadowCapable(){
+    if(this.joinOrder.length<2)return false;
+    return this.joinOrder.every(id=>id===(this.profile&&this.profile.id)
+      ?shadowVersionOk(GAME_VERSION)
+      :shadowVersionOk(this.versions[id]));
+  },
+  hostMeta(){
+    return{epoch:this.epoch,shadowId:this.shadowId,
+      shadowReadyId:this.shadowReadyId,peerIds:Object.assign({},this.peerIds),
+      versions:Object.assign({},this.versions),hostId:this.hostId};
+  },
+  resetShadow(){
+    this.shadowConn=null;this.shadowConns=new Map();
+    this.peerIds={};this.versions={};this.shadowId=null;
+    this.shadowReadyId=null;this.hostId=null;this.epoch=0;
+    this.snapSeq=0;this.lastSnapSeq=-1;this.seenEids=new Set();
+    this.eidSeq=0;this.shadowInputs={};this.shadowActions=[];
+    this.seenActions=new Set();this.awaitingShadowSince=0;
+    this.shadowStandbyAt=0;this.lastSnapAt=0;this.promotedAt=0;
+    clearInterval(this.pingTimer);this.pingTimer=null;
+    clearTimeout(this.claimTimer);this.claimTimer=null;
+  },
   async enter(cityKey,profile,handlers){
     this.gen++;this.migGen++;
     this.cityKey=cityKey;this.profile=profile;this.handlers=handlers||{};
     this.conns=new Map();this.leaving=false;this.offline=false;this.standby=null;
     this.migrating=false;this.guestLive=false;this.joinOrder=[];
-    this.startWatchdog();
+    this.cityPeer=null;this.resetShadow();
+    this.versions[profile.id]=GAME_VERSION;
+    this.startWatchdog();this.startPing();
     if(Presence.networkDown){
       /* signaling already proven unreachable: solo-host at once, no long wait */
       this.isHost=true;this.offline=true;this.peer=null;
+      this.epoch=1;this.hostId=profile.id;
       if(this.handlers.onStatus)this.handlers.onStatus('Offline — solo city. Your DP still saves on this device.');
       return{role:'host',offline:true};
+    }
+    /* If the world roster says kaiju are already inside, somebody
+       hosts this city (maybe a promoted shadow still claiming the
+       city id): try to CONNECT first instead of claiming the id
+       and splitting the city in two. */
+    const occupants=(typeof cityOccupants==='function')
+      ?cityOccupants(cityKey).filter(r=>r.id!==profile.id):[];
+    if(occupants.length){
+      const ok=await this.connectAsGuest(5000);
+      if(ok){
+        const proof=await this.waitProof(6000);
+        if(proof==='version'){this.destroyGuestPeer();
+          return{role:'version',hostVersion:this.mismatchVersion};}
+        if(proof)return{role:'guest'};
+        this.destroyGuestPeer();
+      }
     }
     for(let attempt=0;attempt<3&&!this.leaving;attempt++){
       try{
         const peer=await claimPeer(cityPeerId(cityKey),4500);
-        this.setupHost(peer);
+        this.setupHost(peer,true);
         return{role:'host'};
       }catch(e){
         if(e.type!=='unavailable-id'){
           /* no network: host a solo city so the game still plays */
           this.isHost=true;this.offline=true;this.peer=null;
+          this.epoch=1;this.hostId=profile.id;
           if(this.handlers.onStatus)this.handlers.onStatus('Offline — solo city. Your DP still saves on this device.');
           return{role:'host',offline:true};
         }
@@ -517,8 +587,20 @@ const CityLink={
     }
     return{role:'failed'};
   },
-  setupHost(peer){
-    this.peer=peer;this.isHost=true;this.conn=null;this.conns=new Map();
+  /* peer = the peer guests connect to. isCityPeer: it holds the
+     deterministic city id (fresh host). A promoted shadow keeps its
+     own random peer for the mesh and claims the city id separately
+     into this.cityPeer for future joiners. */
+  setupHost(peer,isCityPeer){
+    this.peer=peer;this.isHost=true;this.conn=null;
+    if(isCityPeer)this.cityPeer=peer;
+    this.epoch=Math.max(1,this.epoch);
+    this.hostId=this.profile.id;
+    this.peerIds[this.profile.id]=peer.id;
+    this.versions[this.profile.id]=GAME_VERSION;
+    this.acceptConnections(peer);
+  },
+  acceptConnections(peer){
     peer.on('connection',conn=>{
       conn.on('data',msg=>this.onGuestData(conn,msg));
       conn.on('close',()=>this.dropGuest(conn));
@@ -529,16 +611,20 @@ const CityLink={
   },
   destroyGuestPeer(){
     try{if(this.peer)this.peer.destroy();}catch(e){}
-    this.peer=null;this.conn=null;
+    this.peer=null;this.conn=null;this.shadowConn=null;
   },
   async connectAsGuest(timeoutMs){
     if(this.leaving)return false;
     try{
       const peer=await randomPeer(6000);
       peer.on('error',()=>{});
+      /* a guest peer must also ACCEPT links: if I become the shadow,
+         the other guests connect to me on this same peer */
+      this.acceptConnections(peer);
       const conn=await connectTo(peer,cityPeerId(this.cityKey),timeoutMs||4000);
       if(this.leaving){try{peer.destroy();}catch(e){}return false;}
       this.peer=peer;this.conn=conn;this.isHost=false;
+      this.peerIds[this.profile.id]=peer.id;
       this.lastHostMsgAt=Date.now(); /* grace while the host answers */
       conn.on('data',msg=>this.onHostData(msg,conn));
       conn.on('close',()=>{if(this.conn===conn)this.onHostGone();});
@@ -547,8 +633,27 @@ const CityLink={
       return true;
     }catch(e){return false;}
   },
-  /* resolves with the first welcome/full/snap from the current host
-     connection, or null on timeout */
+  /* connect (or reconnect) my second link to the shadow host */
+  async ensureShadowConn(){
+    if(this.leaving||this.isHost||!this.peer||!this.shadowId||
+       this.shadowId===this.profile.id)return;
+    if(this.shadowConn&&this.shadowConn.open)return;
+    const target=this.peerIds[this.shadowId];
+    if(!target)return;
+    try{
+      const conn=await connectTo(this.peer,target,5000);
+      if(this.leaving||this.isHost||this.shadowId===this.profile.id){
+        try{conn.close();}catch(e){}return;
+      }
+      this.shadowConn=conn;this.lastShadowMsgAt=Date.now();
+      conn.on('data',msg=>this.onShadowData(msg,conn));
+      conn.on('close',()=>{if(this.shadowConn===conn)this.shadowConn=null;});
+      conn.on('error',()=>{if(this.shadowConn===conn)this.shadowConn=null;});
+      conn.send({t:'shadowHello',id:this.profile.id,
+        gameVersion:GAME_VERSION,profile:Presence.publicProfile()});
+    }catch(e){/* shadow unreachable: primary link still works;
+      the ping loop retries while a shadow is assigned */}
+  },
   waitProof(ms){
     return new Promise(resolve=>{
       const waiter={resolve,timer:null};
@@ -563,9 +668,86 @@ const CityLink={
     const waiters=this.proofWaiters;this.proofWaiters=[];
     for(const w of waiters){clearTimeout(w.timer);w.resolve(kind);}
   },
+  /* stamp authoritative host messages: epoch on everything, a
+     sequence number on snapshots, an event id on one-shot events
+     (DP, toasts, eject) so a shadow takeover can never replay them */
+  stamp(msg){
+    if(msg.epoch==null)msg.epoch=this.epoch;
+    if(msg.t==='snap')msg.seq=++this.snapSeq;
+    if(['dp','dpLoss','dpGain','toast','eject'].includes(msg.t)&&!msg.eid)
+      msg.eid=this.profile.id+':'+this.epoch+':'+(++this.eidSeq);
+    return msg;
+  },
+  seenEvent(msg){
+    if(!msg.eid)return false;
+    if(this.seenEids.has(msg.eid))return true;
+    this.seenEids.add(msg.eid);
+    if(this.seenEids.size>600){
+      const it=this.seenEids.values();
+      for(let i=0;i<200;i++)this.seenEids.delete(it.next().value);
+    }
+    return false;
+  },
+  /* host side: recompute the shadow from join order. Only when
+     EVERY player supports it — one old-version kaiju and the city
+     falls back to classic migration, no half-shadow. */
+  refreshShadow(){
+    if(!this.isHost)return;
+    const next=this.allShadowCapable()?(this.joinOrder[1]||null):null;
+    const changed=next!==this.shadowId;
+    this.shadowId=next;
+    if(changed)this.shadowReadyId=null;
+    if(next&&this.shadowReadyId!==next&&this.handlers.onShadowAssigned)
+      this.handlers.onShadowAssigned(next);
+    this.broadcast(Object.assign({t:'shadowAssign',
+      joinOrder:this.joinOrder.slice()},this.hostMeta()));
+    if(this.handlers.onShadowChange)
+      this.handlers.onShadowChange(this.shadowId,this.shadowReadyId);
+  },
+  adoptMeta(msg){
+    if(!msg)return;
+    if(msg.peerIds)Object.assign(this.peerIds,msg.peerIds);
+    if(msg.versions)Object.assign(this.versions,msg.versions);
+    if(msg.hostId)this.hostId=msg.hostId;
+    if('shadowId' in msg){
+      const changed=msg.shadowId!==this.shadowId;
+      this.shadowId=msg.shadowId||null;
+      if('shadowReadyId' in msg)this.shadowReadyId=msg.shadowReadyId||null;
+      if(changed){
+        if(this.shadowConn&&this.shadowId!==this.profile.id){
+          /* old shadow link is useless now unless it IS the new one */
+          const wantPeer=this.peerIds[this.shadowId];
+          if(!wantPeer||this.shadowConn.peer!==wantPeer){
+            try{this.shadowConn.close();}catch(e){}
+            this.shadowConn=null;
+          }
+        }
+        this.ensureShadowConn();
+        if(this.handlers.onShadowChange)
+          this.handlers.onShadowChange(this.shadowId,this.shadowReadyId);
+      }
+    }
+  },
   onGuestData(conn,msg){
     if(!msg||!msg.t)return;
+    /* a promoted shadow announcing itself to a still-standing old
+       primary (split-brain): higher epoch wins, loser steps down */
+    if(msg.t==='hostAnnounce'||msg.t==='stepDown'){
+      this.maybeStepDown(msg,conn);return;
+    }
+    if(msg.t==='snap'){
+      /* authoritative snapshots only ever flow host -> guest; one
+         arriving here means another primary exists */
+      this.maybeStepDown(msg,conn);return;
+    }
     if(msg.t==='join'&&msg.profile){
+      if(!this.isHost){
+        /* I am the shadow (or a plain guest): a joiner reached my
+           peer id by mistake — point them at the primary. The real
+           entry path is the deterministic city id. */
+        try{conn.send({t:'redirect',hostPeerId:this.peerIds[this.hostId]||null});}catch(e){}
+        return;
+      }
       const inside=[this.profile&&this.profile.species,
         ...[...this.conns.values()].map(r=>r.profile&&r.profile.species)];
       if(!versionCompatible(msg.version)||
@@ -577,27 +759,61 @@ const CityLink={
         return;
       }
       this.conns.set(msg.profile.id,{conn,profile:msg.profile,lastSeen:Date.now()});
+      this.peerIds[msg.profile.id]=conn.peer;
+      this.versions[msg.profile.id]=msg.gameVersion||'0.0.0';
       if(this.handlers.onJoin)this.handlers.onJoin(msg.profile,conn);
       return;
     }
+    if(msg.t==='shadowHello'&&msg.id){
+      /* a guest's second link, to me as shadow (or, after promotion,
+         a guest re-helloing the new primary) */
+      this.shadowConns.set(msg.id,{conn,profile:msg.profile||null,lastSeen:Date.now()});
+      this.peerIds[msg.id]=conn.peer;
+      if(msg.gameVersion)this.versions[msg.id]=msg.gameVersion;
+      if(this.isHost&&!this.conns.has(msg.id)&&msg.profile){
+        /* promoted before this guest's join reached me: adopt the
+           link as a host link so snapshots reach them */
+        this.conns.set(msg.id,{conn,profile:msg.profile,lastSeen:Date.now()});
+        if(this.handlers.onJoin)this.handlers.onJoin(msg.profile,conn);
+      }
+      return;
+    }
     for(const rec of this.conns.values())if(rec.conn===conn)rec.lastSeen=Date.now();
+    for(const rec of this.shadowConns.values())if(rec.conn===conn)rec.lastSeen=Date.now();
     if(msg.t==='input'){
-      if(this.handlers.onInput)this.handlers.onInput(msg.id,msg.input);
+      if(this.isHost){if(this.handlers.onInput)this.handlers.onInput(msg.id,msg.input);}
+      else this.shadowInputs[msg.id]=msg.input; /* hot copy: latest input */
     }else if(msg.t==='action'){
-      if(this.handlers.onAction)this.handlers.onAction(msg.id,msg.action);
+      if(this.isHost){if(this.handlers.onAction)this.handlers.onAction(msg.id,msg.action);}
+      else if(msg.aid&&!this.seenActions.has(msg.aid)){
+        this.seenActions.add(msg.aid);
+        this.shadowActions.push({id:msg.id,action:msg.action,at:msg.at||Date.now()});
+        if(this.shadowActions.length>40)this.shadowActions.shift();
+      }
+    }else if(msg.t==='shadowPing'){
+      try{conn.send({t:'shadowPong',epoch:this.epoch});}catch(e){}
+    }else if(msg.t==='shadowReady'&&this.isHost){
+      if(msg.id===this.shadowId&&this.shadowReadyId!==msg.id){
+        this.shadowReadyId=msg.id;
+        this.broadcast(Object.assign({t:'shadowAssign',
+          joinOrder:this.joinOrder.slice()},this.hostMeta()));
+        if(this.handlers.onShadowChange)
+          this.handlers.onShadowChange(this.shadowId,this.shadowReadyId);
+      }
     }else if(msg.t==='bye'){
       this.dropGuest(conn,true);
     }
   },
-  /* A guest whose connection drops without a 'bye' (crash, blip, or a
-     migration probe) keeps their kaiju for a grace period, so a quick
-     reconnect resumes with the same position/HP instead of respawning. */
   dropGuest(conn,immediate){
+    for(const[id,rec]of this.shadowConns)if(rec.conn===conn){
+      this.shadowConns.delete(id);delete this.shadowInputs[id];
+    }
     for(const[id,rec]of this.conns)if(rec.conn===conn){
       if(immediate||!this.isHost){
         this.conns.delete(id);
         if(this.handlers.onLeave)this.handlers.onLeave(id);
       }else{
+        /* grace period: a blip reconnect resumes the same kaiju */
         setTimeout(()=>{
           const cur=this.conns.get(id);
           if(cur&&cur.conn===conn){
@@ -608,8 +824,146 @@ const CityLink={
       }
     }
   },
+  /* messages from the shadow link (guest side). Normally just
+     pongs; on promotion the shadow announces itself here and the
+     guest switches primary WITHOUT reconnecting. */
+  onShadowData(msg,conn){
+    if(!msg||!msg.t)return;
+    this.lastShadowMsgAt=Date.now();
+    if(msg.t==='shadowPong')return;
+    if(msg.t==='hostAnnounce'){this.acceptNewHost(msg,conn);return;}
+    if(msg.t==='snap'||msg.t==='welcome'||msg.t==='standby'){
+      /* the shadow already promoted and is broadcasting: switch */
+      if((msg.epoch||0)>this.epoch)this.acceptNewHost(
+        Object.assign({},msg,{hostId:msg.hostId||this.shadowId}),conn);
+      if(this.conn===conn)this.onHostData(msg,conn);
+      return;
+    }
+    if(this.conn===conn)this.onHostData(msg,conn);
+  },
+  acceptNewHost(msg,conn){
+    if(this.isHost){this.maybeStepDown(msg,conn);return;}
+    if((msg.epoch||0)<this.epoch)return; /* stale announcement */
+    if((msg.epoch||0)===this.epoch&&this.hostId&&msg.hostId&&
+       msg.hostId!==this.hostId){
+      /* equal epoch: earlier join order wins */
+      const mine=this.joinOrder.indexOf(this.hostId);
+      const theirs=this.joinOrder.indexOf(msg.hostId);
+      if(mine>=0&&theirs>=0&&mine<theirs){
+        try{conn.send({t:'stepDown',epoch:this.epoch,hostId:this.hostId,
+          joinOrder:this.joinOrder.slice(),peerIds:this.peerIds});}catch(e){}
+        return;
+      }
+    }
+    const oldConn=this.conn;
+    this.epoch=msg.epoch||this.epoch+1;
+    this.lastSnapSeq=-1;
+    this.hostId=msg.hostId||this.shadowId;
+    if(msg.joinOrder&&msg.joinOrder.length)this.joinOrder=msg.joinOrder.slice();
+    this.conn=conn;
+    if(this.shadowConn===conn)this.shadowConn=null;
+    this.lastHostMsgAt=Date.now();
+    this.awaitingShadowSince=0;
+    this.migrating=false;this.migGen++;
+    if(this.migOldPeer&&this.migOldPeer!==this.peer){
+      try{this.migOldPeer.destroy();}catch(e){}
+    }
+    this.migOldPeer=null;this.migOldConn=null;
+    if(oldConn&&oldConn!==conn){try{oldConn.close();}catch(e){}}
+    this.adoptMeta(msg);
+    this.resolveProof('welcome');
+    if(this.handlers.onMigrating)this.handlers.onMigrating(false);
+    if(this.handlers.onHostAnnounce)
+      this.handlers.onHostAnnounce(this.hostId,msg.hostName||null);
+    this.ensureShadowConn();
+  },
+  /* I thought I was primary, but a newer epoch exists: step down,
+     rejoin the winner as a guest, keep playing. */
+  maybeStepDown(msg,conn){
+    if(!this.isHost)return;
+    const theirEpoch=msg.epoch||0;
+    if(theirEpoch<this.epoch||
+       (theirEpoch===this.epoch&&msg.hostId&&
+        this.joinOrder.indexOf(this.profile.id)>=0&&
+        this.joinOrder.indexOf(msg.hostId)>this.joinOrder.indexOf(this.profile.id))){
+      try{conn.send({t:'stepDown',epoch:this.epoch,hostId:this.profile.id,
+        joinOrder:this.joinOrder.slice(),peerIds:this.peerIds,
+        versions:this.versions,shadowId:this.shadowId});}catch(e){}
+      return;
+    }
+    if(theirEpoch===this.epoch&&msg.hostId===this.profile.id)return;
+    const winnerId=msg.hostId||null;
+    this.isHost=false;
+    this.epoch=Math.max(this.epoch,theirEpoch);
+    this.lastSnapSeq=-1;
+    this.hostId=winnerId;
+    if(msg.joinOrder&&msg.joinOrder.length)this.joinOrder=msg.joinOrder.slice();
+    this.adoptMeta(msg);
+    /* release the deterministic city id so the winner can claim it;
+       my own peer (mesh links) stays alive */
+    if(this.cityPeer&&this.cityPeer!==this.peer){
+      try{this.cityPeer.destroy();}catch(e){}
+    }else if(this.cityPeer===this.peer){
+      /* I held the city id on my only peer: I must let it go and
+         take a fresh random peer to rejoin as a guest */
+      const old=this.peer;
+      this.peer=null;this.conn=null;
+      try{old.destroy();}catch(e){}
+      this.rejoinAsGuest(winnerId);
+      if(this.handlers.onStepDown)this.handlers.onStepDown(msg);
+      return;
+    }
+    this.cityPeer=null;
+    this.conns=new Map();
+    if(this.handlers.onStepDown)this.handlers.onStepDown(msg);
+    /* rejoin the winner over the link they announced on, if it is
+       a direct guest->host link; otherwise connect to their peer */
+    if(conn&&conn.open){
+      this.conn=conn;this.lastHostMsgAt=Date.now();
+      conn.on('data',m=>this.onHostData(m,conn));
+      try{conn.send({t:'join',version:WIRE_VERSION,gameVersion:GAME_VERSION,
+        profile:Presence.publicProfile()});}catch(e){}
+    }else this.rejoinAsGuest(winnerId);
+    this.ensureShadowConn();
+  },
+  async rejoinAsGuest(winnerId){
+    try{
+      if(!this.peer){
+        this.peer=await randomPeer(6000);
+        this.peer.on('error',()=>{});
+        this.acceptConnections(this.peer);
+        this.peerIds[this.profile.id]=this.peer.id;
+      }
+      const target=(winnerId&&this.peerIds[winnerId])||cityPeerId(this.cityKey);
+      const conn=await connectTo(this.peer,target,6000);
+      if(this.leaving)return;
+      this.conn=conn;this.lastHostMsgAt=Date.now();
+      conn.on('data',m=>this.onHostData(m,conn));
+      conn.on('close',()=>{if(this.conn===conn)this.onHostGone();});
+      conn.on('error',()=>{if(this.conn===conn)this.onHostGone();});
+      conn.send({t:'join',version:WIRE_VERSION,gameVersion:GAME_VERSION,
+        profile:Presence.publicProfile()});
+      this.ensureShadowConn();
+    }catch(e){
+      /* winner unreachable: classic migration will sort it out */
+      this.guestLive=true;this.onHostGone();
+    }
+  },
   onHostData(msg,conn){
     if(!msg||!msg.t)return;
+    if(msg.t==='shadowPong'){this.lastHostMsgAt=Date.now();return;}
+    if(msg.t==='hostAnnounce'){this.acceptNewHost(msg,conn);return;}
+    if(msg.t==='stepDown'){this.maybeStepDown(msg,conn);return;}
+    if(msg.t==='redirect')return;
+    /* stale primary still talking after a promotion: ignore its
+       state and tell it to step down (split-brain resolution) */
+    if((msg.epoch||0)<this.epoch&&
+       ['snap','welcome','standby','shadowAssign'].includes(msg.t)){
+      try{conn.send({t:'stepDown',epoch:this.epoch,hostId:this.hostId,
+        joinOrder:this.joinOrder.slice(),peerIds:this.peerIds,
+        versions:this.versions,shadowId:this.shadowId});}catch(e){}
+      return;
+    }
     this.lastHostMsgAt=Date.now();
     const fromOldHost=this.migrating&&msg.joinOrder&&
       msg.joinOrder[0]===this.oldHostId;
@@ -622,31 +976,135 @@ const CityLink={
       this.resolveProof('version');
       return;
     }
+    if(this.seenEvent(msg))return; /* DP/toast/eject: never twice */
     if(msg.t==='welcome'){
       this.joinOrder=msg.joinOrder||this.joinOrder;
+      if(msg.epoch)this.epoch=Math.max(this.epoch,msg.epoch);
+      this.adoptMeta(msg);
       this.guestLive=true;this.resolveProof('welcome');
-      if(fromOldHost)return; /* dying/zombie host: not our new host */
+      if(fromOldHost)return;
       if(this.migrating)this.completeMigration();
       if(this.handlers.onWelcome)this.handlers.onWelcome(msg);
+      this.ensureShadowConn();
     }else if(msg.t==='full'){
       this.resolveProof('full');
       if(this.handlers.onFull)this.handlers.onFull(msg);
     }else if(msg.t==='snap'){
+      /* sequence dedupe within an epoch */
+      if(msg.epoch===this.epoch&&msg.seq!=null&&msg.seq<=this.lastSnapSeq)return;
+      if(msg.epoch&&msg.epoch>this.epoch){this.epoch=msg.epoch;this.lastSnapSeq=-1;}
+      if(msg.seq!=null)this.lastSnapSeq=msg.seq;
+      this.lastSnapAt=Date.now();
       this.joinOrder=msg.joinOrder||this.joinOrder;
+      this.adoptMeta(msg);
       this.guestLive=true;this.resolveProof('snap');
       if(this.migrating&&!fromOldHost&&msg.joinOrder&&
          msg.joinOrder[0]!==this.oldHostId)this.completeMigration();
       if(this.handlers.onSnapshot)this.handlers.onSnapshot(msg);
     }else if(msg.t==='standby'){
       this.standby=msg.state;this.joinOrder=msg.joinOrder||this.joinOrder;
-    }else if(msg.t==='migrate'){
+      this.shadowStandbyAt=Date.now();
+      this.adoptMeta(msg);
+      if(this.isShadow){
+        /* hot copy: merge the full state, then tell the primary
+           this shadow is ready to take over instantly */
+        if(this.handlers.onStandby)this.handlers.onStandby(msg.state);
+        if(this.conn&&this.conn.open){
+          try{this.conn.send({t:'shadowReady',id:this.profile.id,
+            epoch:this.epoch});}catch(e){}
+        }
+      }
+    }else if(msg.t==='shadowAssign'){
+      this.joinOrder=msg.joinOrder||this.joinOrder;
+      this.adoptMeta(msg);
+      if(this.isShadow&&this.shadowStandbyAt&&this.conn&&this.conn.open){
+        try{this.conn.send({t:'shadowReady',id:this.profile.id,
+          epoch:this.epoch});}catch(e){}
+      }
+      if(this.handlers.onShadowChange)
+        this.handlers.onShadowChange(this.shadowId,this.shadowReadyId);
+    }else if(msg.t==='handover'){
+      /* graceful handover: I am the shadow, promote NOW */
       this.standby=msg.state;this.joinOrder=msg.joinOrder||this.joinOrder;
-      this.startMigration('graceful',true);
+      this.promoteShadow('handover',msg);
     }else if(msg.t==='hostLeaving'){
       if(msg.state)this.standby=msg.state;
       this.joinOrder=msg.joinOrder||this.joinOrder;
-      this.startMigration('graceful',false);
+      this.adoptMeta(msg);
+      if(msg.shadowId&&msg.shadowId!==this.profile.id){
+        /* shadow is promoting: just wait for its announcement on
+           the link I already hold — no reconnect, no pill */
+        this.awaitingShadowSince=Date.now();
+        this.ensureShadowConn();
+      }else this.startMigration('graceful',false);
+    }else if(msg.t==='migrate'){
+      this.standby=msg.state;this.joinOrder=msg.joinOrder||this.joinOrder;
+      this.startMigration('graceful',true);
     }else if(this.handlers.onEvent)this.handlers.onEvent(msg);
+  },
+  /* SHADOW PROMOTION: become primary over the links I already hold.
+     Guests keep their connections; I announce, assign the next
+     shadow, and claim the city id in the background for joiners. */
+  promoteShadow(reason,msg){
+    if(this.leaving||this.isHost)return false;
+    const oldHostId=(msg&&msg.fromId)||this.hostId||this.joinOrder[0];
+    this.epoch=Math.max(this.epoch,(msg&&msg.epoch)||0)+1;
+    this.lastSnapSeq=-1;this.snapSeq=0;
+    const order=[this.profile.id].concat(
+      this.joinOrder.filter(id=>id!==oldHostId&&id!==this.profile.id));
+    this.joinOrder=order;
+    this.hostId=this.profile.id;
+    this.isHost=true;this.migrating=false;this.migGen++;
+    this.awaitingShadowSince=0;this.promotedAt=Date.now();
+    /* guest links I held as shadow become my host links */
+    this.conns=new Map();
+    for(const[id,rec]of this.shadowConns){
+      if(id===oldHostId)continue;
+      this.conns.set(id,rec);
+    }
+    const oldConn=this.conn;this.conn=null;
+    this.peerIds[this.profile.id]=this.peer?this.peer.id:this.peerIds[this.profile.id];
+    this.versions[this.profile.id]=GAME_VERSION;
+    if(this.handlers.onMigrating)this.handlers.onMigrating(false);
+    if(this.handlers.onBecomeHost)
+      this.handlers.onBecomeHost(this.standby,
+        {joinOrder:order.slice(),oldHostId,epoch:this.epoch,viaShadow:true,reason});
+    /* next in join order becomes the new shadow (full state first,
+       then it answers shadowReady and is hot) */
+    this.refreshShadow();
+    this.broadcast(Object.assign({t:'hostAnnounce',
+      hostName:this.profile.name,joinOrder:order.slice()},this.hostMeta()));
+    /* tell the old primary (if it is somehow still there) to step
+       down, then drop that link */
+    if(oldConn&&oldConn.open){
+      try{oldConn.send({t:'stepDown',epoch:this.epoch,hostId:this.profile.id,
+        joinOrder:order.slice(),peerIds:this.peerIds,
+        versions:this.versions,shadowId:this.shadowId});}catch(e){}
+      setTimeout(()=>{try{oldConn.close();}catch(e){}},600);
+    }
+    this.claimCityIdLoop();
+    return true;
+  },
+  /* background: claim the deterministic city id so new joiners find
+     me. Existing players never wait for this. */
+  claimCityIdLoop(){
+    clearTimeout(this.claimTimer);
+    let tries=0;
+    const attempt=async()=>{
+      if(this.leaving||!this.isHost||this.cityPeer)return;
+      tries++;
+      try{
+        const peer=await claimPeer(cityPeerId(this.cityKey),3500);
+        if(this.leaving||!this.isHost){try{peer.destroy();}catch(e){}return;}
+        this.cityPeer=peer;
+        this.acceptConnections(peer);
+        netLog('shadow host claimed city id after',tries,'tries');
+      }catch(e){
+        if(tries<40&&!this.leaving&&this.isHost)
+          this.claimTimer=setTimeout(attempt,900);
+      }
+    };
+    this.claimTimer=setTimeout(attempt,250);
   },
   completeMigration(){
     this.migrating=false;this.migGen++;
@@ -673,6 +1131,16 @@ const CityLink={
   },
   onHostGone(){
     if(this.leaving||this.isHost||this.migrating||!this.guestLive)return;
+    if(this.isShadow){
+      /* primary link dropped: I am hot, promote immediately */
+      this.promoteShadow('lost',null);return;
+    }
+    if(this.shadowId&&this.shadowConn&&this.shadowConn.open){
+      /* shadow should announce within a blink; watchdog escalates
+         to classic migration if it never does */
+      if(!this.awaitingShadowSince)this.awaitingShadowSince=Date.now();
+      return;
+    }
     const remaining=this.joinOrder.filter(id=>id!==this.joinOrder[0]);
     this.startMigration('lost',remaining[0]===this.profile.id);
   },
@@ -680,7 +1148,6 @@ const CityLink={
     return this.leaving||migGen!==this.migGen||!this.migrating;
   },
   cancelMigration(){
-    /* the old host came back (e.g. its tab was hidden): stay its guest */
     this.migrating=false;this.migGen++;
     if(this.migOldPeer&&this.migOldPeer!==this.peer){
       this.destroyGuestPeer();
@@ -701,20 +1168,31 @@ const CityLink={
         const peer=await claimPeer(cityPeerId(this.cityKey),4000);
         if(this.migCancelled(migGen)){try{peer.destroy();}catch(e){}return;}
         const oldPeer=this.migOldPeer;
+        const oldHostId=this.oldHostId;
         this.migrating=false;this.migGen++;
-        this.setupHost(peer);
-        if(oldPeer&&oldPeer!==peer){try{oldPeer.destroy();}catch(e){}}
+        this.epoch=this.epoch+1;this.snapSeq=0;
+        this.setupHost(peer,true);
+        this.conns=new Map();
+        for(const[id,rec]of this.shadowConns)
+          if(id!==oldHostId)this.conns.set(id,rec);
+        if(oldPeer&&oldPeer!==peer&&oldPeer!==this.peer){
+          /* keep my mesh peer if it differs from the claimed peer:
+             guests may already hold shadow links to it */
+          if(!this.shadowConns.size){try{oldPeer.destroy();}catch(e){}}
+          else this.meshPeer=oldPeer;
+        }
         this.migOldPeer=null;this.migOldConn=null;
         if(this.handlers.onMigrating)this.handlers.onMigrating(false);
-        if(this.handlers.onBecomeHost)this.handlers.onBecomeHost(this.standby);
+        if(this.handlers.onBecomeHost)this.handlers.onBecomeHost(this.standby,
+          {oldHostId,epoch:this.epoch,viaShadow:false,reason});
+        this.refreshShadow();
+        this.broadcast(Object.assign({t:'hostAnnounce',
+          hostName:this.profile.name,joinOrder:this.joinOrder.slice()},
+          this.hostMeta()));
         return;
       }catch(e){
         attempt++;
         if(e.type==='unavailable-id'&&attempt>=3&&!this.migCancelled(migGen)){
-          /* Somebody holds the id. If it is a legitimate new host
-             (we were too slow), join them; if it is the old host
-             still releasing it, keep claiming. Never just join the
-             dying host and call it done — that was the freeze. */
           if(await this.probeExistingHost(migGen))return;
         }
         await sleep(backoff[Math.min(attempt-1,backoff.length-1)]);
@@ -726,32 +1204,30 @@ const CityLink={
     const ok=await this.connectAsGuest(3000);
     if(!ok||this.migCancelled(migGen))return false;
     const proof=await this.waitProof(2500);
-    if(!this.migrating)return true; /* welcome/snap completed it */
+    if(!this.migrating)return true;
     if(proof&&this.joinOrder[0]!==this.oldHostId){
       this.completeMigration();return true;
     }
-    this.destroyGuestPeer(); /* old host still holding the id */
+    this.destroyGuestPeer();
     return false;
   },
   async reconnectGuestLoop(migGen,reason){
     const remaining=this.joinOrder.filter(id=>id!==this.oldHostId);
     const rank=Math.max(0,remaining.indexOf(this.profile.id));
     const started=Date.now(),deadline=started+25000;
-    await sleep(600+rank*400); /* give the successor a head start */
+    await sleep(600+rank*400);
     while(Date.now()<deadline&&!this.migCancelled(migGen)){
       if(reason==='lost'&&this.hostResumed){this.cancelMigration();return;}
       const ok=await this.connectAsGuest(3500);
       if(this.migCancelled(migGen))return;
       if(ok){
         const proof=await this.waitProof(2500);
-        if(!this.migrating)return; /* welcome/snap completed it */
+        if(!this.migrating)return;
         if(proof&&this.joinOrder[0]!==this.oldHostId){
           this.completeMigration();return;
         }
-        this.destroyGuestPeer(); /* old host, or nobody answered */
+        this.destroyGuestPeer();
       }
-      /* If the successor never claims (they crashed too), the next
-         player in line escalates and claims the city themselves. */
       if(Date.now()-started>7000+rank*7000&&rank<=2){
         this.migSuccessor=true;
         this.claimHostAfterMigration(migGen,reason);
@@ -768,38 +1244,73 @@ const CityLink={
     else if(this.handlers.onStatus)
       this.handlers.onStatus('😖 Lost the city host. Leave and enter again, please.');
   },
-  /* Heartbeat watchdog: host snapshots arrive ~10x/sec and guest input
-     ~15x/sec, so silence means trouble long before WebRTC notices. */
+  /* heartbeat ping/pong every 500ms: shadow<->primary, and each
+     guest pings the shadow so a dead shadow link is noticed and
+     re-established before it is ever needed */
+  startPing(){
+    clearInterval(this.pingTimer);
+    this.pingTimer=setInterval(()=>{
+      if(this.leaving)return;
+      if(!this.isHost&&this.conn&&this.conn.open&&this.isShadow){
+        try{this.conn.send({t:'shadowPing',id:this.profile.id});}catch(e){}
+      }
+      if(!this.isHost&&this.shadowId&&this.shadowId!==this.profile.id){
+        if(this.shadowConn&&this.shadowConn.open){
+          try{this.shadowConn.send({t:'shadowPing',id:this.profile.id});}catch(e){}
+          if(Date.now()-this.lastShadowMsgAt>4000){
+            try{this.shadowConn.close();}catch(e){}
+            this.shadowConn=null;this.ensureShadowConn();
+          }
+        }else this.ensureShadowConn();
+      }
+    },500);
+  },
+  /* Watchdog. Snapshots arrive ~10/sec, so silence is meaningful:
+     shadow promotes after ~1.4s of primary silence; guests wait
+     briefly for the shadow's announcement, then fall back to
+     classic migration. Hidden tabs are excused (their own timers
+     were asleep, not the host). */
   startWatchdog(){
     clearInterval(this.watchdog);
     this.watchdog=setInterval(()=>{
       if(this.leaving)return;
       const now=Date.now();
+      const hidden=typeof document!=='undefined'&&document.hidden;
       if(this.isHost){
         for(const rec of[...this.conns.values()])
           if(now-(rec.lastSeen||0)>20000){
             try{rec.conn.close();}catch(e){}
             this.dropGuest(rec.conn);
           }
-      }else if(this.guestLive&&!this.migrating&&this.conn){
-        if(typeof document!=='undefined'&&document.hidden){
-          this.lastHostMsgAt=now; /* our own tab was asleep, not the host */
-        }else if(now-this.lastHostMsgAt>4000){
+      }else if(this.guestLive&&!this.migrating){
+        if(hidden){this.lastHostMsgAt=now;return;}
+        const silent=now-this.lastHostMsgAt;
+        if(this.isShadow){
+          if(silent>1400)this.promoteShadow('silent',null);
+        }else if(this.shadowId&&this.shadowConn&&this.shadowConn.open){
+          if(silent>1400&&!this.awaitingShadowSince)
+            this.awaitingShadowSince=now;
+          if(this.awaitingShadowSince&&now-this.awaitingShadowSince>3500){
+            /* shadow never announced (it died too): classic path */
+            this.awaitingShadowSince=0;
+            const remaining=this.joinOrder.filter(id=>id!==this.joinOrder[0]);
+            this.startMigration('lost',remaining[0]===this.profile.id);
+          }
+        }else if(silent>4000){
           this.onHostGone();
         }
       }
-    },500);
+    },250);
   },
-  /* host -> all guests */
   broadcast(msg){
     if(!this.isHost)return;
+    this.stamp(msg);
     for(const rec of this.conns.values()){try{rec.conn.send(msg);}catch(e){}}
   },
   sendTo(id,msg){
     const rec=this.conns.get(id);
-    if(rec){try{rec.conn.send(msg);}catch(e){}}
+    if(rec){this.stamp(msg);try{rec.conn.send(msg);}catch(e){}}
   },
-  /* host: turn a joiner away (city full) and drop their link cleanly */
   rejectGuest(id,reason){
     const rec=this.conns.get(id);
     if(!rec)return;
@@ -807,43 +1318,82 @@ const CityLink={
     this.conns.delete(id);
     setTimeout(()=>{try{rec.conn.close();}catch(e){}},350);
   },
-  /* guest -> host */
+  /* guest -> BOTH hosts: primary decides, shadow keeps the input
+     hot so movement continues the instant it promotes */
   sendInput(input){
-    if(this.conn&&this.conn.open){try{this.conn.send({t:'input',id:this.profile.id,input});}catch(e){}}
+    const msg={t:'input',id:this.profile.id,input};
+    if(this.conn&&this.conn.open){try{this.conn.send(msg);}catch(e){}}
+    if(this.shadowConn&&this.shadowConn.open){
+      try{this.shadowConn.send(msg);}catch(e){}}
   },
   sendAction(action){
-    if(this.conn&&this.conn.open){try{this.conn.send({t:'action',id:this.profile.id,action});}catch(e){}}
+    const msg={t:'action',id:this.profile.id,action,
+      aid:this.profile.id+':'+(++this.actionSeq),at:Date.now()};
+    if(this.conn&&this.conn.open){try{this.conn.send(msg);}catch(e){}}
+    if(this.shadowConn&&this.shadowConn.open){
+      try{this.shadowConn.send(msg);}catch(e){}}
   },
-  /* Graceful leave. Host: hand the final state to the next connected
-     player (successor), tell everyone else who is taking over. The
-     same path serves leave-at-edge and host death respawn. */
+  /* Graceful leave. Host with a shadow: one handover message, the
+     shadow promotes instantly and guests switch links in place.
+     Host without a shadow (solo/old-version city): classic migrate
+     messages. Guest: bye to primary AND shadow. */
   async leave(stateForSuccessor){
     this.leaving=true;this.gen++;this.migGen++;this.migrating=false;
     clearInterval(this.watchdog);this.watchdog=null;
+    clearInterval(this.pingTimer);this.pingTimer=null;
+    clearTimeout(this.claimTimer);this.claimTimer=null;
     if(this.handlers.onMigrating)this.handlers.onMigrating(false);
     if(this.isHost&&this.conns.size){
       const aliveOrder=[this.profile.id].concat(
         this.joinOrder.slice(1).filter(id=>this.conns.has(id)));
-      const successorId=aliveOrder[1];
-      for(const[id,rec]of this.conns){
-        try{
-          if(id===successorId)rec.conn.send({t:'migrate',state:stateForSuccessor,joinOrder:aliveOrder});
-          else rec.conn.send({t:'hostLeaving',state:stateForSuccessor,joinOrder:aliveOrder});
-        }catch(e){}
+      const shadowId=(this.shadowId&&this.conns.has(this.shadowId))
+        ?this.shadowId:null;
+      if(shadowId){
+        for(const[id,rec]of this.conns){
+          try{
+            if(id===shadowId)rec.conn.send({t:'handover',
+              state:stateForSuccessor,joinOrder:aliveOrder,
+              epoch:this.epoch,fromId:this.profile.id,
+              peerIds:this.peerIds,versions:this.versions});
+            else rec.conn.send({t:'hostLeaving',state:stateForSuccessor,
+              joinOrder:aliveOrder,epoch:this.epoch,shadowId,
+              peerIds:this.peerIds,versions:this.versions});
+          }catch(e){}
+        }
+        await sleep(300);
+      }else{
+        const successorId=aliveOrder[1];
+        for(const[id,rec]of this.conns){
+          try{
+            if(id===successorId)rec.conn.send({t:'migrate',state:stateForSuccessor,joinOrder:aliveOrder});
+            else rec.conn.send({t:'hostLeaving',state:stateForSuccessor,joinOrder:aliveOrder});
+          }catch(e){}
+        }
+        await sleep(450);
       }
-      await sleep(450);
-    }else if(this.conn&&this.conn.open){
-      try{this.conn.send({t:'bye',id:this.profile.id});}catch(e){}
+    }else if(!this.isHost){
+      if(this.conn&&this.conn.open){
+        try{this.conn.send({t:'bye',id:this.profile.id});}catch(e){}
+      }
+      if(this.shadowConn&&this.shadowConn.open){
+        try{this.shadowConn.send({t:'bye',id:this.profile.id});}catch(e){}
+      }
       await sleep(150);
     }
     try{if(this.peer)this.peer.destroy();}catch(e){}
+    if(this.cityPeer&&this.cityPeer!==this.peer){
+      try{this.cityPeer.destroy();}catch(e){}
+    }
+    if(this.meshPeer){try{this.meshPeer.destroy();}catch(e){}this.meshPeer=null;}
     if(this.migOldPeer&&this.migOldPeer!==this.peer){
       try{this.migOldPeer.destroy();}catch(e){}
     }
-    this.peer=null;this.conn=null;this.conns=new Map();this.isHost=false;
+    this.peer=null;this.cityPeer=null;this.conn=null;this.shadowConn=null;
+    this.conns=new Map();this.shadowConns=new Map();this.isHost=false;
     this.guestLive=false;this.migOldPeer=null;this.migOldConn=null;
   }
 };
+
 
 /* ================= PERMANENT WORLD API (v1.2.0 flexible config) =================
    A tiny Cloudflare Worker + D1 database remembers the world:
