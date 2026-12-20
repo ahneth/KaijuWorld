@@ -1,4 +1,4 @@
-/* Kaiju World v1.3.0 — landmarks.js: landmark models */
+/* Kaiju World v1.5.1 — landmarks.js: landmark models */
 "use strict";
 function beacon(parent,x,y,z,color){
   const m=sph(parent,color,x,y,z,7);
@@ -588,74 +588,556 @@ function buildLandmarkTop(g,b){
       cyl(g,'#b0bec5',-72,112,34,17,17,20,0,0,0,16,.55,.3);    /* water tower */
       cone(g,'#78909c',-72,128,34,19,14,0,0,0,16,.6);
       break;}
-    /* ===== MELBOURNE ===== */
-    case 'eureka':{
-      box(g,'#8d99ae',0,10,0,130,20,110);
-      const body=box(g,'#3d5a80',0,150,0,74,280,64,0,0,0,.3,.3);
-      for(let i=0;i<7;i++)box(g,'rgba(255,255,255,.8)',0,36+i*38,33,66,3,3,.3);
-      box(g,'#f6c453',0,292,0,80,26,70,.35,.4);            /* gold crown */
-      box(g,'#e64a19',0,258,34,52,16,4);                    /* red stripe */
-      cyl(g,'#eceff1',0,322,0,2.4,5,38,0,0,0,10,.4,.4);
-      beacon(g,0,346,0,'#ffd54f');
+    /* ===== SYDNEY ===== */
+    case 'operahouse':{
+      /* podium steps on Bennelong Point, then the white sails: two
+         rows of flattened, leaning shell cones, tallest at the back */
+      box(g,'#d8c8a4',0,14,0,250,28,170);
+      box(g,'#e8dcc0',0,36,0,226,18,150);
+      box(g,'#cbbfa5',0,52,0,200,16,128);
+      const sail=(x,z,h,r,lean)=>{
+        const sh=cone(g,'#f7f2e4',x,58+h/2,z,r,h,lean,0,0,20,.5);
+        sh.scale.z=.3;
+        const glass=cone(g,'#5d7a8a',x,58+h*.34,z+r*.16,r*.62,h*.68,lean,0,0,16,.3);
+        glass.scale.z=.22;
+      };
+      sail(-58,-34,132,52,-.16);sail(-58,2,104,44,-.2);sail(-58,34,76,36,-.24);
+      sail(52,-34,118,48,-.16);sail(52,2,92,40,-.2);sail(52,34,66,32,-.24);
+      sail(-4,52,52,28,-.26);                              /* Bennelong restaurant sail */
+      for(let i=0;i<5;i++)sph(g,'#66bb6a',-104+i*52,20,86,13,16,13,.85);
       break;}
-    case 'flinders':{
-      box(g,'#f2c14e',0,42,0,270,84,66);                    /* long yellow station */
-      const roof=cone(g,'#7a8a6a',0,102,0,150,38,0,Math.PI/4,0,4,.7);
-      roof.scale.z=.3;
-      for(let i=-5;i<=5;i++)box(g,'#4a4238',i*23,42,34,14,52,4);
-      cyl(g,'#f2c14e',-92,96,0,30,34,58,0,0,0,20,.6);       /* dome */
-      dome(g,'#7a8a6a',-92,132,0,32,34,.6);
-      sph(g,'#ffd54f',-92,170,0,6,.35);
-      box(g,'#f2c14e',92,92,0,44,104,52);                    /* clock tower */
-      clockFace(g,92,122,27,16);
-      cone(g,'#7a8a6a',92,160,0,34,36,0,Math.PI/4,0,4,.65);
+    case 'harbourbridge':{
+      /* the big steel arch ('coat hanger'): deck, twin arch ribs with
+         hangers, granite pylons at both ends, flags on top */
+      const steel='#607d8b';
+      box(g,'#546e7a',0,52,0,300,13,58);                   /* deck */
+      box(g,'#37474f',0,60,0,300,4,44);
+      for(const sx of[-1,1]){                              /* pylons */
+        box(g,'#d8c8a4',sx*138,52,0,42,104,66);
+        box(g,'#cbbfa5',sx*138,110,0,48,14,72);
+        sph(g,'#ffd54f',sx*138,124,0,7,.35);
+      }
+      for(const zz of[-27,27]){
+        let px=-128,py=58;
+        for(let i=1;i<=16;i++){
+          const x=-128+i*16,u=x/128,y=58+128*(1-u*u);
+          beam(g,steel,px,py,zz,x,y,zz,4.6,.45,.4);
+          if(i%2===0)beam(g,steel,x,58,zz,x,y,zz,2.2,.5,.35); /* hangers */
+          px=x;py=y;
+        }
+        beam(g,steel,-128,58,zz,128,58,zz,3.4,.5,.35);     /* lower chord */
+      }
+      for(let i=0;i<=8;i++){const x=-128+i*32,u=x/128,y=58+128*(1-u*u);
+        beam(g,steel,x,y,-27,x,y,27,2.6,.5,.35);}          /* cross braces */
+      cyl(g,'#eceff1',-14,196,0,2,2,26,0,0,0,8,.4,.4);
+      box(g,'#1565c0',2,202,0,30,16,2.6);                  /* flag */
+      box(g,'#e53935',2,202,2,12,8,1);
+      cyl(g,'#eceff1',16,196,0,2,2,26,0,0,0,8,.4,.4);
+      box(g,'#263238',31,202,0,28,15,2.6);
+      box(g,'#ffd54f',31,202,2,28,5,1);
       break;}
-    case 'mcg':{
-      const bowl=cyl(g,'#ece5d8',0,52,0,118,96,104,0,0,0,30,.6);
-      bowl.scale.z=.8;
-      const rim2=add(g,new THREE.TorusGeometry(112,9,10,44),mat('#7fb069',.55),0,108,0,Math.PI/2,0,0);
-      rim2.scale.y=.8;
-      const field=cyl(g,'#57a773',0,102,0,88,88,8,0,0,0,30,.85);
-      field.scale.z=.76;
+    case 'sydneytower':{
+      /* Sydney Tower Eye (Centrepoint): slim shaft, golden turret */
+      box(g,'#8d99ae',0,12,0,120,24,104);
+      cyl(g,'#d8c8a4',0,150,0,15,24,252,0,0,0,18,.55);
+      for(let i=0;i<6;i++){const a=i/6*Math.PI*2;          /* cable stays */
+        beam(g,'#b0bec5',Math.cos(a)*46,24,Math.sin(a)*40,0,238,0,2.2,.5,.35);}
+      cyl(g,'#f6c453',0,292,0,44,34,52,0,0,0,24,.4,.3);    /* golden pod */
+      cyl(g,'#81d4fa',0,296,0,45,45,17,0,0,0,24,.22);
+      cyl(g,'#e8a33d',0,326,0,30,42,18,0,0,0,24,.45,.3);
+      cyl(g,'#eceff1',0,356,0,2.4,5,46,0,0,0,10,.4,.4);
+      beacon(g,0,384,0,'#ffd54f');
+      break;}
+    case 'crownbarangaroo':{
+      /* Crown Sydney: twisting glass petals over Barangaroo */
+      box(g,'#8d99ae',0,10,0,140,20,118);
+      for(let i=0;i<7;i++){
+        const w=88-i*6.5,y=44+i*42;
+        box(g,i%2?'#7fb6e8':'#a8c8e8',0,y,0,w,44,w*.82,0,i*.09,0,.24,.3);
+        box(g,'rgba(255,255,255,.8)',0,y+20,0,w+3,3,w*.82+3,0,i*.09,0,.3);
+      }
+      const crown=cone(g,'#cfe8f5',0,330,0,34,52,0,Math.PI/4,0,4,.3);
+      crown.scale.z=.8;
+      beacon(g,0,362,0,'#4dd8ff');
+      break;}
+    case 'lunapark':{
+      /* Luna Park face entrance + ferris wheel, Milsons Point */
+      box(g,'#f2c14e',-86,74,0,44,148,52);
+      box(g,'#f2c14e',86,74,0,44,148,52);
+      cone(g,'#e64a19',-86,166,0,34,40,0,Math.PI/4,0,4,.6);
+      cone(g,'#e64a19',86,166,0,34,40,0,Math.PI/4,0,4,.6);
+      sph(g,'#ffd54f',-86,192,0,8,.35);sph(g,'#ffd54f',86,192,0,8,.35);
+      const arch=add(g,new THREE.TorusGeometry(86,13,10,36,Math.PI),
+        mat('#f6e3c5',.55),0,96,0);
+      arch.scale.y=1.12;
+      const face=cyl(g,'#ffe0b2',0,104,6,54,54,14,Math.PI/2,0,0,28,.55);
+      sph(g,'#263238',-20,122,15,6,8,4);sph(g,'#263238',20,122,15,6,8,4);
+      sph(g,'#ffffff',-18,125,18,2.2,2.8,1.6);sph(g,'#ffffff',22,125,18,2.2,2.8,1.6);
+      sph(g,'#f48fb1',-36,102,15,9,7,4);sph(g,'#f48fb1',36,102,15,9,7,4);
+      const grin=add(g,new THREE.TorusGeometry(27,5,8,24,Math.PI),
+        mat('#c62828',.5),0,96,15,0,0,Math.PI);
+      const wheel=new THREE.Group();wheel.position.set(0,118,-72);g.add(wheel);
+      add(wheel,new THREE.TorusGeometry(84,5,10,44),mat('#eceff1',.4,.35),0,0,0);
       for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
-        box(g,'#d8cfb8',Math.cos(a)*112,58,Math.sin(a)*90,16,86,16,0,-a,0);}
-      for(const sx of[-1,1])for(const sz of[-1,1]){
-        cyl(g,'#78909c',sx*104,140,sz*78,4.5,6,150,0,0,0,10,.5,.3);
-        box(g,'#fff59d',sx*104,222,sz*78,44,26,8,0,sx*sz*.5,0,.35);
-      }
+        beam(wheel,'#cfd8dc',0,0,0,Math.cos(a)*80,Math.sin(a)*80,0,2.4,.45,.3);
+        sph(wheel,i%2?'#ff8fab':'#4dd8ff',Math.cos(a)*84,Math.sin(a)*84,6,13,11,11,.4);}
+      beam(g,'#78909c',-44,10,-72,0,118,-72,6,.5,.3);
+      beam(g,'#78909c',44,10,-72,0,118,-72,6,.5,.3);
+      sceneAnims.push(t=>{wheel.rotation.z=t*.16;});
       break;}
-    case 'artscentre':{
-      box(g,'#e8dcc0',0,34,0,170,68,110);
-      const roof=cone(g,'#b5654d',0,84,0,104,36,0,Math.PI/4,0,4,.7);
-      roof.scale.z=.72;
-      for(let i=0;i<8;i++){const a=i/8*Math.PI*2;           /* lattice spire */
-        beam(g,'#eceff1',Math.cos(a)*34,92,Math.sin(a)*26,0,318,0,3.4,.45,.4);}
-      for(const lvl of[[150,24],[210,16],[265,9]]){
-        const ring=add(g,new THREE.TorusGeometry(lvl[1],2.4,8,24),mat('#eceff1',.45,.4),0,lvl[0],0,Math.PI/2,0,0);
-        ring.scale.y=.78;
+    case 'bondipavilion':{
+      /* Bondi Pavilion: sandstone arches, red tile roof, lifeguard tower */
+      box(g,'#e3c88f',0,38,0,240,76,92);
+      const roof=cone(g,'#b5654d',0,94,0,138,38,0,Math.PI/4,0,4,.7);
+      roof.scale.z=.42;
+      for(let i=-4;i<=4;i++){
+        box(g,'#8d6e63',i*26,36,47,15,56,4);
+        cyl(g,'#f3e5c3',i*26,68,47,8,8,5,Math.PI/2,0,0,14,.6);
       }
-      beacon(g,0,326,0,'#ff8fab');
+      box(g,'#e8dcc0',0,88,0,64,30,64);
+      dome(g,'#7fae7a',0,112,0,30,34,.55);
+      sph(g,'#ffd54f',0,150,0,6,.35);
+      for(const sx of[-1,1]){                              /* surf flags */
+        cyl(g,'#eceff1',sx*128,58,58,2.4,2.4,116,0,0,0,8,.4,.4);
+        box(g,sx<0?'#e53935':'#fdd835',sx*128+15,104,58,28,17,2.6);
+      }
+      box(g,'#ffffff',104,66,72,44,34,40);                 /* lifeguard tower */
+      box(g,'#e53935',104,88,72,52,10,48);
+      for(const sx of[-1,1])for(const sz of[-1,1])
+        beam(g,'#8d6e63',104+sx*22,0,72+sz*20,104+sx*15,52,72+sz*14,3.4,.65);
       break;}
-    case 'melbstar':{
-      box(g,'#8d99ae',0,9,0,120,18,90);
-      const wheel=new THREE.Group();wheel.position.set(0,152,0);g.add(wheel);
-      add(wheel,new THREE.TorusGeometry(118,6,10,48),mat('#eceff1',.4,.35),0,0,0);
+
+    /* ===== HONOLULU ===== */
+    case 'diamondhead':{
+      const crater=cone(g,'#8fae7a',0,92,0,150,188,0,0,0,26,.92);
+      crater.scale.z=.82;
+      const rim2=add(g,new THREE.TorusGeometry(72,15,10,36),mat('#7fa06a',.9),0,182,0,Math.PI/2,0,0);
+      rim2.scale.y=.82;
+      const bowl=cyl(g,'#a8bf8a',0,176,0,66,66,12,0,0,0,26,.92);
+      bowl.scale.z=.82;
+      cyl(g,'#ffffff',112,58,64,13,16,116,0,0,0,16,.6);    /* lighthouse */
+      cyl(g,'#e53935',112,92,64,14.4,14.4,20,0,0,0,16,.6);
+      cone(g,'#263238',112,124,64,15,18,0,0,0,16,.6);
+      const lamp=sph(g,'#fff59d',112,116,64,7);
+      lamp.material=mat('#fff59d',.35,0,{emissive:new THREE.Color('#ffd54f'),emissiveIntensity:1.6});
+      sceneAnims.push(t=>{lamp.material.emissiveIntensity=.8+Math.abs(Math.sin(t*1.8))*1.5;});
+      break;}
+    case 'alohatower':{
+      box(g,'#e8dcc0',0,16,0,150,32,110);
+      box(g,'#f5f0e6',0,96,0,62,132,62);
+      for(let i=0;i<4;i++)box(g,'#8d99ae',0,48+i*32,32,46,5,4,.4);
+      clockFace(g,0,142,32,19);
+      box(g,'#ec407a',0,116,33,58,17,4);                   /* ALOHA sign */
+      box(g,'#ffffff',0,116,36,44,6,2);
+      cone(g,'#7a8a6a',0,188,0,52,54,0,Math.PI/4,0,4,.65);
+      cyl(g,'#eceff1',0,226,0,2.2,4,34,0,0,0,8,.4,.4);
+      box(g,'#e53935',14,236,0,26,14,2.6);
+      break;}
+    case 'iolani':{
+      box(g,'#e8c8a8',0,42,0,240,84,104);
+      const roof=cone(g,'#6b7a8a',0,102,0,136,38,0,Math.PI/4,0,4,.7);
+      roof.scale.z=.46;
+      for(let i=-5;i<=5;i++)cyl(g,'#f5f0e6',i*21,44,56,5.5,6.5,76,0,0,0,10,.6);
+      box(g,'#d8b48f',0,86,56,232,12,14);
+      for(const sx of[-1,1]){
+        box(g,'#e8c8a8',sx*104,66,0,46,132,92);
+        cone(g,'#6b7a8a',sx*104,150,0,36,40,0,Math.PI/4,0,4,.65);
+        sph(g,'#ffd54f',sx*104,176,0,6,.35);
+      }
+      cyl(g,'#eceff1',0,140,0,2.2,2.2,52,0,0,0,8,.4,.4);
+      box(g,'#e53935',15,158,0,28,15,2.6);
+      box(g,'#1565c0',15,150,2,28,6,1);
+      for(let i=0;i<6;i++)sph(g,'#66bb6a',-118+i*47,18,72,15,19,15,.85);
+      break;}
+    case 'arizona':{
+      box(g,'#37474f',0,8,0,230,16,44);                    /* sunken hull */
+      box(g,'#eceff1',-72,52,0,92,34,52,0,0,.1,.5);        /* memorial: sagging roof */
+      box(g,'#eceff1',72,52,0,92,34,52,0,0,-.1,.5);
+      box(g,'#f5f0e6',0,44,0,66,26,52,.5);
+      for(let i=-4;i<=4;i++)if(i)box(g,'#5d7a8a',i*24,50,27,13,24,4,.3);
+      cyl(g,'#eceff1',0,92,0,2.2,2.2,64,0,0,0,8,.4,.4);
+      box(g,'#1565c0',15,114,0,28,15,2.6);
+      box(g,'#e53935',15,106,2,28,6,1);
+      break;}
+    case 'dukestatue':{
+      box(g,'#8d99ae',0,18,0,110,36,84);
+      const board=box(g,'#f6bd60',-38,96,-14,17,150,7,0,0,.1,.5);
+      cyl(g,'#8d6e63',0,74,0,15,19,78,0,0,0,14,.55);       /* bronze Duke */
+      sph(g,'#a1887f',0,128,2,16,18,15,.55);
+      beam(g,'#8d6e63',-12,104,0,-58,138,6,7,.55);
+      beam(g,'#8d6e63',12,104,0,58,138,6,7,.55);
+      const lei=add(g,new THREE.TorusGeometry(17,5,8,22),mat('#ff8fab',.6),0,112,10,.5,0,0);
+      const lei2=add(g,new THREE.TorusGeometry(14,4.4,8,22),mat('#ffd54f',.6),0,104,12,.5,0,0);
+      for(let i=0;i<5;i++)sph(g,'#ec407a',-64+i*32,14,52,11,13,11,.8);
+      break;}
+    case 'hanauma':{
+      const hill=cone(g,'#4f9e57',0,74,-42,148,152,0,0,0,26,.92);
+      hill.scale.z=.78;
+      const cres=add(g,new THREE.TorusGeometry(96,26,10,36,Math.PI*1.25),
+        mat('#f2d492',.9),0,16,38,Math.PI/2,0,Math.PI*.87);
+      cres.scale.y=.8;
+      const reef=cyl(g,'#4dd0e1',0,10,44,82,82,10,0,0,0,28,.35);
+      reef.scale.z=.72;
+      for(let i=0;i<7;i++){const a=i/7*Math.PI*2;
+        sph(g,'#66bb6a',Math.cos(a)*104,26,-42+Math.sin(a)*62,15,19,15,.85);}
+      break;}
+    /* ===== DUBAI ===== */
+    case 'burjkhalifa':{
+      /* tallest landmark in the game: stepped needle, spiral setbacks */
+      box(g,'#8d99ae',0,10,0,150,20,128);
+      const tiers=[[46,120],[38,110],[30,100],[22,88],[15,72]];
+      let y=20;
+      tiers.forEach((tr,i)=>{
+        const seg=cyl(g,i%2?'#a8c8e8':'#cfe8f5',i*3,y+tr[1]/2,0,tr[0]*.72,tr[0],tr[1],0,i*.32,0,6,.22,.35);
+        y+=tr[1]-6;
+      });
+      cyl(g,'#eceff1',14,y+34,0,1.8,6,84,0,0,0,10,.35,.45);
+      beacon(g,14,y+82,0,'#4dd8ff');
+      const lake=cyl(g,'#4dd0e1',0,6,96,86,86,8,0,0,0,28,.3);
+      lake.scale.z=.5;
+      break;}
+    case 'burjalarab':{
+      box(g,'#d8c8a4',0,10,0,170,20,130);
+      const sail=cone(g,'#f7f2e4',-16,150,0,86,272,0,0,.13,24,.45);
+      sail.scale.z=.34;
+      beam(g,'#90a4ae',44,16,0,30,292,0,6,.45,.4);         /* mast */
+      beam(g,'#90a4ae',44,16,-34,30,292,0,3.4,.5,.35);
+      beam(g,'#90a4ae',44,16,34,30,292,0,3.4,.5,.35);
+      for(let i=0;i<6;i++)box(g,'rgba(93,122,138,.75)',6-i*4,58+i*40,30-i*2,64-i*7,5,4,.3);
+      cyl(g,'#37474f',52,238,0,30,30,9,0,0,0,24,.55);      /* helipad */
+      cyl(g,'#ffd54f',52,244,0,12,12,3,0,0,0,20,.5);
+      break;}
+    case 'atlantispalm':{
+      box(g,'#f2d492',0,10,0,250,20,120);
+      for(const sx of[-1,1]){
+        box(g,'#f4a7b9',sx*72,102,0,72,186,76);
+        cone(g,'#d98a9e',sx*72,214,0,48,42,0,Math.PI/4,0,4,.6);
+        sph(g,'#ffd54f',sx*72,242,0,7,.35);
+        for(let i=0;i<5;i++)box(g,'rgba(255,255,255,.8)',sx*72,42+i*36,39,58,4,3,.3);
+      }
+      box(g,'#f4a7b9',0,178,0,92,44,70);                   /* arch bridge */
+      box(g,'#5d7a8a',0,182,36,52,30,4,.3);
+      for(let i=0;i<6;i++)sph(g,'#66bb6a',-118+i*47,18,66,13,17,13,.85);
+      break;}
+    case 'dubaiframe':{
+      for(const sx of[-1,1]){
+        box(g,'#f6c453',sx*78,128,0,44,256,52,.4,.35);
+        for(let i=0;i<6;i++)box(g,'#c98a2d',sx*78,34+i*42,27,36,6,4,.45);
+      }
+      box(g,'#f6c453',0,268,0,202,42,56,.4,.35);
+      box(g,'#81d4fa',0,268,29,150,22,4,.22);
+      box(g,'#f6c453',0,16,0,202,32,56,.4,.35);
+      const lift=box(g,'#37474f',0,120,30,30,42,8,.35);
+      sceneAnims.push(t=>{lift.position.y=120+Math.sin(t*.7)*78;});
+      break;}
+    case 'cayantower':{
+      box(g,'#8d99ae',0,10,0,128,20,112);
+      for(let i=0;i<8;i++){
+        box(g,i%2?'#7fb6e8':'#a8c8e8',0,42+i*40,0,76,42,66,0,i*.16,0,.24,.3);
+      }
+      cone(g,'#cfe8f5',0,348,0,40,36,0,Math.PI/4,0,4,.3);
+      beacon(g,0,372,0,'#4dd8ff');
+      break;}
+    case 'museumfuture':{
+      box(g,'#8d99ae',0,12,0,170,24,130);
+      const egg=add(g,new THREE.TorusGeometry(76,42,16,36),mat('#eceff1',.32,.35),0,132,0,0,.5,.28);
+      egg.scale.set(1,1.22,.72);
+      for(let i=0;i<9;i++){const a=i/9*Math.PI*2;          /* calligraphy windows */
+        box(g,'#37474f',Math.cos(a)*76,132+Math.sin(a)*92,40,17,9,5,0,0,a,.4);}
+      sph(g,'#66bb6a',-84,22,58,16,20,16,.85);
+      sph(g,'#66bb6a',84,22,58,16,20,16,.85);
+      break;}
+    /* ===== BUENOS AIRES ===== */
+    case 'obelisco':{
+      box(g,'#d8c8a4',0,14,0,120,28,120);
+      const shaft=cyl(g,'#f7f2e4',0,164,0,17,30,276,0,Math.PI/4,0,4,.55);
+      cone(g,'#eceff1',0,322,0,24,44,0,Math.PI/4,0,4,.55);
+      box(g,'#4fc3f7',0,60,26,34,44,5);
+      box(g,'#ffffff',0,60,29,34,9,2);
+      break;}
+    case 'casarosada':{
+      box(g,'#f4a7b9',0,46,0,270,92,96);
+      const roof=cone(g,'#7a8a6a',0,108,0,150,36,0,Math.PI/4,0,4,.7);
+      roof.scale.z=.4;
+      for(let i=-5;i<=5;i++)box(g,'#8d5a6a',i*24,44,49,14,58,4);
+      box(g,'#f8c8d8',0,66,0,58,132,104);                  /* central arch block */
+      box(g,'#5d4037',0,40,53,26,64,5);
+      dome(g,'#7fae8a',0,146,0,30,36,.55);
+      sph(g,'#ffd54f',0,186,0,6,.35);
+      cyl(g,'#eceff1',0,168,0,2,2,40,0,0,0,8,.4,.4);
+      box(g,'#4fc3f7',14,182,0,26,13,2.6);
+      break;}
+    case 'caminito':{
+      const cols=['#e53935','#fdd835','#1e88e5','#43a047','#fb8c00','#8e24aa'];
+      cols.forEach((c,i)=>{
+        const x=-112+i*45,h=74+((i*37)%52);
+        box(g,c,x,h/2,(i%2)*14-7,44,h,72);
+        box(g,'#5d4037',x,h+7,(i%2)*14-7,50,13,78);
+        box(g,'#ffffff',x,h*.62,(i%2)*14+30,24,26,4);
+        box(g,'#37474f',x,26,(i%2)*14+30,18,40,4);
+      });
+      box(g,'#8d6e63',0,8,64,270,16,34);
+      break;}
+    case 'puentedelamujer':{
+      box(g,'#546e7a',0,34,0,290,12,52);
+      beam(g,'#eceff1',-96,10,0,66,196,0,8,.45,.35);       /* inclined pylon */
+      for(let i=0;i<6;i++){
+        const x=-120+i*44;
+        beam(g,'#cfd8dc',44,168,0,x,40,0,2.2,.5,.3);
+      }
+      box(g,'#37474f',0,42,0,290,4,38);
+      sph(g,'#ffd54f',70,202,0,7,.35);
+      break;}
+    case 'floralis':{
+      cyl(g,'#b0bec5',0,62,0,7,11,124,0,0,.08,14,.4,.4);   /* stem */
+      const pool=cyl(g,'#4dd0e1',0,8,0,92,92,12,0,0,0,28,.35);
+      pool.scale.z=.78;
+      for(let i=0;i<6;i++){const a=i/6*Math.PI*2;
+        const petal=sph(g,i%2?'#eceff1':'#f8c8d8',
+          Math.cos(a)*46,158+Math.abs(Math.sin(a))*14,Math.sin(a)*34,
+          30,58,13,.4);
+        petal.rotation.z=-Math.cos(a)*.72;petal.rotation.x=Math.sin(a)*.5;
+      }
+      sph(g,'#ffd54f',0,150,0,17,20,17,.45);
+      break;}
+    case 'kavanagh':{
+      box(g,'#d8c8a4',0,10,0,130,20,112);
+      const tiers=[[88,120],[74,96],[58,78],[42,58]];
+      let y=20;
+      tiers.forEach((tr,i)=>{
+        box(g,i%2?'#e8dcc0':'#f0e6cc',0,y+tr[1]/2,0,tr[0],tr[1],tr[0]*.84);
+        y+=tr[1]-4;
+      });
+      box(g,'#d8c8a4',0,y+16,0,30,36,26);
+      cyl(g,'#eceff1',0,y+52,0,2,4,42,0,0,0,8,.4,.4);
+      beacon(g,0,y+78,0,'#ffd54f');
+      break;}
+    /* ===== CAPE TOWN ===== */
+    case 'tablemountain':{
+      const mesa=cyl(g,'#8fae7a',0,104,0,138,168,208,0,0,0,7,.92);
+      mesa.scale.z=.68;
+      const top=cyl(g,'#a8bf8a',0,212,0,140,140,14,0,0,0,7,.92);
+      top.scale.z=.68;
+      const cloth=sph(g,'#ffffff',-40,226,0,104,20,62,.85); /* tablecloth cloud */
+      cloth.material=mat('#ffffff',.85,0,{transparent:true,opacity:.88});
+      sceneAnims.push(t=>{cloth.position.x=-40+Math.sin(t*.4)*26;});
+      box(g,'#eceff1',86,196,34,34,22,30);                  /* cable car station */
+      beam(g,'#546e7a',86,196,34,150,66,86,2.4,.5,.35);
+      const cab=box(g,'#e53935',118,132,60,28,24,28,.45);
+      sceneAnims.push(t=>{const u=(Math.sin(t*.3)+1)/2;
+        cab.position.set(lerp(92,144,u),lerp(186,76,u),lerp(40,82,u));});
+      break;}
+    case 'lionshead':{
+      const peak=cone(g,'#7fae7a',0,104,0,112,212,0,0,0,22,.92);
+      peak.scale.z=.85;
+      cone(g,'#a8bf8a',0,196,0,44,72,0,0,0,18,.9);
+      sph(g,'#ffd54f',0,240,0,8,.35);
+      for(let i=0;i<6;i++){const a=i/6*Math.PI*2;
+        sph(g,'#66bb6a',Math.cos(a)*92,22,Math.sin(a)*76,16,20,16,.85);}
+      break;}
+    case 'waterfrontwheel':{
+      box(g,'#e8dcc0',0,30,0,230,60,96);                   /* waterfront sheds */
+      const roof=cone(g,'#b5654d',0,72,0,128,30,0,Math.PI/4,0,4,.7);
+      roof.scale.z=.44;
+      for(let i=-4;i<=4;i++)box(g,'#5d7a8a',i*25,32,49,15,38,4);
+      const wheel=new THREE.Group();wheel.position.set(88,138,-56);g.add(wheel);
+      add(wheel,new THREE.TorusGeometry(82,5.5,10,44),mat('#eceff1',.4,.35),0,0,0);
+      for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
+        beam(wheel,'#cfd8dc',0,0,0,Math.cos(a)*78,Math.sin(a)*78,0,2.4,.45,.3);
+        sph(wheel,i%2?'#4dd8ff':'#ffd23f',Math.cos(a)*82,Math.sin(a)*82,6,13,11,11,.4);}
+      beam(g,'#78909c',48,8,-56,88,138,-56,6,.5,.3);
+      beam(g,'#78909c',128,8,-56,88,138,-56,6,.5,.3);
+      sceneAnims.push(t=>{wheel.rotation.z=t*.15;});
+      cyl(g,'#e53935',-96,74,30,12,15,88,0,0,0,16,.55);    /* clock tower */
+      clockFace(g,-96,102,46,13);
+      cone(g,'#37474f',-96,128,30,17,24,0,0,0,16,.6);
+      break;}
+    case 'capestadium':{
+      const bowl=cyl(g,'#eceff1',0,52,0,122,100,104,0,0,0,32,.5);
+      bowl.scale.z=.82;
+      const rim2=add(g,new THREE.TorusGeometry(116,10,10,46),mat('#ffffff',.45),0,108,0,Math.PI/2,0,0);
+      rim2.scale.y=.82;
+      const field=cyl(g,'#43a047',0,100,0,90,90,8,0,0,0,32,.85);
+      field.scale.z=.78;
       for(let i=0;i<10;i++){const a=i/10*Math.PI*2;
-        beam(wheel,'#cfd8dc',0,0,0,Math.cos(a)*112,Math.sin(a)*112,0,2.6,.45,.3);
-        sph(wheel,i%2?'#4dd8ff':'#ffd23f',Math.cos(a)*118,Math.sin(a)*118,8,16,13,13,.4);
-      }
-      sph(wheel,'#37474f',0,0,8,17,17,13,.45);
-      beam(g,'#78909c',-56,16,0,0,152,0,7,.5,.3);
-      beam(g,'#78909c',56,16,0,0,152,0,7,.5,.3);
-      sceneAnims.push(t=>{wheel.rotation.z=t*.14;});
+        box(g,'#cfd8dc',Math.cos(a)*118,56,Math.sin(a)*97,13,92,13,0,-a,0,.5);}
       break;}
-    case 'shrine':{
-      for(let i=0;i<4;i++)box(g,'#cbbfa5',0,12+i*22,0,190-i*34,24,150-i*26);
-      const pyr=cone(g,'#d8cfb8',0,128,0,74,72,0,Math.PI/4,0,4,.75);
-      pyr.scale.z=.8;
-      box(g,'#8d6e63',0,58,66,40,58,6);
-      for(const sx of[-1,1]){cyl(g,'#a1887f',sx*86,44,58,9,11,88,0,0,0,12,.7);
-        sph(g,'#ffd54f',sx*86,94,58,10,13,10,.4);}
+    case 'robbenisland':{
+      const isle=cyl(g,'#8fae7a',0,16,0,118,132,32,0,0,0,24,.92);
+      isle.scale.z=.72;
+      box(g,'#e8dcc0',-30,52,0,120,42,66);                 /* prison blocks */
+      box(g,'#b5654d',-30,78,0,128,12,72);
+      for(let i=-2;i<=2;i++)box(g,'#37474f',-30+i*24,52,34,12,26,4);
+      cyl(g,'#ffffff',82,72,26,11,14,92,0,0,0,16,.6);      /* lighthouse */
+      cyl(g,'#263238',82,98,26,12.4,12.4,18,0,0,0,16,.6);
+      cone(g,'#263238',82,126,26,13,18,0,0,0,16,.6);
+      for(let i=0;i<5;i++)sph(g,'#66bb6a',-96+i*40,24,58,13,16,13,.85);
+      break;}
+    case 'castlegoodhope':{
+      const fort=cyl(g,'#f6c453',0,44,0,118,128,88,0,Math.PI/5,0,5,.75);
+      fort.scale.z=.85;
+      for(let i=0;i<5;i++){const a=i/5*Math.PI*2+Math.PI/5;
+        cyl(g,'#e8a33d',Math.cos(a)*112,58,Math.sin(a)*94,24,27,116,0,0,0,14,.7);
+        cone(g,'#8d6e63',Math.cos(a)*112,128,Math.sin(a)*94,28,28,0,0,0,14,.7);}
+      box(g,'#ffffff',0,66,52,84,64,62);
+      dome(g,'#7a8a6a',0,108,52,26,30,.6);
+      box(g,'#5d4037',0,34,84,26,56,5);
+      cyl(g,'#eceff1',0,138,52,2,2,42,0,0,0,8,.4,.4);
+      box(g,'#43a047',14,152,52,26,13,2.6);
+      box(g,'#fdd835',14,145,54,26,5,1);
+      break;}
+    /* ===== MEXICO CITY ===== */
+    case 'angelindependencia':{
+      cyl(g,'#d8c8a4',0,18,0,62,76,36,0,0,0,24,.7);
+      cyl(g,'#e8dcc0',0,128,0,17,26,188,0,0,0,18,.6);
+      box(g,'#cbbfa5',0,226,0,52,16,52);
+      cyl(g,'#f6c453',0,252,0,11,15,40,0,0,0,14,.4,.35);   /* golden Angel */
+      sph(g,'#f6c453',0,282,2,11,13,11,.4);
+      for(const sx of[-1,1]){
+        const wing=cone(g,'#ffd54f',sx*34,266,-6,20,74,0,0,sx*.95,14,.45);
+        wing.scale.z=.32;
+      }
+      beam(g,'#f6c453',10,258,4,34,232,10,4.4,.45,.3);
+      sph(g,'#66bb6a',38,226,12,9,.6);
+      break;}
+    case 'zocalo':{
+      box(g,'#d8c8a4',0,48,0,250,96,110);
+      const roof=cone(g,'#8d6e63',0,112,0,142,38,0,Math.PI/4,0,4,.72);
+      roof.scale.z=.44;
+      for(let i=-5;i<=5;i++)box(g,'#6b5a44',i*22,46,56,13,62,4);
+      for(const sx of[-1,1]){                              /* bell towers */
+        box(g,'#d8c8a4',sx*104,92,34,46,184,46);
+        box(g,'#5d4037',sx*104,150,58,22,40,4);
+        dome(g,'#7a8a6a',sx*104,196,34,27,34,.6);
+        sph(g,'#ffd54f',sx*104,234,34,6,.35);
+      }
+      dome(g,'#a1887f',0,140,0,36,44,.62);
+      cyl(g,'#eceff1',0,196,0,2,2,46,0,0,0,8,.4,.4);
+      box(g,'#43a047',14,212,0,26,13,2.6);
+      box(g,'#e53935',14,205,2,26,5,1);
+      break;}
+    case 'bellasartes':{
+      box(g,'#f5f0e6',0,46,0,240,92,104);
+      for(let i=-5;i<=5;i++)cyl(g,'#ffffff',i*21,48,56,5.5,6.5,80,0,0,0,10,.55);
+      box(g,'#e8dcc0',0,94,56,232,12,14);
+      dome(g,'#fb8c00',0,122,0,52,58,.5);                  /* orange tile dome */
+      cyl(g,'#f5f0e6',0,168,0,14,18,26,0,0,0,16,.55);
+      sph(g,'#ffd54f',0,192,0,9,.35);
+      for(const sx of[-1,1])dome(g,'#fb8c00',sx*92,104,0,28,34,.55);
+      break;}
+    case 'chapultepeccastle':{
+      const hill=cone(g,'#4f9e57',0,62,0,138,128,0,0,0,26,.92);
+      hill.scale.z=.85;
+      box(g,'#e8dcc0',0,142,0,170,56,96);
+      const roof=cone(g,'#8d6e63',0,184,0,102,34,0,Math.PI/4,0,4,.7);
+      roof.scale.z=.58;
+      for(let i=-3;i<=3;i++)box(g,'#5d7a8a',i*23,142,49,14,34,4);
+      for(const sx of[-1,1]){
+        cyl(g,'#e8dcc0',sx*76,158,30,19,22,88,0,0,0,16,.6);
+        cone(g,'#8d6e63',sx*76,216,30,24,32,0,0,0,16,.65);
+      }
+      cyl(g,'#eceff1',0,216,0,2,2,44,0,0,0,8,.4,.4);
+      box(g,'#43a047',14,230,0,26,13,2.6);
+      break;}
+    case 'torrelatino':{
+      box(g,'#8d99ae',0,10,0,126,20,110);
+      const tiers=[[78,130],[68,104],[56,84]];
+      let y=20;
+      tiers.forEach((tr,i)=>{
+        box(g,i%2?'#a8c8e8':'#90a4ae',0,y+tr[1]/2,0,tr[0],tr[1],tr[0]*.85,0,0,0,.3,.3);
+        for(let j=0;j<4;j++)box(g,'rgba(255,255,255,.8)',0,y+22+j*(tr[1]/4),tr[0]*.44,tr[0]-12,3.4,3,.3);
+        y+=tr[1]-4;
+      });
+      cyl(g,'#eceff1',0,y+30,0,2.4,6,72,0,0,0,10,.4,.4);
+      beacon(g,0,y+72,0,'#ff5252');
+      break;}
+    case 'xochimilco':{
+      const canal=cyl(g,'#2e8a9e',0,8,0,128,128,12,0,0,0,28,.35);
+      canal.scale.z=.72;
+      const cols=['#e53935','#fdd835','#ec407a','#43a047','#fb8c00'];
+      cols.forEach((c,i)=>{
+        const x=-96+i*48,z=(i%2)*44-22;
+        box(g,'#8d6e63',x,24,z,42,16,62);
+        box(g,c,x,42,z,40,22,54);
+        const arch=add(g,new THREE.TorusGeometry(21,4.4,8,22,Math.PI),
+          mat(c,.6),x,52,z+27);
+        sph(g,'#ff8fab',x,78,z+27,8,.6);
+      });
+      for(let i=0;i<6;i++)sph(g,'#66bb6a',-118+i*47,20,74,14,18,14,.85);
+      break;}
+    /* ===== SINGAPORE ===== */
+    case 'marinabaysands':{
+      box(g,'#8d99ae',0,10,0,210,20,120);
+      for(let i=-1;i<=1;i++){
+        const tw=box(g,'#a8c8e8',i*62,158,0,46,300,62,0,0,i*.045,.22,.3);
+        for(let j=0;j<7;j++)box(g,'rgba(255,255,255,.8)',i*62,44+j*42,32,40,3.4,3,.3);
+      }
+      const boat=box(g,'#7fb6e8',-8,322,0,252,26,74,0,0,.035,.3,.3);
+      const prow=cone(g,'#7fb6e8',132,326,0,36,64,0,0,-Math.PI/2,4,.35);
+      prow.scale.z=1.9;
+      for(let i=0;i<7;i++)sph(g,'#66bb6a',-104+i*34,342,0,13,15,13,.85);
+      beacon(g,-128,346,0,'#4dd8ff');
+      break;}
+    case 'supertrees':{
+      const cols=['#7e57c2','#ec407a','#26a69a','#fb8c00','#5e35b1'];
+      [[-84,20,150],[-28,-26,196],[34,24,168],[88,-18,138],[4,58,118]].forEach((t,i)=>{
+        cyl(g,'#5d7a6a',t[0],t[2]/2,t[1],9,17,t[2],0,0,0,14,.65);
+        const canopy=cyl(g,cols[i],t[0],t[2]+16,t[1],54,26,30,0,0,0,20,.55);
+        const glow=sph(g,cols[i],t[0],t[2]+38,t[1],15,11,15,.4);
+        glow.material=mat(cols[i],.4,0,{emissive:new THREE.Color(cols[i]),emissiveIntensity:.9});
+        sceneAnims.push(tt=>{glow.material.emissiveIntensity=.6+Math.abs(Math.sin(tt*2+i))*.9;});
+      });
+      beam(g,'#b0bec5',-84,158,20,-28,204,-26,3,.5,.3);    /* skyway */
+      beam(g,'#b0bec5',-28,204,-26,34,176,24,3,.5,.3);
+      break;}
+    case 'merlion':{
+      box(g,'#b0bec5',0,16,0,130,32,104);
+      cyl(g,'#eceff1',0,58,0,30,42,56,0,0,0,20,.55);       /* fish body */
+      const tail=cone(g,'#eceff1',0,96,-30,34,72,-.7,0,0,18,.55);
+      tail.scale.z=.5;
+      sph(g,'#f5f0e6',0,122,8,34,36,32,.55);               /* lion head */
+      const mane=add(g,new THREE.TorusGeometry(36,13,10,26),mat('#d8c8a4',.65),0,122,2);
+      sph(g,'#263238',-13,130,38,4.4,5.4,3);sph(g,'#263238',13,130,38,4.4,5.4,3);
+      sph(g,'#f8c8d8',0,112,40,10,7,5,.6);
+      const spray=cone(g,'#81d4fa',0,96,86,15,92,1.15,0,0,16,.3);
+      spray.material=mat('#81d4fa',.3,0,{transparent:true,opacity:.75});
+      sceneAnims.push(t=>{spray.scale.set(1+Math.sin(t*6)*.14,1,1+Math.cos(t*6)*.14);});
+      const pool=cyl(g,'#4dd0e1',0,10,88,62,62,12,0,0,0,26,.35);
+      pool.scale.z=.7;
+      break;}
+    case 'singaporeflyer':{
+      box(g,'#8d99ae',0,10,0,150,20,104);
+      const wheel=new THREE.Group();wheel.position.set(0,152,0);g.add(wheel);
+      add(wheel,new THREE.TorusGeometry(122,6,10,52),mat('#eceff1',.4,.35),0,0,0);
+      for(let i=0;i<10;i++){const a=i/10*Math.PI*2;
+        beam(wheel,'#cfd8dc',0,0,0,Math.cos(a)*116,Math.sin(a)*116,0,2.6,.45,.3);
+        sph(wheel,i%2?'#4dd8ff':'#ff8fab',Math.cos(a)*122,Math.sin(a)*122,8,16,14,14,.4);}
+      sph(wheel,'#37474f',0,0,8,18,18,14,.45);
+      beam(g,'#78909c',-62,16,0,0,152,0,7,.5,.3);
+      beam(g,'#78909c',62,16,0,0,152,0,7,.5,.3);
+      sceneAnims.push(t=>{wheel.rotation.z=t*.11;});
+      break;}
+    case 'jewelchangi':{
+      box(g,'#8d99ae',0,12,0,220,24,150);
+      const domeGlass=dome(g,'#a8dadc',0,92,0,104,96,.28);
+      domeGlass.material=mat('#a8dadc',.28,.2,{transparent:true,opacity:.82});
+      for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
+        beam(g,'#eceff1',Math.cos(a)*100,30,Math.sin(a)*76,0,178,0,3,.45,.35);}
+      const falls=cyl(g,'#81d4fa',0,104,0,15,22,128,0,0,0,18,.3);
+      falls.material=mat('#81d4fa',.3,0,{transparent:true,opacity:.8});
+      sceneAnims.push(t=>{falls.scale.set(1+Math.sin(t*5)*.1,1,1+Math.cos(t*5)*.1);});
+      for(let i=0;i<7;i++){const a=i/7*Math.PI*2;
+        sph(g,'#66bb6a',Math.cos(a)*76,30,Math.sin(a)*54,16,21,16,.85);}
+      break;}
+    case 'esplanade':{
+      box(g,'#b0bec5',0,26,0,240,52,116);
+      for(const sx of[-1,1]){
+        const shell=dome(g,'#90a4ae',sx*60,78,0,58,62,.5);
+        shell.scale.z=.92;
+        for(let i=0;i<7;i++){const a=i/7*Math.PI*2;
+          cone(g,'#78909c',sx*60+Math.cos(a)*42,104,Math.sin(a)*38,7,26,Math.sin(a)*.5,0,-Math.cos(a)*.5,8,.55);}
+      }
+      for(let i=-4;i<=4;i++)box(g,'#37474f',i*25,30,59,15,36,4);
       break;}
     /* ===== CAIRO ===== */
     case 'pyramids':{
@@ -1266,7 +1748,13 @@ const LM_LABEL_Y={liberty:212,empire:390,chrysler:371,wtc:401,icc:367,ifc:347,bo
   eiffel:352,arc:208,notredame:244,louvre:196,sacre:306,pantheon:286,
   bigben:342,towerbridge:262,londoneye:312,stpauls:308,buckingham:222,shard:352,towerlondon:246,
   goldengate:258,transamerica:352,coit:252,painted:184,lombard:176,ferrybldg:282,salesforce:346,alcatraz:206,
-  eureka:398,flinders:226,mcg:252,artscentre:368,melbstar:330,shrine:222,
+  operahouse:242,harbourbridge:262,sydneytower:408,crownbarangaroo:384,lunapark:232,bondipavilion:202,
+  diamondhead:322,alohatower:242,iolani:222,arizona:187,dukestatue:202,hanauma:227,
+  burjkhalifa:472,burjalarab:359,atlantispalm:282,dubaiframe:322,cayantower:382,museumfuture:252,
+  obelisco:359,casarosada:222,caminito:202,puentedelamujer:262,floralis:242,kavanagh:375,
+  tablemountain:339,lionshead:299,waterfrontwheel:282,capestadium:242,robbenisland:202,castlegoodhope:222,
+  angelindependencia:322,zocalo:252,bellasartes:262,chapultepeccastle:282,torrelatino:385,xochimilco:202,
+  marinabaysands:389,supertrees:282,merlion:222,singaporeflyer:342,jewelchangi:262,esplanade:232,
   pyramids:276,sphinx:212,cairotower:378,citadel:272,azhar:292,cairomuseum:222,
   christ:342,sugarloaf:322,maracana:238,copa:202,riocathedral:282,niteroi:228,
   indiagate:272,redfort:248,lotus:242,qutub:358,humayun:262,rashtrapati:278,

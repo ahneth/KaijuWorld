@@ -1,4 +1,4 @@
-/* Kaiju World v1.3.0 — kaiju.js: SD kaiju models */
+/* Kaiju World v1.5.1 — kaiju.js: SD kaiju models */
 "use strict";
 /* ============ SD KAIJU MODELS ============ */
 function addEyes(p,y,z,spread,s,eyeCol,glow){
@@ -269,6 +269,125 @@ function buildKaiju(kind,colourHex){
     R.chargeGlow=addChargeGlow(body,0,104,72,'#cfe8ff');
     R.mouthY=142;
   }
+
+  else if(kind==='mothra'){
+    /* SD Mothra: fuzzy cream body (recolours), huge patterned wings
+       with signature orange/black/white eye-spots, feathery antennae,
+       big blue eyes. Hovers — app.js lifts the whole group. */
+    const skin=sh('#f3e5c3',1),dark=sh('#d9c69a',.78),light=sh('#fff8e1',1.18);
+    R.abdomen=tailChain(body,dark,4,20,104,16);R.abdomen.position.set(0,66,-34);
+    for(let i=0;i<3;i++){ /* abdomen stripes */
+      const ring=add(R.abdomen,new THREE.TorusGeometry(17-i*2.4,3,8,20),
+        mat('#8d6e63',.7),0,4+i*5,-34-i*26,0,0,0);
+      ring.castShadow=false;
+    }
+    R.legL=limb(body,dark,-22,58,10,40,11,'#8d6e63');
+    R.legR=limb(body,dark,22,58,10,40,11,'#8d6e63');
+    R.legL.rotation.x=.35;R.legR.rotation.x=.35; /* dangling while hovering */
+    sph(body,skin,0,92,2,50,56,47,.85); /* fuzzy thorax */
+    sph(body,light,0,78,32,32,42,24,.85);
+    for(let i=0;i<14;i++){ /* fuzz tufts */
+      const a=i/14*Math.PI*2;
+      sph(body,i%2?skin:light,Math.cos(a)*46,92+Math.sin(a)*42,10,13,13,13,.95);
+    }
+    R.armL=limb(body,dark,-42,108,16,38,11,'#8d6e63');
+    R.armR=limb(body,dark,42,108,16,38,11,'#8d6e63');
+    R.armL.rotation.z=.65;R.armR.rotation.z=-.65;
+    /* wings: big upper + smaller lower, eye-spots keep signature colours */
+    for(const sx of[-1,1]){
+      const wing=new THREE.Group();wing.position.set(sx*30,126,-14);body.add(wing);
+      const upper=new THREE.Shape();
+      upper.moveTo(0,0);upper.quadraticCurveTo(sx*96,92,sx*168,66);
+      upper.quadraticCurveTo(sx*176,18,sx*128,-16);
+      upper.quadraticCurveTo(sx*70,-30,0,-22);upper.closePath();
+      const mem=add(wing,new THREE.ExtrudeGeometry(upper,{depth:3.5,bevelEnabled:false}),
+        mat(C?shadeHex(C,1.12):'#f6c453',.6,0,{side:THREE.DoubleSide,transparent:true,opacity:.96}),0,0,-2);
+      const lower=new THREE.Shape();
+      lower.moveTo(0,-14);lower.quadraticCurveTo(sx*84,-6,sx*116,-52);
+      lower.quadraticCurveTo(sx*92,-102,sx*40,-88);
+      lower.quadraticCurveTo(sx*8,-60,0,-14);lower.closePath();
+      add(wing,new THREE.ExtrudeGeometry(lower,{depth:3.5,bevelEnabled:false}),
+        mat(C?shadeHex(C,.92):'#fb8c00',.6,0,{side:THREE.DoubleSide,transparent:true,opacity:.96}),0,0,-4);
+      /* signature eye-spots + bands (stay orange/black/white in any colour) */
+      const spot=(x,y,r)=>{
+        sph(wing,'#263238',x,y,3,r,r*.82,3,.6);
+        sph(wing,'#ffffff',x,y,5,r*.62,r*.5,3,.6);
+        sph(wing,'#e64a19',x,y,7,r*.34,r*.28,3,.6);
+      };
+      spot(sx*128,42,25);spot(sx*76,-52,19);spot(sx*52,30,13);
+      /* same eye-spots on the back so she reads from behind too */
+      const spotB=(x,y,r)=>{
+        sph(wing,'#263238',x,y,-5,r,r*.82,3,.6);
+        sph(wing,'#ffffff',x,y,-7,r*.62,r*.5,3,.6);
+        sph(wing,'#e64a19',x,y,-9,r*.34,r*.28,3,.6);
+      };
+      spotB(sx*128,42,25);spotB(sx*76,-52,19);spotB(sx*52,30,13);
+      for(const bx of[44,86,132])
+        sph(wing,'#263238',sx*bx,58-bx*.28,3,9,20,3,.65);
+      cyl(wing,dark,sx*66,34,0,4.6,6.4,150,0,0,sx*1.18,10);
+      wing.rotation.z=sx*.22;
+      R.wings.push({g:wing,sx});
+    }
+    const head=new THREE.Group();head.position.set(0,162,14);body.add(head);R.heads.push(head);
+    sph(head,skin,0,0,0,46,43,43,.85);
+    sph(head,light,0,-15,29,33,26,28,.85);
+    for(const sx of[-1,1]){ /* feathery antennae */
+      cyl(head,dark,sx*20,46,-4,3,4,58,0,0,-sx*.5,8,.7);
+      for(let i=0;i<4;i++)
+        sph(head,'#d9c69a',sx*(30+i*7),58+i*9,-4,9-i,5,4,.85);
+      const eye=sph(head,'#1565c0',sx*20,8,36,12,15,9,.3); /* big blue eyes */
+      eye.material=mat('#1565c0',.3,0,{emissive:new THREE.Color('#42a5f5'),emissiveIntensity:.85});
+      sph(head,'#ffffff',sx*20+4,14,44,4,4,2.4,.3);
+      sph(head,'#ff8fab',sx*36,-8,34,9,6,4,.7);
+    }
+    R.mouth=addMouth(head,0,-24,50,.95);
+    R.chargeGlow=addChargeGlow(head,0,-22,60,'#ce93d8');
+    R.mouthY=140;
+  }
+  else if(kind==='kong'){
+    /* SD King Kong: dark fur (recolours), tan chest + face, huge long
+       arms with knuckle fists, heavy brow, fangs, battle scars. */
+    const fur=sh('#4e342e',1),dark=sh('#33231f',.7),tan='#d7a679',tanDark='#b97e4e';
+    R.legL=limb(body,dark,-30,56,4,56,23,'#241816');
+    R.legR=limb(body,dark,30,56,4,56,23,'#241816');
+    sph(body,fur,0,92,0,58,62,52,.82);
+    sph(body,tan,0,88,34,40,50,28,.72); /* bare chest */
+    sph(body,tanDark,-19,108,54,17,15,10,.7);
+    sph(body,tanDark,19,108,54,17,15,10,.7);
+    for(let i=0;i<3;i++){ /* chest scars */
+      const scar=box(body,'#f3e0c8',-14+i*13,84-i*9,60,4,26,3,0,0,.5,.7);
+      scar.castShadow=false;
+    }
+    for(let i=0;i<12;i++){ /* fur tufts around shoulders/back */
+      const a=i/12*Math.PI*2;
+      sph(body,i%2?fur:dark,Math.cos(a)*54,104+Math.sin(a)*40,-14,15,15,15,.92);
+    }
+    /* long grappler arms ending in big knuckle fists */
+    for(const sx of[-1,1]){
+      const arm=new THREE.Group();arm.position.set(sx*54,124,8);body.add(arm);
+      sph(arm,fur,sx*10,-34,2,21,44,21,.82);
+      sph(arm,dark,sx*16,-82,8,18,36,18,.82);
+      sph(arm,tanDark,sx*18,-122,16,24,20,26,.72); /* fist */
+      for(const dx of[-14,-5,5,14])
+        sph(arm,tan,sx*18+dx,-132,34,7.5,7,8,.65); /* knuckles */
+      arm.rotation.z=sx*.34;
+      if(sx<0)R.armL=arm;else R.armR=arm;
+    }
+    const head=new THREE.Group();head.position.set(0,168,12);body.add(head);R.heads.push(head);
+    sph(head,fur,0,4,-4,50,48,46,.82);
+    sph(head,tan,0,-10,30,38,34,30,.72); /* face */
+    sph(head,tanDark,0,18,42,40,15,20,.72); /* heavy brow ridge */
+    sph(head,'#5d4037',-12,-2,58,5,4,3.4);sph(head,'#5d4037',12,-2,58,5,4,3.4);
+    for(const sx of[-1,1]){
+      sph(head,fur,sx*48,10,2,13,16,8,.85); /* ears */
+      sph(head,tan,sx*50,10,7,7,9,4,.75);
+      cone(head,'#fff8e1',sx*21,-30,50,6.5,27,0,0,-sx*.14,10,.42); /* fangs */
+    }
+    addEyes(head,6,50,18,1.0,'#2b1a12');
+    R.mouth=addMouth(head,0,-28,56,1.05);
+    R.chargeGlow=addChargeGlow(head,0,-26,66,'#ffb74d');
+    R.mouthY=140;
+  }
   else{ // GENERIC config species: cute winged kaiju, tinted by colour
     const skin=sh('#8e6cc8',1),dark=sh('#684a9e',.72),light=sh('#b79ae0',1.25);
     const accent=(typeof speciesDef==='function'?speciesDef(kind).color:'#ffd23f');
@@ -404,9 +523,18 @@ function animateKaiju(R,t,moving,walk,opts){
       R.armL.rotation.z=base+(opts.roarT>0?.55:0);
       R.armR.rotation.z=-base-(opts.roarT>0?.55:0);
     }}
+  if(opts.roarT>0&&R.kind==='kong'&&R.armL){ /* chest beat */
+    const beat=Math.abs(Math.sin(t*13));
+    R.armL.rotation.x=-1.15+beat*.55;R.armR.rotation.x=-1.15+(1-beat)*.55;
+    R.armL.rotation.z=.18;R.armR.rotation.z=-.18;
+    R.body.rotation.x=-.1;
+  }
+  if(opts.roarT>0&&R.kind==='mothra') /* chirp: wings flare wide */
+    for(const w of R.wings)w.g.rotation.z=w.sx*(.85+Math.sin(t*15)*.18);
   if(R.tail)R.tail.rotation.y=Math.sin(t*(moving?4.4:2.6))*.24;
   if(R.tail2)R.tail2.rotation.y=Math.sin(t*(moving?4.4:2.6)+1.6)*.24;
-  for(const w of R.wings)w.g.rotation.z=w.sx*(.18+Math.sin(t*(moving?10:4.6))*.38);
+  for(const w of R.wings)w.g.rotation.z=w.sx*((R.kind==='mothra'?.3:.18)+
+    Math.sin(t*(R.kind==='mothra'?(moving?17:11):(moving?10:4.6)))*(R.kind==='mothra'?.5:.38));
   R.heads.forEach((h,i)=>{
     if(h.userData.base){
       const b=h.userData.base;
@@ -424,7 +552,24 @@ function animateKaiju(R,t,moving,walk,opts){
   /* ===== HIT animation (opts.hitT counts down from hitDur) ===== */
   if(hitU>=0&&collapse<=0){
     const a=hitA,env=hitEnv,side=opts.hitSide||1;
-    if(R.kind==='godzilla'||R.kind==='mecha'||!['ghidorah','gamera'].includes(R.kind)){
+    if(R.kind==='mothra'){
+      /* wing slap: both wings sweep forward, body twists */
+      for(const w of R.wings)
+        w.g.rotation.z=w.sx*lerp(.3,a<0?1.05:-.55,env);
+      for(const w of R.wings)w.g.rotation.y=-a*.7*env;
+      R.body.rotation.y=-side*.5*a*env;
+      R.body.rotation.x=.16*Math.max(a,0)*env;
+      if(R.armL){R.armL.rotation.x=lerp(R.armL.rotation.x,-1.4*a,env);
+        R.armR.rotation.x=lerp(R.armR.rotation.x,-1.4*a,env);}
+    }else if(R.kind==='kong'){
+      /* double fist slam: arms wind up overhead, slam down together */
+      for(const arm of[R.armL,R.armR])if(arm){
+        arm.rotation.x=lerp(arm.rotation.x,a<0?2.5*(-a):-1.55*a,env);
+        arm.rotation.z=lerp(arm.rotation.z,(arm===R.armL?1:-1)*(a<0?.12:.3),env);
+      }
+      R.body.rotation.x=(a<0?-.14*a:.34*a)*env;
+      R.body.position.y+=(a<0?16*(-a):-12*a)*env;
+    }else if(R.kind==='godzilla'||R.kind==='mecha'||!['ghidorah','gamera'].includes(R.kind)){
       /* big arm swipe across the body with a torso twist */
       const arm=side>0?R.armR:R.armL,other=side>0?R.armL:R.armR;
       const base=R.kind==='mecha'?.22:.5,baseOut=-side*base;

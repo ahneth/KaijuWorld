@@ -1,4 +1,4 @@
-/* Kaiju World v1.3.0 — audio.js: synthesized kaiju roars, SFX + theme BGM */
+/* Kaiju World v1.5.1 — audio.js: synthesized kaiju roars, SFX + theme BGM */
 "use strict";
 /* ============ AUDIO: rich synthesized roars, SFX + theme BGM ============
    No recordings and no 8-bit beeps: every voice is layered WebAudio
@@ -349,7 +349,31 @@ function roarGamera(v,opts){
     ff0:270,ff1:145,atk:.08,hold:.6,pan:o.pan});
   breathOut(v,o.pan,at+1.92,.8);
 }
-const ROARS={godzilla:roarGodzilla,ghidorah:roarGhidorah,mecha:roarMecha,gamera:roarGamera};
+function roarMothra(vol=1){
+  /* high chirping trill: little bell notes fluttering up */
+  if(!ac)return;const t0=ac.currentTime;
+  for(let i=0;i<9;i++){
+    const f=1180+Math.sin(i*1.7)*320+i*46;
+    tone('sine',f,f*1.32,t0+i*.085,.13,vol*.16);
+    tone('triangle',f*2.01,f*2.4,t0+i*.085,.09,vol*.05);
+  }
+  tone('sine',880,1560,t0,.5,vol*.09);
+  noiseHit(t0,.4,vol*.05,4200);
+}
+function roarKong(vol=1){
+  /* deep ape roar: low grunt stack + chest thumps */
+  if(!ac)return;const t0=ac.currentTime;
+  tone('sawtooth',132,62,t0,.95,vol*.3);
+  tone('square',96,52,t0+.05,.9,vol*.2);
+  tone('sawtooth',264,124,t0,.7,vol*.12);
+  formant(t0,vol*.22,[320,760,1080],.9);
+  for(let i=0;i<5;i++){
+    tone('sine',86,44,t0+i*.13,.11,vol*.4);
+    noiseHit(t0+i*.13,.07,vol*.12,520);
+  }
+  noiseHit(t0+.1,.7,vol*.1,900);
+}
+const ROARS={godzilla:roarGodzilla,ghidorah:roarGhidorah,mecha:roarMecha,gamera:roarGamera,mothra:roarMothra,kong:roarKong};
 const SFX={
   roar(kind,vol,opts){
     if(kind===true)kind='godzilla';else if(!kind||kind===false)kind='ghidorah';
@@ -582,6 +606,16 @@ const THEMES={
     lead:[64,0,64,0,67,0,64,0,62,0,62,0,69,0,67,0,64,0,64,0,67,0,70,0,69,67,65,67,64,0,0,0],
     stab:[52,0,0,52,0,0,55,0,50,0,0,50,0,0,57,0,52,0,0,52,0,0,58,0,57,0,0,55,52,0,0,0],
     perc:'mech',leadVoice:'synth'},
+  mothra:{tempo:84, /* gentle bells + choir, island-priestess song in spirit */
+    bass:[45,0,0,52,0,0,50,0,48,0,0,55,0,0,52,0,45,0,0,52,0,0,50,0,43,0,0,50,0,0,52,0],
+    lead:[69,0,72,0,76,72,0,69,74,0,71,0,69,0,0,0,69,0,72,0,76,79,0,76,74,0,72,0,71,0,69,0],
+    stab:[57,0,0,0,0,0,64,0,60,0,0,0,0,0,62,0,57,0,0,0,0,0,64,0,55,0,0,0,59,0,57,0],
+    perc:'sparse',leadVoice:'bell'},
+  kong:{tempo:100, /* jungle drums + low brass march */
+    bass:[38,38,0,50,38,38,0,48,41,41,0,53,41,41,0,50,38,38,0,50,38,38,0,48,43,43,0,55,50,50,48,45],
+    lead:[62,0,62,0,65,0,62,0,60,0,62,0,65,0,0,0,62,0,62,0,69,0,67,0,65,0,62,0,60,0,57,0],
+    stab:[50,0,0,0,50,0,0,0,53,0,0,0,53,0,0,0,50,0,0,0,50,0,0,0,55,0,0,0,50,0,0,0],
+    perc:'march',leadVoice:'brass'},
   gamera:{tempo:132, /* heroic children's-choir-style march, instrumental */
     bass:[43,0,47,0,48,0,47,0,45,0,43,0,50,0,47,0,43,0,47,0,48,0,52,0,50,0,48,0,47,0,43,0],
     lead:[67,0,67,0,72,0,71,0,69,0,67,0,74,0,71,0,67,0,67,0,72,0,76,0,74,0,72,0,71,0,67,0],

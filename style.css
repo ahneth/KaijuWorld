@@ -1,4 +1,4 @@
-/* Kaiju World v1.3.0 — style.css */
+/* Kaiju World v1.5.1 — style.css */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1b1040;
   font-family:"Baloo 2","Comic Sans MS","Chalkboard SE",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -51,14 +51,39 @@ button{font-family:inherit;cursor:pointer}
 .create-warn{margin:0;text-align:center;color:#ffcc80;font-weight:800;font-size:13.5px}
 .ver{text-align:center;color:#8f84c9;font-weight:800;font-size:13px}
 
-/* ---------- title poster ---------- */
-#screen-title{background:transparent;cursor:pointer;overflow:hidden;z-index:6}
-.title-head{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:8px;right:8px;
-  text-align:center;pointer-events:none}
-.title-logo{font-size:clamp(40px,11.5vw,72px);margin:0}
-.title-head .tagline{margin-top:6px;text-shadow:0 2px 8px rgba(0,0,0,.8);
-  font-size:clamp(12.5px,3.6vw,16px);white-space:nowrap}
-.title-head .ver{margin-top:4px;color:#b9aef0}
+/* ---------- title poster (v1.5.1: painted draft-2 artwork) ----------
+   The poster is 9:16; tall phones are narrower, so it is shown whole
+   (contain) over a blurred, darkened copy of itself filling the rest
+   of the screen — cover would crop the lava logo's first/last letters.
+   url() is relative to this stylesheet, so it resolves in both the
+   space layout (assets/) and the flat package (beside style.css). */
+#screen-title{background:#150a36;cursor:pointer;overflow:hidden;z-index:6}
+#screen-title::before{content:"";position:absolute;inset:-28px;pointer-events:none;
+  background:url(title-poster.jpg?v=1.5.1) center/cover no-repeat;
+  filter:blur(24px) brightness(.52) saturate(1.2);transform:scale(1.1)}
+.title-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+  object-position:center;pointer-events:none;will-change:transform;
+  animation:titleZoom 26s ease-in-out infinite alternate}
+@keyframes titleZoom{from{transform:scale(1) translateY(0)}
+  to{transform:scale(1.055) translateY(-.7%)}}
+.title-glow{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;
+  background:radial-gradient(72% 34% at 50% 20%,rgba(255,110,30,.30),transparent 70%),
+             radial-gradient(46% 26% at 50% 52%,rgba(64,180,255,.20),transparent 70%);
+  animation:titleGlow 3.6s ease-in-out infinite alternate}
+@keyframes titleGlow{from{opacity:.45}to{opacity:1}}
+.title-twinkle{position:absolute;inset:0;pointer-events:none;mix-blend-mode:screen;
+  background-image:
+    radial-gradient(circle,rgba(255,255,255,.95) 1.1px,transparent 1.7px),
+    radial-gradient(circle,rgba(170,220,255,.9) 1px,transparent 1.6px),
+    radial-gradient(circle,rgba(255,220,170,.85) .9px,transparent 1.5px);
+  background-size:173px 211px,257px 293px,131px 167px;
+  background-position:12px 30px,80px 120px,44px 190px;
+  animation:titleTwinkle 2.8s ease-in-out infinite alternate}
+@keyframes titleTwinkle{from{opacity:.25}to{opacity:.75}}
+.title-ver{position:absolute;right:12px;pointer-events:none;
+  bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  font-size:12.5px;font-weight:900;color:#e6deff;background:rgba(15,8,40,.66);
+  border:1.5px solid rgba(255,210,63,.55);border-radius:999px;padding:3px 10px}
 #title-tap{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;
   bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
   font-size:clamp(18px,5.4vw,26px);font-weight:900;color:#fff;pointer-events:none;
@@ -97,7 +122,7 @@ button{font-family:inherit;cursor:pointer}
 .city-pin.sel .pin-dot{transform:scale(1.35)}
 .city-pin.full .pin-name{background:#b71c1c;color:#fff}
 /* neighbouring cities: nudge labels apart so they never overlap
-   (14 pins since v1.3.0: Europe + Asia clusters) */
+   (20 pins since v1.5.0: Europe + Asia + Gulf clusters) */
 .pin-london .pin-name,.pin-london .pin-icons{transform:translateX(-24px)}
 .pin-paris .pin-name,.pin-paris .pin-icons{transform:translateX(8px)}
 .pin-rome .pin-name,.pin-rome .pin-icons{transform:translateX(30px)}
@@ -108,7 +133,13 @@ button{font-family:inherit;cursor:pointer}
 .pin-seoul .pin-name,.pin-seoul .pin-icons{transform:translateX(20px)}
 .pin-hk .pin-name,.pin-hk .pin-icons{transform:translateX(-12px)}
 .pin-tokyo .pin-name,.pin-tokyo .pin-icons{transform:translateX(14px)}
-.pin-melbourne .pin-name,.pin-melbourne .pin-icons{transform:translateX(10px)}
+.pin-sydney .pin-name,.pin-sydney .pin-icons{transform:translateX(10px)}
+.pin-dubai .pin-name,.pin-dubai .pin-icons{transform:translateX(-18px)}
+.pin-buenosaires .pin-name,.pin-buenosaires .pin-icons{transform:translateX(16px)}
+.pin-honolulu .pin-name,.pin-honolulu .pin-icons{transform:translateX(-8px)}
+.pin-singapore .pin-name,.pin-singapore .pin-icons{transform:translate(16px,12px)}
+.pin-mexicocity .pin-name,.pin-mexicocity .pin-icons{transform:translateX(-16px)}
+.pin-capetown .pin-name,.pin-capetown .pin-icons{transform:translateX(8px)}
 /* rebuilding gate: city below the entry % is locked */
 .city-pin.locked .pin-name{background:rgba(90,30,30,.88);color:#ffcdd2}
 .city-pin.locked .pin-dot{filter:grayscale(1) drop-shadow(0 2px 3px rgba(0,0,0,.65));opacity:.75}
@@ -382,10 +413,9 @@ button{font-family:inherit;cursor:pointer}
   .species-card .sp-emoji{font-size:27px}
   .colour-dot{min-height:32px}
   .logo{font-size:36px}
-  .title-logo{font-size:clamp(34px,10vw,52px)}
 }
 @media(prefers-reduced-motion:reduce){
-  .loading-emoji,#title-tap{animation:none}
+  .loading-emoji,#title-tap,.title-poster,.title-glow,.title-twinkle{animation:none}
 }
 
 /* ---------- kaiju selection (v1.2.0 config-driven) ---------- */
@@ -459,3 +489,13 @@ button{font-family:inherit;cursor:pointer}
   .sp-name{font-size:12px}
   .sp-tag{font-size:10px}
 }
+
+/* species moves detail (v1.5.0: 6 species, 3x2 grid + moves panel) */
+.species-moves{background:rgba(255,255,255,.07);border:2px solid rgba(255,210,63,.35);
+  border-radius:14px;padding:9px 12px;text-align:left}
+.sm-head{font-size:14px;font-weight:900;color:#ffd23f}
+.sm-desc{font-size:12px;color:#e6defc;line-height:1.35;margin:2px 0 6px}
+.sm-move{font-size:12px;line-height:1.35;color:#d8cff5;margin-top:3px}
+.sm-move b{color:#fff;white-space:nowrap;margin-right:6px}
+@media(max-width:520px){.species-row{gap:6px}.species-card{min-height:78px}
+  .species-card .sp-emoji{font-size:29px}}

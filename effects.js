@@ -1,4 +1,4 @@
-/* Kaiju World v1.3.0 — effects.js: particles, beams, explosions */
+/* Kaiju World v1.5.1 — effects.js: particles, beams, explosions */
 "use strict";
 /* ============ PARTICLES / FLOATERS / BEAMS ============ */
 const PMAX=2800;
@@ -306,7 +306,24 @@ function clearStompFx(){
 function stompImpact(a,scale){
   if(!a)return;
   const cfg=speciesDef(a.kind);
+  if(a.kind==='mothra'){ /* wing gust: sweeping rings + petals, no crater */
+    spawnRing(a.x,80,a.y,190*(scale||1),'#f8bbd0',true,0);
+    spawnRing(a.x,30,a.y,250*(scale||1),'#ce93d8',true,.1);
+    for(let i=0;i<30;i++){
+      const ang=rnd(0,Math.PI*2);
+      spawnP(a.x+Math.cos(ang)*30,rnd(40,110),a.y+Math.sin(ang)*30,
+        Math.cos(ang)*rnd(220,420),rnd(10,70),Math.sin(ang)*rnd(220,420),
+        rnd(.5,.95),i%2?'#f8bbd0':'#ffffff',-60,true);
+    }
+    dust(a.x,a.y,10,false,16);
+    try{SFX.stomp(.55);}catch(e){}
+    return;
+  }
   const big=a.kind==='gamera',s=scale||1;
+  if(a.kind==='kong'){ /* heavier dust burst */
+    dust(a.x,a.y,30,true,20);
+    spawnRing(a.x,10,a.y,210*s,'#d7a679',false,.05);
+  }
   const R=(cfg.stompR+(big?98:58))*s;
   spawnRing(a.x,4,a.y,R,big?'#ff8a3c':'#ffb450',false);
   spawnRing(a.x,4,a.y,R*1.4,'#ffe0b2',false,.13);
@@ -345,6 +362,26 @@ function buildProjectileMesh(p){
     const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:SOFT,color:0xff8a3c,transparent:true,
       opacity:.85,depthWrite:false,blending:THREE.AdditiveBlending}));
     glow.scale.set(150*sc,150*sc,1);g.add(glow);
+  }else if(p.kind==='scalepuff'){
+    for(let i=0;i<7;i++){
+      const s=new THREE.Mesh(new THREE.SphereGeometry(rnd(15,26),10,8),
+        new THREE.MeshBasicMaterial({color:i%2?0xce93d8:0xf8bbd0,
+          transparent:true,opacity:.55,depthWrite:false}));
+      s.position.set(rnd(-24,24),rnd(-14,14),rnd(-24,24));g.add(s);
+    }
+    const glow=new THREE.PointLight(0xce93d8,1.15,340);g.add(glow);
+  }else if(p.kind==='chunk'){
+    const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(34,0),
+      mat('#8d6e63',.95));
+    rock.rotation.set(.6,.8,.3);g.add(rock);
+    const slab=new THREE.Mesh(new THREE.BoxGeometry(58,18,44),mat('#b0a89c',.9));
+    slab.rotation.set(.4,-.5,.2);slab.position.y=16;g.add(slab);
+    for(let i=0;i<4;i++){
+      const shard=new THREE.Mesh(new THREE.BoxGeometry(rnd(14,26),rnd(8,16),rnd(12,22)),
+        mat(i%2?'#a1887f':'#c9c2b8',.9));
+      shard.position.set(rnd(-34,34),rnd(-26,10),rnd(-30,30));
+      shard.rotation.set(rnd(0,3),rnd(0,3),rnd(0,3));g.add(shard);
+    }
   }else if(p.kind==='shell'){
     const m=sph(g,'#ffd54f',0,0,0,7,4.6,11,.3);
     m.material=mat('#ffd54f',.3,0,{emissive:new THREE.Color('#ff9800'),emissiveIntensity:1.8});

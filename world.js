@@ -1,4 +1,4 @@
-/* Kaiju World v1.3.0 — world.js: 3D globe + title poster + city scene */
+/* Kaiju World v1.5.1 — world.js: 3D globe + city scene (title is a painted poster) */
 "use strict";
 function buildBoat(x,y,s,hull,sail){
   const g=new THREE.Group();
@@ -220,7 +220,12 @@ function buildScene(cityKey,kaijuKey,seed,opts){
   if(cityKey==='paris'){worldGroup.add(buildBoat(1860,3045,.85,'#5e35b1'));worldGroup.add(buildBoat(5280,2865,.8,'#00897b'));worldGroup.add(buildBoat(6960,2670,.85,'#ef6c00'));}
   if(cityKey==='london'){worldGroup.add(buildBoat(1860,2820,.9,'#1565c0'));worldGroup.add(buildBoat(4500,3165,.85,'#c62828'));worldGroup.add(buildBoat(7200,3630,.9,'#00838f'));}
   if(cityKey==='sf'){worldGroup.add(buildBoat(6240,1920,1,'#1565c0'));worldGroup.add(buildBoat(5160,1410,.85,'#ef6c00'));worldGroup.add(buildBoat(6450,3450,.95,'#2e7d32',true));}
-  if(cityKey==='melbourne'){worldGroup.add(buildBoat(1500,3080,1,'#00897b',true));worldGroup.add(buildBoat(3700,1680,.8,'#1565c0'));}
+  if(cityKey==='sydney'){worldGroup.add(buildBoat(1750,1180,1,'#2e7d32',true));worldGroup.add(buildBoat(3450,1120,.9,'#ef6c00'));worldGroup.add(buildBoat(4300,1350,.85,'#1565c0'));}
+  if(cityKey==='honolulu'){worldGroup.add(buildBoat(2050,2380,1,'#ef6c00',true));worldGroup.add(buildBoat(3300,2420,.9,'#1565c0'));worldGroup.add(buildBoat(4450,2250,.85,'#00897b'));}
+  if(cityKey==='dubai'){worldGroup.add(buildBoat(1050,900,1,'#8d6e63',true));worldGroup.add(buildBoat(3550,1120,.85,'#1565c0'));worldGroup.add(buildBoat(700,1500,.9,'#ef6c00'));}
+  if(cityKey==='buenosaires'){worldGroup.add(buildBoat(4350,1500,1,'#1565c0'));worldGroup.add(buildBoat(4500,2300,.9,'#ef6c00',true));}
+  if(cityKey==='capetown'){worldGroup.add(buildBoat(2100,760,1,'#ef6c00',true));worldGroup.add(buildBoat(3000,820,.85,'#1565c0'));}
+  if(cityKey==='singapore'){worldGroup.add(buildBoat(2500,2550,1,'#c62828',true));worldGroup.add(buildBoat(3400,2620,.9,'#1565c0'));worldGroup.add(buildBoat(1700,2620,.85,'#00897b')); }
   if(cityKey==='cairo'){worldGroup.add(buildBoat(2030,1500,.9,'#8d6e63',true));worldGroup.add(buildBoat(2070,2600,.85,'#00838f',true));}
   if(cityKey==='rio'){worldGroup.add(buildBoat(4050,1400,1,'#1565c0'));worldGroup.add(buildBoat(2600,3180,.95,'#ef6c00',true));}
   if(cityKey==='delhi'){worldGroup.add(buildBoat(4060,1700,.8,'#00897b',true));}
@@ -254,7 +259,7 @@ function buildScene(cityKey,kaijuKey,seed,opts){
   }
   // backdrop mountains + clouds + sun ball
   const hillCol={hk:'#4e8a68',tokyo:'#8fa3d9',paris:'#8aa87e',london:'#7d9b76',sf:'#7e97a8',
-    melbourne:'#7fae8a',cairo:'#c9a86a',rio:'#4f9e57',delhi:'#a8a583',seoul:'#6a9a7a',
+    sydney:'#6fae7a',honolulu:'#4f9e57',dubai:'#d8b878',buenosaires:'#7fae7a',capetown:'#7fae8a',mexicocity:'#8aa87e',singapore:'#4f9e57',cairo:'#c9a86a',rio:'#4f9e57',delhi:'#a8a583',seoul:'#6a9a7a',
     beijing:'#8aa87e',moscow:'#7d9b76',rome:'#a89a7e'}[cityKey]||'#7e97b8';
   for(let i=0;i<14;i++){
     const a=i/14*Math.PI*2,d=rnd(5800,7400);
@@ -295,10 +300,9 @@ function buildScene(cityKey,kaijuKey,seed,opts){
 }
 
 /* ================================================================
-   3D GLOBE world map + TITLE poster.
-   The globe and the title scene share one extra scene (globeScene)
-   rendered with the main renderer: full-screen for the title,
-   scissored into the map pane for the world screen. Continents are
+   3D GLOBE world map. The globe lives in one extra scene (globeScene)
+   rendered with the main renderer, scissored into the map pane for
+   the world screen. Continents are
    a procedural equirectangular canvas texture (no external tiles),
    city pins are HTML projected from true lat/lon each frame.
    ================================================================ */
@@ -419,7 +423,7 @@ function yawToFaceLon(lon){
 const pitchForLat=lat=>clamp(.16+lat*.006,.2,.48);
 
 let globeScene=null,globeCamera=null,globeGroup=null,globeClouds=null;
-let globeStars=null,titleGroup=null,titleCast=null;
+let globeStars=null;
 const Globe={yaw:yawToFaceLon(114.17),pitch:pitchForLat(22.32),vel:0,
   targetYaw:null,targetPitch:null,idle:0,dragging:false,ready:false};
 function makeGlobeBall(radius){
@@ -525,7 +529,6 @@ function resetViewport(){
 }
 function renderWorldGlobe(boxEl,dt,t){
   initGlobeScene();
-  if(titleGroup)titleGroup.visible=false;
   globeGroup.visible=true;
   globeUpdate(dt);
   const r=boxEl.getBoundingClientRect();
@@ -542,138 +545,3 @@ function renderWorldGlobe(boxEl,dt,t){
   return r;
 }
 
-/* ================================================================
-   TITLE POSTER: a composed static design that breathes a
-   little — the top curve of a big globe fills the lower screen,
-   the four kaiju posed fighting on top of it among little city
-   silhouettes. Minor animation only: gentle kaiju bob/breathing,
-   beam glow flicker, drifting clouds, twinkling stars, pulsing
-   atmosphere. No battle scene, no flying jets, no camera orbit.
-   ================================================================ */
-const TITLE_R=160,TITLE_CY=-150;
-const titleCurveY=x=>TITLE_CY+Math.sqrt(Math.max(0,TITLE_R*TITLE_R-x*x));
-const titleSurfaceY=(x,z)=>TITLE_CY+Math.sqrt(Math.max(0,TITLE_R*TITLE_R-x*x-z*z));
-function titleBeam(parent,a,b){
-  const dir=new THREE.Vector3().subVectors(b,a),len=dir.length();
-  const mats=[];
-  for(const layer of[{r:7.5,c:0x4dd8ff,o:.30},{r:3.6,c:0x9fe8ff,o:.75},{r:1.7,c:0xffffff,o:.95}]){
-    const m=new THREE.Mesh(new THREE.CylinderGeometry(layer.r,layer.r,len,12,1,true),
-      new THREE.MeshBasicMaterial({color:layer.c,transparent:true,opacity:layer.o,
-        blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
-    m.position.copy(a).addScaledVector(dir,.5);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.clone().normalize());
-    parent.add(m);mats.push({mat:m.material,base:layer.o,mesh:m});
-  }
-  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:SOFT,color:0x7fdcff,
-    transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending}));
-  glow.position.copy(b);glow.scale.set(54,54,1);parent.add(glow);
-  const mouth=new THREE.Sprite(new THREE.SpriteMaterial({map:SOFT,color:0xbdf1ff,
-    transparent:true,opacity:.95,depthWrite:false,blending:THREE.AdditiveBlending}));
-  mouth.position.copy(a);mouth.scale.set(30,30,1);parent.add(mouth);
-  return{mats,glow,mouth};
-}
-function buildTitleScene(){
-  initGlobeScene();
-  if(titleGroup)return;
-  titleGroup=new THREE.Group();
-  globeScene.add(titleGroup);
-  const ball=makeGlobeBall(TITLE_R);
-  ball.position.y=TITLE_CY;
-  /* face Asia-Pacific so Hong Kong/Tokyo side of the world is up top */
-  ball.rotation.order='YXZ';
-  ball.rotation.y=yawToFaceLon(118);
-  ball.rotation.x=.42;
-  titleGroup.add(ball);
-  /* little city silhouettes standing on the curve */
-  const cityCols=['#2c3e63','#35497a','#26355c','#3d548c','#2a4470'];
-  const spots=[-148,-132,-96,-74,-58,-16,6,26,84,104,146];
-  spots.forEach((x,i)=>{
-    const h=20+((i*37)%30),w=13+((i*23)%12),z=-46-((i*29)%26);
-    const b=box(titleGroup,cityCols[i%cityCols.length],x,titleSurfaceY(x,z)+h/2-5,z,w,h,w);
-    b.rotation.z=-Math.asin(clamp(x/TITLE_R,-1,1));
-    b.castShadow=false;b.receiveShadow=false;
-    /* a few lit windows */
-    for(let wy=0;wy<3;wy++){
-      const win=box(titleGroup,'#ffd54f',x-w*.22+((i+wy)%3)*w*.22,
-        titleSurfaceY(x,z)+5+wy*h/3.4,z+w/2+1,2.6,3.4,1);
-      win.material=mat('#ffd54f',.4,0,{emissive:new THREE.Color('#ffb300'),emissiveIntensity:1.6});
-      win.rotation.z=b.rotation.z;win.castShadow=false;
-    }
-  });
-  /* the four kaiju, posed fighting on top of the globe */
-  const cast=[
-    {kind:'godzilla',x:-92,z:14,heading:.88,opts:{beamOn:true,charge:.85,roarT:.6}},
-    {kind:'mecha',x:-30,z:-26,heading:.5,opts:{hitT:.30,hitDur:.48,hitSide:1}},
-    {kind:'ghidorah',x:42,z:-12,heading:-.5,opts:{roarT:1,charge:.5}},
-    {kind:'gamera',x:98,z:16,heading:-.72,hover:11,opts:{tuck:.9,roarT:.5}}
-  ];
-  titleCast={kaiju:[],beam:null,dust:[],ball};
-  for(const c of cast){
-    const model=buildKaiju(c.kind);
-    const s=speciesDef(c.kind).scale*.40;
-    model.group.scale.setScalar(s);
-    const baseY=titleSurfaceY(c.x,c.z)-7+(c.hover||0);
-    model.group.position.set(c.x,baseY,c.z);
-    model.group.rotation.y=c.heading;
-    model.group.rotation.z=-Math.asin(clamp(c.x/TITLE_R,-1,1))*.82;
-    model.group.traverse(o=>{o.castShadow=false;o.receiveShadow=false;});
-    titleGroup.add(model.group);
-    titleCast.kaiju.push({kind:c.kind,model,baseY,opts:c.opts,
-      phase:Math.random()*6.28,spin:Math.random()*6.28});
-  }
-  /* Godzilla's atomic breath, frozen mid-blast at Ghidorah */
-  titleCast.beam=titleBeam(titleGroup,
-    new THREE.Vector3(-63,31,27),new THREE.Vector3(23,45,1));
-  /* soft dust puffs at their feet */
-  for(const c of cast){
-    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:SOFT,color:0xd8cfc0,
-      transparent:true,opacity:.34,depthWrite:false}));
-    sp.position.set(c.x,titleSurfaceY(c.x,c.z)+2,c.z+8);
-    sp.scale.set(96,40,1);titleGroup.add(sp);
-    titleCast.dust.push({sp,phase:Math.random()*6.28});
-  }
-  /* moon */
-  const moon=sph(titleGroup,'#f5f0dc',-252,178,-420,28);
-  moon.material=new THREE.MeshBasicMaterial({color:0xf5f0dc});
-  moon.castShadow=false;
-  const moonGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:SOFT,color:0xfff3c4,
-    transparent:true,opacity:.5,depthWrite:false,blending:THREE.AdditiveBlending}));
-  moonGlow.position.copy(moon.position);moonGlow.scale.set(150,150,1);
-  titleGroup.add(moonGlow);
-}
-function renderTitle(dt,t){
-  buildTitleScene();
-  globeGroup.visible=false;
-  titleGroup.visible=true;
-  const aspect=innerWidth/Math.max(1,innerHeight);
-  const s=clamp(aspect*1.12,.92,1.85);
-  titleGroup.scale.setScalar(s);
-  titleGroup.position.y=12-30*(s-1);
-  globeCamera.aspect=aspect;globeCamera.fov=50;
-  globeCamera.position.set(0,36,760);
-  globeCamera.lookAt(0,18,0);
-  globeCamera.updateProjectionMatrix();
-  /* minor animation: bob + breathing poses, slow cloud drift,
-     beam flicker, twinkling stars, pulsing atmosphere */
-  for(const a of titleCast.kaiju){
-    a.spin+=dt*(a.kind==='gamera'?2.1:0);
-    a.model.group.position.y=a.baseY+Math.sin(t*1.55+a.phase)*(REDUCED?.6:2.6);
-    animateKaiju(a.model,t,false,a.phase*3,Object.assign({},a.opts,
-      {spinAngle:a.spin}));
-  }
-  titleCast.ball.userData.clouds.rotation.y+=dt*.008;
-  const atmo=titleCast.ball.userData.atmo;
-  atmo.material.opacity=.13+Math.sin(t*1.3)*.035;
-  const flick=.86+Math.sin(t*23)*.08+Math.sin(t*7.3)*.06;
-  for(const layer of titleCast.beam.mats)layer.mat.opacity=layer.base*flick;
-  titleCast.beam.glow.scale.setScalar(54*(0.92+flick*.14));
-  titleCast.beam.mouth.scale.setScalar(30*(0.9+flick*.18));
-  for(const d of titleCast.dust){
-    const u=.5+Math.sin(t*.9+d.phase)*.5;
-    d.sp.material.opacity=.24+u*.16;
-    d.sp.scale.set(88+u*22,36+u*10,1);
-  }
-  if(globeStars)globeStars.material.opacity=.72+Math.sin(t*1.7)*.18;
-  resetViewport();
-  renderer.render(globeScene,globeCamera);
-}

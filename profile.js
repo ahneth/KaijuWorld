@@ -1,11 +1,11 @@
-/* Kaiju World v1.3.0 — profile.js: flexible config document, colours,
+/* Kaiju World v1.5.1 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.3.0';
+const KW_VERSION='1.5.1';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -204,19 +204,109 @@ const DEFAULT_WORLD_CONFIG={
           "sortOrder": 54
     },
     {
-          "accentColor": "#26a69a",
+          "accentColor": "#039be5",
           "armyStrengthMultiplier": 1,
           "buildingDensity": 1,
           "enabled": true,
           "heightCap": 248,
-          "icon": "🚋",
+          "icon": "🐚",
           "landmarkDp": 300,
           "landmarkHp": 3100,
-          "lat": -37.81,
-          "lon": 144.96,
-          "name": "MELBOURNE",
-          "slug": "melbourne",
+          "lat": -33.87,
+          "lon": 151.21,
+          "name": "SYDNEY",
+          "slug": "sydney",
           "sortOrder": 65
+    },
+    {
+          "accentColor": "#ec407a",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🌺",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": 21.31,
+          "lon": -157.86,
+          "name": "HONOLULU",
+          "slug": "honolulu",
+          "sortOrder": 15
+    },
+    {
+          "accentColor": "#d4a017",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🏙️",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": 25.2,
+          "lon": 55.27,
+          "name": "DUBAI",
+          "slug": "dubai",
+          "sortOrder": 46
+    },
+    {
+          "accentColor": "#4fc3f7",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "💃",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": -34.6,
+          "lon": -58.38,
+          "name": "BUENOS AIRES",
+          "slug": "buenosaires",
+          "sortOrder": 27
+    },
+    {
+          "accentColor": "#fb8c00",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "⛰️",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": -33.92,
+          "lon": 18.42,
+          "name": "CAPE TOWN",
+          "slug": "capetown",
+          "sortOrder": 46.5
+    },
+    {
+          "accentColor": "#43a047",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🌮",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": 19.43,
+          "lon": -99.13,
+          "name": "MEXICO CITY",
+          "slug": "mexicocity",
+          "sortOrder": 17
+    },
+    {
+          "accentColor": "#ef5350",
+          "armyStrengthMultiplier": 1,
+          "buildingDensity": 1,
+          "enabled": true,
+          "heightCap": 248,
+          "icon": "🦁",
+          "landmarkDp": 300,
+          "landmarkHp": 3100,
+          "lat": 1.35,
+          "lon": 103.82,
+          "name": "SINGAPORE",
+          "slug": "singapore",
+          "sortOrder": 56
     }
   ],
   "colours": [
@@ -636,6 +726,83 @@ const DEFAULT_WORLD_CONFIG={
       "speed": 162,
       "stompDamage": 259,
       "stompRadius": 182
+    },
+    {
+      "accentColor": "#ce93d8",
+      "baseHp": 9000,
+      "beamColor": "#ce93d8",
+      "beamCoreColor": "#f3e5f5",
+      "beamDamage": 95,
+      "beamScale": 1.1,
+      "cooldowns": {
+        "hitSec": 0.5,
+        "specialSec": 7,
+        "stompSec": 0.85
+      },
+      "enabled": true,
+      "hitDamage": 350,
+      "icon": "🦋",
+      "id": "mothra",
+      "name": "MOTHRA",
+      "sizeScale": 1.02,
+      "sortOrder": 50,
+      "special": {
+        "armyDamage": 30,
+        "armyRadius": 420,
+        "armyStunSec": 2.2,
+        "buildingDamage": 14,
+        "cooldownSec": 7,
+        "damage": 42,
+        "hitWeaknessPct": 20,
+        "hoverHeight": 64,
+        "icon": "📣",
+        "kaijuRadius": 430,
+        "name": "CHIRP",
+        "radius": 430,
+        "slowPct": 38,
+        "slowSec": 3.2,
+        "tankDamageMul": 0.45
+      },
+      "speed": 252,
+      "stompDamage": 232,
+      "stompRadius": 170
+    },
+    {
+      "accentColor": "#ffb74d",
+      "baseHp": 12500,
+      "beamColor": "#ffb74d",
+      "beamCoreColor": "#fff3e0",
+      "beamDamage": 140,
+      "beamScale": 1.2,
+      "cooldowns": {
+        "hitSec": 0.65,
+        "specialSec": 9,
+        "stompSec": 0.85
+      },
+      "enabled": true,
+      "hitDamage": 430,
+      "icon": "🦍",
+      "id": "kong",
+      "name": "KING KONG",
+      "sizeScale": 1.14,
+      "sortOrder": 60,
+      "special": {
+        "armyDamage": 34,
+        "armyRadius": 330,
+        "armyStunSec": 1.6,
+        "atkBuffMul": 1.25,
+        "atkBuffSec": 6,
+        "buildingDamage": 18,
+        "cooldownSec": 9,
+        "damage": 40,
+        "icon": "🦍",
+        "kaijuRadius": 340,
+        "name": "CHEST BEAT",
+        "radius": 340
+      },
+      "speed": 168,
+      "stompDamage": 266,
+      "stompRadius": 172
     }
   ],
   "world": {
@@ -961,11 +1128,22 @@ function applyWorldConfig(raw,meta){
   /* UNION merge: built-in defaults + server document, matched by
      slug/id, server fields win per city. A server config that still
      lists only the original 6 cities therefore still shows all 14
-     built-in cities on the globe (v1.3.0); the server only needs the
+     built-in cities on the globe (v1.5.0); the server only needs the
      SQL snippet in the package README to accept the new slugs for
      presence/host/DP in the permanent world. */
   const merged=isPlainObject(doc)?deepMergeConfig(DEFAULT_WORLD_CONFIG,doc)
     :cloneConfig(DEFAULT_WORLD_CONFIG);
+  /* v1.5.0 Sydney swap: Melbourne was added by mistake in v1.3.0 and
+     Sydney was always the intended city. A server document that still
+     lists melbourne (v1.3.0 SQL already run, README SQL not run yet)
+     must not resurrect it through the union merge — drop retired
+     slugs here so the globe always shows the 20 intended cities.
+     (To ever bring a retired city back, remove it from this set and
+     give it a blueprint + config entry again.) */
+  const RETIRED_CITY_SLUGS=new Set(['melbourne']);
+  if(Array.isArray(merged.cities))
+    merged.cities=merged.cities.filter(c=>c&&!RETIRED_CITY_SLUGS.has(c.slug));
+  for(const slug of RETIRED_CITY_SLUGS)delete CITIES[slug];
   WORLD_CONFIG=sanitizeClientConfig(merged);
   if(meta)CONFIG_META=Object.assign({},CONFIG_META,meta);
   const cfg=WORLD_CONFIG;

@@ -1,4 +1,4 @@
-/* Kaiju World v1.3.0 — data.js: kaiju + city map data */
+/* Kaiju World v1.5.1 — data.js: kaiju + city map data */
 "use strict";
 /* ============ DATA ============ */
 const KAIJU={
@@ -12,7 +12,7 @@ const KAIJU={
     color:'#4dd8ff',hp:1300,speed:185,beamDmg:150,beamColor:'#4dd8ff',beamCore:'#e8fbff',beamScale:1.65,stompR:165,stompDmg:245,scale:1.12,
     specialName:'ROAR',specialIcon:'📣',specialCd:6},
   ghidorah:{name:'GHIDORAH',emoji:'🐲',desc:'Three heads, triple lightning! ANTI-GRAV lifts enemies up and smashes them down!',stat:'HP 9500 · SPEED ★★★★★',
-    tag:'Fastest kaiju, but the most fragile. Three heads!',trait:'💨 Fastest · 💔 Fragile',
+    tag:'Very fast kaiju, but the most fragile. Three heads!',trait:'💨 Very fast · 💔 Fragile',
     moves:[['👣','STOMP','Quick stomp — small, but he can do it all day.'],
       ['👊','HIT','All three heads whip forward! Huge damage to kaiju, swats jets from the sky.'],
       ['⚡','GRAVITY LIGHTNING','Tap BEAM: triple lightning. HOLD to charge — thicker, forked chain zap. FULL = all energy!'],
@@ -37,7 +37,25 @@ const KAIJU={
       ['🌀','JET SPIN','Tucks into his shell, spins like a saucer, smashing everything ~3s.'],
       ['🐚','SHELL GUARD','Passive: 15% less damage from behind. Turn your shell to danger!']],
     color:'#66bb3a',hp:1200,speed:162,beamDmg:120,beamColor:'#ff7043',beamCore:'#ffe082',beamScale:1.15,stompR:182,stompDmg:259,scale:1.1,
-    specialName:'JET SPIN',specialIcon:'🌀',specialCd:11}
+    specialName:'JET SPIN',specialIcon:'🌀',specialCd:11},
+  mothra:{name:'MOTHRA',emoji:'🦋',desc:'Giant fuzzy moth who hovers above the streets! Poison scale clouds slow enemies down. Fragile, but jets beware!',stat:'HP 9000 · SPEED ★★★★★',
+    tag:'Fastest flyer — hovers over tanks, swats jets!',trait:'🦋 Hovers · 💔 Fragile to HIT',
+    moves:[['👣','WING GUST','Dives with a wing gust that crushes buildings and blows flyers away. Only tickles kaiju!'],
+      ['👊','WING SLAP','Big wing slap! Huge damage to kaiju, swats jets and helis from the sky.'],
+      ['🦋','SCALE CLOUD','Tap BEAM: quick scale puff. HOLD to charge — arcing poison cloud that keeps hurting and SLOWS kaiju inside!'],
+      ['📣','CHIRP','Silk chirp: stuns the army and slows rival kaiju.'],
+      ['⭐','TRAIT','Hovers above the ground — tank shells hurt much less, but jets can still hit her. Weak to HIT!']],
+    color:'#ce93d8',hp:900,speed:252,beamDmg:95,beamColor:'#ce93d8',beamCore:'#f3e5f5',beamScale:1.1,stompR:170,stompDmg:232,scale:1.02,
+    specialName:'CHIRP',specialIcon:'📣',specialCd:7},
+  kong:{name:'KING KONG',emoji:'🦍',desc:'Giant ape grappler! Double fist slam, throws ripped-up building chunks, chest-beat makes him stronger!',stat:'HP 12500 · HIT ★★★★★',
+    tag:'Slow, strong grappler — biggest fists in the world!',trait:'🦍 Grappler · 🐢 Slow',
+    moves:[['👣','STOMP','Heavy ape stomp that crushes buildings and landmarks. Only tickles kaiju!'],
+      ['👊','FIST SLAM','DOUBLE fist slam! Biggest HIT damage of all, swats flyers, cracks buildings too.'],
+      ['🪨','CHUNK THROW','Tap BEAM: quick chunk. HOLD to charge — rips up a building chunk and hurls it in a huge arc. Splash!'],
+      ['🦍','CHEST BEAT','Beats his chest: +25% attack for 6 seconds and shakes the street!'],
+      ['⭐','TRAIT','No energy beam — just fists, chunks and fury.']],
+    color:'#ffb74d',hp:1250,speed:168,beamDmg:140,beamColor:'#ffb74d',beamCore:'#fff3e0',beamScale:1.2,stompR:172,stompDmg:266,scale:1.14,
+    specialName:'CHEST BEAT',specialIcon:'🦍',specialCd:9}
 };
 /* City map is 2x wider and 2x longer than the original
    (4x area; toned down from the 3x/9x map, which felt too big).
@@ -418,66 +436,502 @@ const CITIES={
       {type:'salesforce',name:'Salesforce Tower',x:1580,y:1090},
       {type:'alcatraz',name:'Alcatraz',x:1600,y:228}],
     spawn:{x:1280,y:920}},
-  melbourne:{name:'MELBOURNE',emoji:'🚋',desc:'Eureka Tower, Flinders Street Station, the MCG & the Yarra River.',stat:'🇦🇺 AUSTRALIA',accent:'#26a69a',tag:'Trams, laneways, footy at the MCG and a golden tower!',
-    spots:['Eureka Tower','Flinders Street Station','MCG','Arts Centre Spire','Melbourne Star','Shrine of Remembrance'],skip:.1,
-    sky:0x8fc7e8,fog:0xd8e8ee,sun:0xfff0d0,ground:'#93a58f',block:'#b8bfae',road:'#4a4e5e',water:'#2b8a9e',park:'#4f9e57',
-    palette:['#f2d5a0','#e8b4b8','#a8dadc','#f6bd60','#bdb2ff','#90e0a8','#ffc8dd','#e9c46a','#84a59d','#f4a261'],
+  sydney:{name:'SYDNEY',emoji:'🐚',desc:'Opera House sails, Harbour Bridge, Circular Quay & Bondi Beach.',stat:'🇦🇺 AUSTRALIA',accent:'#039be5',tag:'The harbour city — ferries, sails and a giant coat hanger!',
+    spots:['Sydney Opera House','Sydney Harbour Bridge','Sydney Tower Eye','Crown Sydney, Barangaroo','Luna Park','Bondi Pavilion'],skip:.1,
+    sky:0x7ec8f2,fog:0xd6ecf5,sun:0xfff2c8,ground:'#93a58f',block:'#bfc7b2',road:'#4a4e5e',water:'#1288b8',park:'#4f9e57',
+    palette:['#f6e3c5','#e8b4b8','#a8dadc','#f6bd60','#bdb2ff','#90e0a8','#ffc8dd','#e9c46a','#84a59d','#f4a261'],
+    /* North Shore (top, jagged bays + peninsulas), the branching harbour
+       channel, then the CBD shore: Barangaroo, The Rocks, Circular Quay,
+       Opera House point, Botanic Gardens, bays east to South Head, and
+       the Pacific coast curving down through Bondi. Islands included. */
     land:[
-      [[0,0],[2600,0],[2600,1750],[1550,1750],[1330,1530],[980,1410],[620,1440],[300,1300],[0,1360]]],
+      [[0,0],[2600,0],[2600,360],[2420,430],[2320,360],[2180,470],[2050,430],
+       [1960,545],[1840,470],[1720,560],[1600,480],[1500,560],[1380,500],
+       [1280,565],[1180,470],[1060,545],[940,450],[820,530],[700,430],
+       [560,515],[430,420],[300,505],[170,430],[0,505]],
+      [[0,720],[220,680],[360,745],[470,640],[560,745],[650,665],[705,725],
+       [760,905],[860,985],[945,900],[1010,760],[1085,690],[1160,725],
+       [1240,680],[1320,712],[1400,732],[1460,640],[1525,598],[1575,662],
+       [1660,705],[1725,638],[1785,725],[1865,785],[1935,700],[2015,762],
+       [2085,700],[2165,762],[2245,700],[2335,640],[2405,725],[2365,905],
+       [2425,1085],[2332,1185],[2385,1305],[2305,1485],[2365,1750],[0,1750]],
+      [[565,585],[655,575],[675,625],[590,640]],          /* Goat Island */
+      [[325,540],[425,530],[445,585],[345,598]],          /* Cockatoo Island */
+      [[1585,528],[1665,522],[1678,568],[1600,576]],      /* Fort Denison */
+      [[1935,592],[2035,585],[2052,638],[1955,648]],      /* Shark Island */
+      [[1845,632],[1925,628],[1938,672],[1860,678]]],     /* Clark Island */
     parks:[
-      [[760,180],[1180,150],[1210,470],[790,500]],
-      [[1680,620],[2050,600],[2080,940],[1710,960]],
-      [[1500,1080],[1980,1050],[2020,1460],[1540,1490]],
-      [[620,1240],[980,1220],[1010,1400],[650,1420]],
-      [[2050,180],[2420,160],[2450,470],[2080,490]],
-      [[180,760],[520,740],[550,1030],[210,1050]]],
-    deserts:[
-      [[300,1300],[620,1440],[980,1410],[1330,1530],[1400,1620],[900,1560],[420,1460],[220,1380]]],
-    waterLines:[
-      {pts:[[2600,760],[2200,800],[1850,830],[1500,860],[1180,880],[900,900],[700,980],[560,1180],[520,1400]],w:74}],
+      [[1560,705],[1745,685],[1785,865],[1585,905]],      /* Royal Botanic Gardens + Domain */
+      [[1362,982],[1482,972],[1492,1145],[1372,1155]],    /* Hyde Park */
+      [[1780,1185],[2055,1165],[2085,1405],[1812,1425]],  /* Centennial Park */
+      [[1745,175],[1905,160],[1925,355],[1765,372]],      /* Mosman bushland */
+      [[235,985],[525,962],[555,1205],[268,1225]],        /* Inner-west parkland */
+      [[1095,1185],[1305,1168],[1325,1345],[1115,1362]],  /* Prince Alfred Park */
+      [[570,588],[650,580],[668,620],[595,634]],
+      [[332,545],[418,537],[438,580],[352,592]],
+      [[1592,533],[1658,528],[1670,563],[1607,570]],
+      [[1942,597],[2028,591],[2044,632],[1962,642]],
+      [[1852,637],[1918,633],[1930,667],[1867,672]]],
+    deserts:[                                             /* sand: Bondi curve + Manly */
+      [[2425,1085],[2332,1185],[2385,1305],[2305,1485],[2248,1330],[2262,1180],[2345,1105]],
+      [[2385,438],[2600,362],[2600,545],[2452,548]]],
+    waterLines:[                                          /* branching bays + rivers */
+      {pts:[[760,545],[705,345],[762,165],[722,0]],w:66},        /* Lane Cove River */
+      {pts:[[2055,455],[1985,300],[2055,140],[2005,0]],w:78},    /* Middle Harbour */
+      {pts:[[0,642],[300,618],[565,642]],w:60},                  /* Parramatta River */
+      {pts:[[648,745],[698,905],[668,1045]],w:46},               /* Blackwattle Bay */
+      {pts:[[305,752],[262,925],[318,1085]],w:52},               /* Iron Cove */
+      {pts:[[860,985],[905,1135],[872,1295]],w:42},              /* Darling Harbour tail */
+      {pts:[[1525,1750],[1662,1585],[1612,1435]],w:88}],         /* Botany Bay bite */
     grids:[
-      {cx:1300,cy:620,w:900,h:760,ang:0.02,sp:88},
-      {cx:1300,cy:1150,w:1100,h:700,ang:-0.05,sp:94},
-      {cx:2150,cy:700,w:950,h:1250,ang:0.08,sp:98},
-      {cx:500,cy:560,w:950,h:1100,ang:-0.04,sp:100},
-      {cx:2050,cy:1420,w:1050,h:620,ang:0.05,sp:100}],
+      {cx:1330,cy:905,w:720,h:660,ang:0.04,sp:86},        /* CBD */
+      {cx:1320,cy:318,w:820,h:560,ang:-0.03,sp:90},       /* North Sydney */
+      {cx:1985,cy:1060,w:920,h:920,ang:-0.06,sp:94},      /* Eastern suburbs */
+      {cx:625,cy:1160,w:1020,h:960,ang:0.05,sp:96},       /* Inner west */
+      {cx:2080,cy:292,w:960,h:520,ang:0.02,sp:96},        /* Mosman / North Shore east */
+      {cx:1310,cy:1465,w:1520,h:560,ang:-0.02,sp:98}],    /* South */
     roads:[
-      {pts:[[1350,180],[1350,620],[1360,1080],[1450,1500]],w:30,name:'SWANSTON ST'},
-      {pts:[[760,640],[1200,650],[1700,660],[2250,700]],w:30,name:'COLLINS ST'},
-      {pts:[[1360,900],[1500,1180],[1620,1520]],w:32,name:'ST KILDA RD'},
-      {pts:[[1900,300],[1880,800],[1920,1350]],w:28,name:'PUNT RD'},
-      {pts:[[300,1050],[800,980],[1300,930],[2000,900],[2550,880]],w:26},
-      {pts:[[850,300],[900,700],[820,1100],[700,1420]],w:28,name:'CITYLINK'}],
+      {pts:[[1332,712],[1338,980],[1352,1300],[1385,1620]],w:30,name:'GEORGE ST'},
+      {pts:[[1405,735],[1412,1010],[1430,1330]],w:26,name:'PITT ST'},
+      {pts:[[1450,1010],[1750,1085],[2050,1145],[2305,1205]],w:30,name:'OXFORD ST'},
+      {pts:[[1150,1010],[820,1085],[450,1160],[80,1210]],w:32,name:'PARRAMATTA RD'},
+      {pts:[[1242,565],[1265,360],[1330,150],[1380,0]],w:32,name:'PACIFIC HWY'},
+      {pts:[[1330,330],[1650,368],[1985,425],[2285,405]],w:28,name:'MILITARY RD'},
+      {pts:[[1400,1160],[1620,1360],[1830,1580],[1980,1750]],w:30,name:'ANZAC PDE'},
+      {pts:[[1050,760],[1085,1010],[1120,1290]],w:26,name:'WESTERN DIST'},
+      {pts:[[2050,1145],[2190,1270],[2300,1420]],w:24,name:'BONDI RD'}],
     rails:[
-      {pts:[[1050,520],[1350,500],[1620,560],[1650,800],[1400,900],[1080,860],[1020,660]],color:'#43a047',loop:true},
-      {pts:[[1350,860],[1750,820],[2150,760],[2500,700]],color:'#e53935'},
-      {pts:[[1080,860],[700,980],[350,1150]],color:'#1e88e5'}],
-    ferryLines:[[[520,1450],[760,1520],[1050,1500]]],
+      {pts:[[1242,690],[1332,712],[1425,790],[1445,960],[1360,1085],[1235,1035],[1195,860]],color:'#43a047',loop:true},
+      {pts:[[1242,690],[1248,520],[1285,340],[1360,140]],color:'#e53935'},
+      {pts:[[1445,960],[1750,1062],[2050,1145],[2285,1225]],color:'#1e88e5'},
+      {pts:[[1235,1035],[900,1110],[520,1185],[120,1245]],color:'#fb8c00'}],
+    ferryLines:[[[1400,700],[1750,585],[2150,520],[2420,478]],
+      [[1400,700],[1560,565],[1830,545]],
+      [[1400,700],[1050,628],[650,608],[250,622]],
+      [[1400,700],[1830,668],[2245,652]],
+      [[905,905],[1010,742],[1240,668]]],
     bridges:[
-      {a:[1180,820],b:[1200,960]},{a:[1500,800],b:[1520,940]},
-      {a:[1850,770],b:[1870,900]},{a:[820,850],b:[800,980]}],
+      {a:[815,782],b:[985,838]},                          /* Anzac Bridge */
+      {a:[1968,318],b:[2112,352]},                        /* Spit Bridge */
+      {a:[330,905],b:[475,862]}],                         /* Iron Cove Bridge */
     zones:[
-      {x:1300,y:640,r:330,tall:1},{x:1220,y:1000,r:260,tall:.88},
-      {x:880,y:720,r:240,tall:.78},{x:820,y:1330,r:220,tall:.5},
-      {x:2050,y:1050,r:260,tall:.45},{x:560,y:420,r:240,tall:.4}],
+      {x:1332,y:888,r:305,tall:1},{x:1122,y:782,r:205,tall:.9},
+      {x:1322,y:362,r:245,tall:.8},{x:1985,y:1152,r:225,tall:.55},
+      {x:1520,y:182,r:225,tall:.6},{x:352,y:1062,r:245,tall:.5}],
     labels:[
-      {t:'CBD',x:1300,y:560,c:'rgba(255,255,255,.7)',s:32},
-      {t:'YARRA RIVER',x:2050,y:845,c:'#eaf6ff',s:27},
-      {t:'PORT PHILLIP BAY',x:620,y:1620,c:'#eaf6ff',s:34},
-      {t:'🌳 ROYAL PARK',x:985,y:335,c:'#1e5631',s:25},
-      {t:'SOUTHBANK',x:1180,y:1085,c:'rgba(255,255,255,.65)',s:25},
-      {t:'DOCKLANDS',x:760,y:640,c:'rgba(255,255,255,.6)',s:24},
-      {t:'RICHMOND',x:2120,y:1020,c:'rgba(255,255,255,.6)',s:27},
-      {t:'ST KILDA',x:820,y:1365,c:'rgba(255,255,255,.7)',s:26},
-      {t:'FITZROY',x:1620,y:380,c:'rgba(255,255,255,.6)',s:26}],
+      {t:'SYDNEY HARBOUR',x:1735,y:612,c:'#eaf6ff',s:30},
+      {t:'CIRCULAR QUAY',x:1362,y:672,c:'#eaf6ff',s:22},
+      {t:'THE ROCKS',x:1188,y:768,c:'rgba(255,255,255,.7)',s:22},
+      {t:'BARANGAROO',x:1042,y:842,c:'rgba(255,255,255,.65)',s:22},
+      {t:'DARLING HARBOUR',x:862,y:1088,c:'#eaf6ff',rot:-Math.PI/2,s:22},
+      {t:'🌳 ROYAL BOTANIC GARDENS',x:1672,y:792,c:'#1e5631',s:21},
+      {t:'NORTH SYDNEY',x:1322,y:262,c:'rgba(255,255,255,.7)',s:26},
+      {t:'MOSMAN',x:2135,y:262,c:'rgba(255,255,255,.62)',s:25},
+      {t:'BALMAIN',x:468,y:812,c:'rgba(255,255,255,.62)',s:24},
+      {t:'CBD',x:1332,y:812,c:'rgba(255,255,255,.72)',s:30},
+      {t:'🏖️ BONDI BEACH',x:2195,y:1218,c:'rgba(120,85,30,.9)',s:25},
+      {t:'PACIFIC OCEAN',x:2505,y:980,c:'#eaf6ff',rot:-Math.PI/2,s:28},
+      {t:'PARRAMATTA RIVER',x:285,y:588,c:'#eaf6ff',s:22},
+      {t:'LANE COVE RIVER',x:662,y:262,c:'#eaf6ff',rot:-Math.PI/2,s:21},
+      {t:'MIDDLE HARBOUR',x:2108,y:205,c:'#eaf6ff',rot:-Math.PI/2,s:21},
+      {t:'SURRY HILLS',x:1565,y:1125,c:'rgba(255,255,255,.6)',s:24},
+      {t:'NEWTOWN',x:905,y:1305,c:'rgba(255,255,255,.6)',s:25},
+      {t:'FORT DENISON',x:1628,y:600,c:'#eaf6ff',s:19}],
     landmarks:[
-      {type:'eureka',name:'Eureka Tower',x:1230,y:990},
-      {type:'flinders',name:'Flinders Street Station',x:1420,y:800},
-      {type:'mcg',name:'MCG',x:1880,y:780},
-      {type:'artscentre',name:'Arts Centre Spire',x:1520,y:1010},
-      {type:'melbstar',name:'Melbourne Star',x:850,y:700},
-      {type:'shrine',name:'Shrine of Remembrance',x:1760,y:1260}],
-    spawn:{x:1300,y:1150}},
+      {type:'operahouse',name:'Sydney Opera House',x:1492,y:628},
+      {type:'harbourbridge',name:'Sydney Harbour Bridge',x:1242,y:592,rot:Math.PI/2},
+      {type:'sydneytower',name:'Sydney Tower Eye',x:1332,y:888},
+      {type:'crownbarangaroo',name:'Crown Sydney, Barangaroo',x:1118,y:742},
+      {type:'lunapark',name:'Luna Park',x:1172,y:452},
+      {type:'bondipavilion',name:'Bondi Pavilion',x:2288,y:1222}],
+    spawn:{x:1290,y:1095}},
+
+  honolulu:{name:'HONOLULU',emoji:'🌺',desc:'Waikiki curve, Diamond Head crater, Pearl Harbor & Iolani Palace.',stat:'🇺🇸 HAWAII, USA',accent:'#ec407a',tag:'Aloha! Surf, rainbows and a volcano crater to stomp!',
+    spots:['Diamond Head','Aloha Tower','Iolani Palace','USS Arizona Memorial','Duke Kahanamoku Statue','Hanauma Bay'],skip:.04,
+    sky:0x6fc7f2,fog:0xd8f0ee,sun:0xfff2c8,ground:'#8fae7a',block:'#c9c2a8',road:'#4a4e5e',water:'#0e9bb5',park:'#3f9e57',
+    palette:['#ffffff','#ffd6a5','#a8dadc','#ffc8dd','#caffbf','#f6bd60','#ffadad','#9bf6ff','#f9d976','#bdb2ff'],
+    /* Oahu south shore: Koolau ridge across the top, Pearl Harbor's
+       branching lochs west, downtown + Ala Moana, the Waikiki curve,
+       Diamond Head crater, Kahala + Hanauma east. */
+    land:[
+      [[0,180],[500,120],[1000,180],[1500,110],[2000,170],[2400,120],[2600,300],
+       [2480,560],[2320,760],[2180,920],[2050,1010],[1920,1085],[1780,1045],
+       [1600,1125],[1420,1085],[1280,1145],[1120,1085],[980,1155],[840,1095],
+       [700,1185],[520,1125],[360,1225],[180,1155],[0,1245]]],
+    parks:[
+      [[1320,300],[1560,280],[1500,720],[1360,760]],       /* Manoa valley */
+      [[1620,320],[1840,300],[1800,680],[1660,720]],       /* Palolo valley */
+      [[760,300],[1080,280],[1100,560],[800,600]],         /* Nuuanu / Punchbowl */
+      [[1880,880],[2120,860],[2140,1060],[1900,1085]],     /* Diamond Head crater park */
+      [[1180,980],[1360,965],[1375,1090],[1195,1105]],     /* Ala Moana park */
+      [[180,420],[520,400],[545,650],[205,675]],           /* Pearl Harbor shore park */
+      [[2220,980],[2460,960],[2480,1180],[2240,1200]]],
+    deserts:[                                              /* Waikiki + Ala Moana sand */
+      [[1420,1085],[1600,1125],[1780,1045],[1860,1085],[1680,1185],[1480,1160]],
+      [[1120,1085],[1280,1145],[1330,1185],[1160,1160]]],
+    waterLines:[                                           /* Pearl Harbor lochs */
+      {pts:[[620,1160],[600,920],[520,720],[560,520]],w:74},
+      {pts:[[600,920],[760,760],[820,580]],w:58},
+      {pts:[[600,920],[430,780],[380,600]],w:58},
+      {pts:[[980,1155],[1010,1010]],w:52},                 /* Honolulu Harbor */
+      {pts:[[1420,300],[1445,560],[1420,780]],w:34}],      /* Manoa stream */
+    grids:[
+      {cx:1080,cy:860,w:760,h:620,ang:0.05,sp:88},         /* Downtown */
+      {cx:1620,cy:920,w:720,h:520,ang:-0.08,sp:86},        /* Waikiki / Ala Moana */
+      {cx:620,cy:880,w:760,h:760,ang:0.03,sp:96},          /* Pearl City / Aiea */
+      {cx:2100,cy:760,w:820,h:700,ang:-0.04,sp:98},        /* East Honolulu */
+      {cx:1300,cy:480,w:1700,h:520,ang:0.02,sp:100}],      /* valleys / ridge foot */
+    roads:[
+      {pts:[[120,1120],[620,1060],[1080,1020],[1420,1045],[1780,1010],[2180,900]],w:32,name:'ALA MOANA BLVD'},
+      {pts:[[160,980],[700,920],[1150,880],[1600,845],[2050,760]],w:30,name:'H-1 FREEWAY'},
+      {pts:[[1080,1020],[1120,760],[1180,480],[1240,220]],w:28,name:'PALI HWY'},
+      {pts:[[1420,1045],[1500,820],[1580,560]],w:26,name:'UNIVERSITY AVE'},
+      {pts:[[2180,900],[2320,700],[2440,470]],w:26,name:'KALANIANAOLE HWY'}],
+    rails:[
+      {pts:[[180,1020],[620,965],[1080,925],[1420,950],[1720,920]],color:'#ec407a'}],
+    ferryLines:[[[1010,1180],[1400,1245],[1850,1220]],[[620,1200],[900,1280],[1250,1270]]],
+    bridges:[
+      {a:[520,760],b:[700,745]},{a:[840,1095],b:[980,1155]}],
+    zones:[
+      {x:1620,y:950,r:280,tall:1},{x:1280,y:980,r:240,tall:.9},
+      {x:1080,y:880,r:260,tall:.85},{x:620,y:900,r:240,tall:.45},
+      {x:2100,y:820,r:240,tall:.4}],
+    labels:[
+      {t:'⛰️ KOOLAU MOUNTAINS',x:1300,y:205,c:'#1e5631',s:27},
+      {t:'PEARL HARBOR',x:620,y:660,c:'#eaf6ff',rot:-Math.PI/2,s:24},
+      {t:'DOWNTOWN',x:1080,y:790,c:'rgba(255,255,255,.7)',s:25},
+      {t:'ALA MOANA',x:1280,y:905,c:'rgba(255,255,255,.65)',s:23},
+      {t:'🏖️ WAIKIKI',x:1620,y:1085,c:'rgba(120,85,30,.9)',s:27},
+      {t:'MANOA VALLEY',x:1445,y:520,c:'#1e5631',rot:-Math.PI/2,s:22},
+      {t:'PACIFIC OCEAN',x:1300,y:1400,c:'#eaf6ff',s:34},
+      {t:'KAHALA',x:2050,y:900,c:'rgba(255,255,255,.6)',s:24}],
+    landmarks:[
+      {type:'diamondhead',name:'Diamond Head',x:2005,y:975},
+      {type:'alohatower',name:'Aloha Tower',x:1018,y:1062},
+      {type:'iolani',name:'Iolani Palace',x:1132,y:952},
+      {type:'arizona',name:'USS Arizona Memorial',x:528,y:858},
+      {type:'dukestatue',name:'Duke Kahanamoku Statue',x:1632,y:1062},
+      {type:'hanauma',name:'Hanauma Bay',x:2220,y:800}],
+    spawn:{x:1505,y:960}},
+  dubai:{name:'DUBAI',emoji:'🏙️',desc:'Burj Khalifa, Palm Jumeirah, Burj Al Arab sail & Dubai Creek.',stat:'🇦🇪 UAE',accent:'#d4a017',tag:'Tallest tower on Earth — can a kaiju reach the top?',
+    spots:['Burj Khalifa','Burj Al Arab','Atlantis, The Palm','Dubai Frame','Cayan Tower, Marina','Museum of the Future'],skip:.03,
+    sky:0x9fd4ec,fog:0xf2e3c2,sun:0xfff0c0,ground:'#c9b183',block:'#dcc9a2',road:'#5a5248',water:'#1595b8',park:'#5da864',
+    palette:['#ffffff','#f3e5c3','#a8dadc','#f6bd60','#e8d3a2','#bdb2ff','#ffc8dd','#9bf6ff','#e9c46a','#d8c8a4'],
+    /* Coast runs SW-NE, sea NW: Palm Jumeirah offshore, Marina + Burj
+       Al Arab SW, Downtown + Burj Khalifa centre, Dubai Creek cutting
+       inland, Deira beyond it, desert edge SE. */
+    land:[
+      [[0,1180],[420,1025],[760,925],[1080,805],[1400,695],[1680,595],
+       [2050,455],[2600,265],[2600,1750],[0,1750]],
+      [[470,700],[545,690],[560,760],[485,772]],           /* Palm trunk */
+      [[330,470],[520,400],[720,455],[760,545],[640,610],[430,615],[325,555]], /* Palm crescent */
+      [[420,560],[500,520],[545,575],[465,620]],           /* Palm fronds */
+      [[540,545],[625,515],[660,575],[575,615]],
+      [[880,905],[960,885],[978,945],[898,962]]],          /* Burj Al Arab island */
+    parks:[
+      [[1180,900],[1420,875],[1440,1060],[1200,1085]],     /* Burj Park / lake */
+      [[2050,760],[2320,735],[2340,940],[2070,965]],       /* Creek park */
+      [[620,1080],[860,1055],[880,1230],[640,1255]]],
+    deserts:[                                              /* Palm sand + desert edge */
+      [[330,470],[520,400],[720,455],[760,545],[640,610],[430,615],[325,555]],
+      [[900,1750],[1500,1385],[2100,1285],[2600,1405],[2600,1750]]],
+    waterLines:[                                           /* Dubai Creek */
+      {pts:[[1725,565],[1785,765],[1725,965],[1855,1125],[2060,1185]],w:86},
+      {pts:[[1855,1125],[2050,1085],[2240,1125]],w:48},
+      {pts:[[700,985],[760,1120],[720,1260]],w:54}],       /* Marina canal */
+    grids:[
+      {cx:1480,cy:880,w:820,h:720,ang:-0.32,sp:88},        /* Downtown */
+      {cx:2050,cy:720,w:900,h:760,ang:-0.2,sp:92},         /* Deira / creek east */
+      {cx:700,cy:1080,w:760,h:640,ang:-0.35,sp:88},        /* Marina / JBR */
+      {cx:1150,cy:1150,w:1100,h:700,ang:-0.15,sp:96},
+      {cx:2250,cy:1150,w:760,h:640,ang:0.05,sp:98}],
+    roads:[
+      {pts:[[180,1240],[700,1045],[1150,880],[1500,720],[1900,560],[2400,400]],w:36,name:'SHEIKH ZAYED RD'},
+      {pts:[[420,1420],[1050,1220],[1650,1020],[2250,860]],w:30,name:'AL KHAIL RD'},
+      {pts:[[1480,880],[1785,765],[2050,720]],w:26,name:'AL MAKTOUM ST'},
+      {pts:[[700,1080],[1050,1180],[1500,1280]],w:26,name:'AL WASL RD'}],
+    rails:[
+      {pts:[[220,1205],[700,1015],[1150,855],[1500,700],[1920,545],[2380,395]],color:'#e53935'},
+      {pts:[[1785,765],[1950,900],[2100,1085]],color:'#43a047'}],
+    ferryLines:[[[1725,700],[1785,900],[1855,1085]],[[520,820],[900,760],[1350,650]]],
+    bridges:[
+      {a:[1640,700],b:[1880,660]},{a:[1600,920],b:[1860,900]},
+      {a:[1660,1100],b:[1920,1140]}],
+    zones:[
+      {x:1480,y:860,r:320,tall:1},{x:700,y:1060,r:270,tall:.95},
+      {x:2050,y:700,r:280,tall:.7},{x:1150,y:920,r:240,tall:.75},
+      {x:2250,y:1080,r:240,tall:.55}],
+    labels:[
+      {t:'ARABIAN GULF',x:420,y:300,c:'#eaf6ff',s:32},
+      {t:'🌴 PALM JUMEIRAH',x:545,y:660,c:'rgba(120,85,30,.9)',s:24},
+      {t:'DUBAI MARINA',x:700,y:1185,c:'rgba(255,255,255,.65)',s:24},
+      {t:'JUMEIRAH',x:1020,y:985,c:'rgba(255,255,255,.62)',s:24},
+      {t:'DOWNTOWN',x:1480,y:1025,c:'rgba(255,255,255,.7)',s:26},
+      {t:'DUBAI CREEK',x:1812,y:900,c:'#eaf6ff',rot:-Math.PI/2,s:23},
+      {t:'DEIRA',x:2120,y:620,c:'rgba(255,255,255,.65)',s:27},
+      {t:'BUR DUBAI',x:1560,y:1185,c:'rgba(255,255,255,.6)',s:24},
+      {t:'🏜️ DESERT',x:2050,y:1520,c:'rgba(120,85,30,.85)',s:30}],
+    landmarks:[
+      {type:'burjkhalifa',name:'Burj Khalifa',x:1482,y:812},
+      {type:'burjalarab',name:'Burj Al Arab',x:928,y:922},
+      {type:'atlantispalm',name:'Atlantis, The Palm',x:545,y:478},
+      {type:'dubaiframe',name:'Dubai Frame',x:1882,y:622},
+      {type:'cayantower',name:'Cayan Tower',x:712,y:1012},
+      {type:'museumfuture',name:'Museum of the Future',x:1330,y:748}],
+    spawn:{x:1460,y:1020}},
+  buenosaires:{name:'BUENOS AIRES',emoji:'💃',desc:'Obelisco, Casa Rosada, La Boca colours & Puerto Madero docks.',stat:'🇦🇷 ARGENTINA',accent:'#4fc3f7',tag:'Tango, football and the widest avenue on Earth!',
+    spots:['Obelisco','Casa Rosada','Caminito, La Boca','Puente de la Mujer','Floralis Genérica','Kavanagh Building'],skip:.09,
+    sky:0x8fc7e8,fog:0xd8e8ee,sun:0xfff0d0,ground:'#93a58f',block:'#b8bfae',road:'#4a4e5e',water:'#7a9a8a',park:'#4f9e57',
+    palette:['#f6e3c5','#e8b4b8','#a8dadc','#f6bd60','#bdb2ff','#90e0a8','#ffc8dd','#ffadad','#84a59d','#f4a261'],
+    /* Rio de la Plata wide + muddy to the east, Puerto Madero docks,
+       9 de Julio avenue, Recoleta/Palermo north, La Boca + Riachuelo
+       south-east, sprawl west. */
+    land:[
+      [[0,0],[1900,0],[2050,300],[1985,560],[2055,905],[1955,1155],
+       [1755,1325],[1905,1505],[1705,1750],[0,1750]]],
+    parks:[
+      [[1180,180],[1620,160],[1650,430],[1210,455]],       /* Palermo parks */
+      [[1520,520],[1740,505],[1755,650],[1535,665]],       /* Recoleta / Plaza Francia */
+      [[620,1180],[980,1155],[1005,1400],[645,1425]],      /* Parque Centenario south */
+      [[240,240],[620,220],[645,470],[265,495]],
+      [[1850,980],[2020,965],[2035,1120],[1865,1135]]],    /* Costanera Sur reserve */
+    deserts:[],
+    waterLines:[                                           /* Puerto Madero docks + Riachuelo */
+      {pts:[[1840,660],[2060,650]],w:38},
+      {pts:[[1840,760],[2060,752]],w:38},
+      {pts:[[1840,862],[2060,855]],w:38},
+      {pts:[[1840,962],[2060,955]],w:38},
+      {pts:[[600,1750],[1000,1485],[1450,1325],[1955,1185]],w:58},
+      {pts:[[1900,0],[2020,180],[2050,300]],w:64}],        /* delta channels */
+    grids:[
+      {cx:1450,cy:820,w:900,h:820,ang:0.02,sp:86},         /* Centro */
+      {cx:1400,cy:360,w:1100,h:620,ang:-0.04,sp:90},       /* Palermo / Recoleta */
+      {cx:650,cy:850,w:1100,h:1200,ang:0.05,sp:94},        /* west sprawl */
+      {cx:1450,cy:1350,w:1100,h:620,ang:-0.03,sp:96},      /* south */
+      {cx:2050,cy:1420,w:600,h:560,ang:0,sp:98}],
+    roads:[
+      {pts:[[1452,180],[1452,820],[1462,1400]],w:64,name:'AV. 9 DE JULIO'},
+      {pts:[[420,822],[1000,815],[1452,812],[1800,805]],w:30,name:'AV. CORRIENTES'},
+      {pts:[[1452,812],[1620,805],[1782,800]],w:28,name:'AV. DE MAYO'},
+      {pts:[[1620,520],[1450,340],[1250,140]],w:30,name:'AV. DEL LIBERTADOR'},
+      {pts:[[420,240],[420,900],[450,1550]],w:32,name:'AV. GRAL. PAZ'},
+      {pts:[[1452,1100],[1620,1220],[1780,1300]],w:26,name:'AV. SAN JUAN'}],
+    rails:[
+      {pts:[[420,822],[1000,815],[1452,812],[1782,800]],color:'#e53935'},
+      {pts:[[1452,240],[1452,812],[1462,1380]],color:'#43a047'},
+      {pts:[[1782,800],[1620,1020],[1450,1325]],color:'#1e88e5'}],
+    ferryLines:[[[2020,700],[2320,620],[2520,520]],[[2020,1050],[2350,1150]]],
+    bridges:[
+      {a:[1880,760],b:[2010,755]},{a:[1650,1300],b:[1800,1245]}],
+    zones:[
+      {x:1520,y:820,r:320,tall:1},{x:1720,y:620,r:240,tall:.85},
+      {x:1920,y:820,r:220,tall:.9},{x:1400,y:360,r:260,tall:.6},
+      {x:650,y:850,r:260,tall:.45}],
+    labels:[
+      {t:'RÍO DE LA PLATA',x:2320,y:820,c:'#eaf6ff',rot:-Math.PI/2,s:32},
+      {t:'PUERTO MADERO',x:1925,y:1015,c:'rgba(255,255,255,.65)',s:22},
+      {t:'RECOLETA',x:1635,y:585,c:'rgba(255,255,255,.65)',s:24},
+      {t:'PALERMO',x:1400,y:305,c:'#1e5631',s:26},
+      {t:'CENTRO',x:1320,y:700,c:'rgba(255,255,255,.7)',s:26},
+      {t:'SAN TELMO',x:1620,y:1025,c:'rgba(255,255,255,.62)',s:24},
+      {t:'🎨 LA BOCA',x:1720,y:1255,c:'rgba(255,255,255,.75)',s:25},
+      {t:'RIACHUELO',x:1250,y:1425,c:'#eaf6ff',s:23}],
+    landmarks:[
+      {type:'obelisco',name:'Obelisco',x:1452,y:812},
+      {type:'casarosada',name:'Casa Rosada',x:1782,y:800},
+      {type:'caminito',name:'Caminito, La Boca',x:1722,y:1172},
+      {type:'puentedelamujer',name:'Puente de la Mujer',x:1932,y:808},
+      {type:'floralis',name:'Floralis Genérica',x:1642,y:472},
+      {type:'kavanagh',name:'Kavanagh Building',x:1712,y:612}],
+    spawn:{x:1362,y:985}},
+  capetown:{name:'CAPE TOWN',emoji:'⛰️',desc:'Table Mountain flat-top, Lion\'s Head, V&A Waterfront & Robben Island.',stat:'🇿🇦 SOUTH AFRICA',accent:'#fb8c00',tag:'A mountain with a tablecloth — stomp carefully!',
+    spots:['Table Mountain','Lion\'s Head','V&A Waterfront','Cape Town Stadium','Robben Island','Castle of Good Hope'],skip:.05,
+    sky:0x7ec8f2,fog:0xd6ecf5,sun:0xfff2c8,ground:'#93a58f',block:'#bfc7b2',road:'#4a4e5e',water:'#1288b8',park:'#4f9e57',
+    palette:['#ffffff','#ffd6a5','#a8dadc','#ffc8dd','#caffbf','#f6bd60','#ffadad','#9bf6ff','#e9c46a','#bdb2ff'],
+    /* Table Bay + harbour north, City Bowl under Table Mountain,
+       Lion's Head + stadium west, peninsula south-west, False Bay
+       south-east, Cape Flats sprawl east, Robben Island offshore. */
+    land:[
+      [[620,420],[900,520],[1150,560],[1350,500],[1750,560],[2100,380],
+       [2600,300],[2600,1750],[1750,1750],[1500,1505],[1250,1585],
+       [1050,1405],[920,1585],[760,1750],[560,1525],[520,1185],
+       [620,885],[700,660],[640,540]],
+      [[330,300],[472,285],[492,362],[350,380]]],          /* Robben Island */
+    parks:[
+      [[800,770],[1260,725],[1310,1030],[850,1085]],       /* Table Mountain park */
+      [[620,700],[800,685],[815,850],[635,865]],           /* Signal Hill / Lion's Head foot */
+      [[1320,1020],[1600,1000],[1620,1220],[1340,1240]],   /* Kirstenbosch / Newlands */
+      [[1900,820],[2260,800],[2280,1040],[1920,1060]],
+      [[338,306],[464,293],[482,356],[356,372]]],
+    deserts:[                                              /* Blouberg + Muizenberg sand */
+      [[620,420],[900,520],[820,585],[600,500]],
+      [[1250,1585],[1500,1505],[1560,1585],[1320,1660]]],
+    waterLines:[],
+    grids:[
+      {cx:1220,cy:680,w:700,h:520,ang:0.06,sp:86},         /* City Bowl / CBD */
+      {cx:2050,cy:760,w:1000,h:820,ang:-0.03,sp:94},       /* Cape Flats */
+      {cx:1450,cy:1180,w:900,h:700,ang:0.04,sp:96},        /* Southern suburbs */
+      {cx:720,cy:1250,w:520,h:900,ang:0.18,sp:98},         /* peninsula towns */
+      {cx:2250,cy:1350,w:700,h:620,ang:0,sp:98}],
+    roads:[
+      {pts:[[1220,640],[1650,620],[2150,580],[2520,540]],w:32,name:'N1'},
+      {pts:[[1220,700],[1500,980],[1720,1280],[1900,1580]],w:30,name:'N2'},
+      {pts:[[1080,585],[900,700],[720,920],[600,1250],[660,1580]],w:28,name:'M6 COAST RD'},
+      {pts:[[1220,760],[1040,880],[920,1050]],w:24,name:'TABLE MTN RD'}],
+    rails:[
+      {pts:[[1280,620],[1650,700],[2050,820],[2400,980]],color:'#e53935'},
+      {pts:[[1280,620],[1400,900],[1380,1220],[1250,1500]],color:'#1e88e5'}],
+    ferryLines:[[[1080,560],[760,430],[430,345]],[[1080,560],[1500,470],[1950,420]]],
+    bridges:[],
+    zones:[
+      {x:1220,y:660,r:285,tall:1},{x:1060,y:600,r:220,tall:.7},
+      {x:2050,y:720,r:260,tall:.55},{x:1450,y:1120,r:240,tall:.45},
+      {x:720,y:470,r:220,tall:.4}],
+    labels:[
+      {t:'TABLE BAY',x:1250,y:405,c:'#eaf6ff',s:30},
+      {t:'V&A WATERFRONT',x:1060,y:525,c:'rgba(255,255,255,.7)',s:21},
+      {t:'CITY BOWL',x:1220,y:600,c:'rgba(255,255,255,.65)',s:23},
+      {t:'⛰️ TABLE MOUNTAIN',x:1045,y:955,c:'#1e5631',s:24},
+      {t:'ATLANTIC OCEAN',x:300,y:980,c:'#eaf6ff',rot:-Math.PI/2,s:28},
+      {t:'CAPE FLATS',x:2080,y:920,c:'rgba(255,255,255,.6)',s:26},
+      {t:'FALSE BAY',x:1620,y:1620,c:'#eaf6ff',s:27},
+      {t:'CAPE PENINSULA',x:700,y:1330,c:'rgba(255,255,255,.6)',rot:-1.15,s:22}],
+    landmarks:[
+      {type:'tablemountain',name:'Table Mountain',x:1042,y:862},
+      {type:'lionshead',name:'Lion\'s Head',x:718,y:752},
+      {type:'waterfrontwheel',name:'V&A Waterfront',x:1078,y:588},
+      {type:'capestadium',name:'Cape Town Stadium',x:762,y:602},
+      {type:'robbenisland',name:'Robben Island',x:410,y:332},
+      {type:'castlegoodhope',name:'Castle of Good Hope',x:1282,y:672}],
+    spawn:{x:1170,y:700}},
+  mexicocity:{name:'MEXICO CITY',emoji:'🌮',desc:'Angel de la Independencia, Zócalo, Chapultepec & Torre Latino.',stat:'🇲🇽 MEXICO',accent:'#43a047',tag:'Tacos, volcanoes and a golden angel watching!',
+    spots:['Ángel de la Independencia','Zócalo Cathedral','Palacio de Bellas Artes','Chapultepec Castle','Torre Latinoamericana','Xochimilco'],skip:.08,
+    sky:0x8fc7e8,fog:0xe8ddc8,sun:0xfff0d0,ground:'#a8a583',block:'#c2bfa8',road:'#4a4e5e',water:'#2e8a9e',park:'#4f9e57',
+    palette:['#ffffff','#ffd6a5','#a8dadc','#ffc8dd','#caffbf','#f6bd60','#ffadad','#9bf6ff','#e9c46a','#bdb2ff'],
+    /* High-altitude sprawl in a mountain-ringed basin: Chapultepec
+       park west, Reforma diagonal to the Angel, Centro + Zocalo east,
+       dry lakebed (Texcoco) east, Xochimilco canals south. */
+    land:[
+      [[0,0],[2600,0],[2600,700],[2250,825],[2350,1105],[2600,1255],
+       [2600,1750],[0,1750]]],
+    parks:[
+      [[275,615],[765,575],[805,1025],[320,1085]],         /* Chapultepec */
+      [[1280,700],[1445,688],[1455,800],[1290,812]],       /* Alameda */
+      [[1180,1330],[1820,1305],[1850,1560],[1210,1585]],   /* Xochimilco */
+      [[1980,1080],[2260,1062],[2275,1260],[1995,1278]],   /* Cerro de la Estrella */
+      [[180,180],[620,160],[645,420],[205,442]],           /* Desierto de los Leones */
+      [[2050,220],[2420,205],[2440,440],[2070,455]]],
+    deserts:[                                              /* dry lakebed east */
+      [[2250,825],[2350,1105],[2600,1255],[2600,700]]],
+    waterLines:[                                           /* Xochimilco canals */
+      {pts:[[1250,1400],[1500,1420],[1800,1400]],w:36},
+      {pts:[[1320,1520],[1550,1500],[1780,1520]],w:32},
+      {pts:[[1500,1330],[1510,1560]],w:30}],
+    grids:[
+      {cx:1450,cy:850,w:950,h:800,ang:0.03,sp:86},         /* Centro */
+      {cx:650,cy:1250,w:1000,h:800,ang:-0.04,sp:94},       /* south-west */
+      {cx:2050,cy:650,w:900,h:800,ang:0.05,sp:94},         /* east / Neza */
+      {cx:1300,cy:360,w:1700,h:560,ang:-0.02,sp:96},       /* north */
+      {cx:1500,cy:1450,w:1200,h:520,ang:0.02,sp:98}],
+    roads:[
+      {pts:[[760,1025],[980,765],[1240,640],[1520,620]],w:34,name:'PASEO DE LA REFORMA'},
+      {pts:[[1150,180],[1165,760],[1180,1400]],w:32,name:'INSURGENTES'},
+      {pts:[[1520,620],[1520,980],[1500,1420]],w:30,name:'CALZ. DE TLALPAN'},
+      {pts:[[420,850],[1000,838],[1520,825],[2100,800]],w:28,name:'EJE CENTRAL'},
+      {pts:[[300,300],[300,1450],[900,1580],[1900,1500]],w:30,name:'PERIFÉRICO'}],
+    rails:[
+      {pts:[[420,850],[1000,838],[1520,825],[2050,800]],color:'#e53935'},
+      {pts:[[1150,300],[1165,760],[1180,1250]],color:'#43a047'},
+      {pts:[[1520,620],[1520,980],[1500,1400]],color:'#1e88e5'}],
+    ferryLines:[[[1300,1425],[1520,1445],[1760,1425]]],
+    bridges:[],
+    zones:[
+      {x:1450,y:820,r:320,tall:1},{x:980,y:765,r:260,tall:.9},
+      {x:1150,y:520,r:240,tall:.7},{x:2050,y:650,r:260,tall:.5},
+      {x:650,y:1250,r:240,tall:.45}],
+    labels:[
+      {t:'⛰️ SIERRA DE LAS CRUCES',x:430,y:300,c:'#1e5631',s:23},
+      {t:'🌳 CHAPULTEPEC',x:540,y:925,c:'#1e5631',s:25},
+      {t:'REFORMA',x:1105,y:665,c:'rgba(255,255,255,.65)',s:23},
+      {t:'CENTRO / ZÓCALO',x:1520,y:725,c:'rgba(255,255,255,.7)',s:24},
+      {t:'LAKE TEXCOCO (DRY)',x:2420,y:985,c:'rgba(120,85,30,.85)',rot:-Math.PI/2,s:22},
+      {t:'🌸 XOCHIMILCO',x:1510,y:1375,c:'#1e5631',s:24},
+      {t:'🌋 POPOCATÉPETL →',x:2180,y:1620,c:'rgba(255,255,255,.6)',s:23}],
+    landmarks:[
+      {type:'angelindependencia',name:'Ángel de la Independencia',x:982,y:762},
+      {type:'zocalo',name:'Zócalo Cathedral',x:1522,y:822},
+      {type:'bellasartes',name:'Palacio de Bellas Artes',x:1402,y:758},
+      {type:'chapultepeccastle',name:'Chapultepec Castle',x:542,y:752},
+      {type:'torrelatino',name:'Torre Latinoamericana',x:1462,y:882},
+      {type:'xochimilco',name:'Xochimilco',x:1505,y:1452}],
+    spawn:{x:1470,y:985}},
+  singapore:{name:'SINGAPORE',emoji:'🦁',desc:'Marina Bay Sands, Supertrees, Merlion & Singapore Flyer.',stat:'🇸🇬 SINGAPORE',accent:'#ef5350',tag:'A lion city of gardens, ships and supertrees!',
+    spots:['Marina Bay Sands','Supertrees','Merlion','Singapore Flyer','Jewel Changi','Esplanade'],skip:.01,
+    sky:0x7ec8f2,fog:0xd6ecf5,sun:0xfff2c8,ground:'#8fae7a',block:'#bfc7b2',road:'#4a4e5e',water:'#1288b8',park:'#3f9e57',
+    palette:['#ffffff','#ffd6a5','#a8dadc','#ffc8dd','#caffbf','#f6bd60','#ffadad','#9bf6ff','#e9c46a','#bdb2ff'],
+    /* Diamond island: reservoirs + jungle north-centre, Orchard +
+       CBD south-centre, Marina Bay inlet, harbour + Sentosa south,
+       Changi east, Jurong west, causeway north. */
+    land:[
+      [[180,765],[420,525],[800,385],[1300,305],[1850,345],[2300,525],
+       [2485,765],[2325,985],[1985,1085],[1900,1190],[1720,1140],[1705,1025],[1585,1125],
+       [1425,1045],[1205,1145],[825,1185],[425,1085],[205,925]],
+      [[1050,1305],[1405,1285],[1455,1425],[1105,1455]],    /* Sentosa */
+      [[1980,300],[2180,285],[2200,380],[2000,395]],        /* Pulau Ubin */
+      [[2260,380],[2460,365],[2480,470],[2280,485]]],       /* Tekong */
+    parks:[
+      [[950,420],[1400,400],[1425,640],[975,662]],          /* Central catchment reservoirs */
+      [[1620,1020],[1900,1005],[1920,1170],[1640,1185]],    /* Gardens by the Bay */
+      [[1080,1315],[1380,1298],[1425,1405],[1125,1428]],    /* Sentosa green */
+      [[420,620],[700,600],[718,790],[438,812]],            /* Jurong Lake gardens */
+      [[1985,310],[2172,297],[2190,372],[2005,385]],
+      [[1520,620],[1780,605],[1795,760],[1535,775]]],       /* East Coast / Kallang */
+    deserts:[                                              /* Sentosa beaches */
+      [[1080,1405],[1425,1385],[1455,1425],[1105,1455]]],
+    waterLines:[                                           /* Marina Bay + Singapore River */
+      {pts:[[1505,1095],[1512,945],[1450,862]],w:88},
+      {pts:[[1450,862],[1300,822],[1150,845]],w:40},
+      {pts:[[1180,430],[1200,620]],w:52}],                 /* reservoir arm */
+    grids:[
+      {cx:1450,cy:880,w:820,h:620,ang:0.04,sp:86},         /* CBD / Marina */
+      {cx:1150,cy:720,w:760,h:560,ang:-0.06,sp:88},        /* Orchard */
+      {cx:520,cy:880,w:700,h:640,ang:0.03,sp:94},          /* Jurong */
+      {cx:2050,cy:780,w:820,h:640,ang:-0.03,sp:94},        /* Tampines / Changi */
+      {cx:1250,cy:520,w:1200,h:460,ang:0.02,sp:98}],       /* north towns */
+    roads:[
+      {pts:[[1020,760],[1280,745],[1520,760],[1850,800]],w:30,name:'ORCHARD RD'},
+      {pts:[[320,1020],[900,1080],[1450,1060],[2050,980],[2400,880]],w:32,name:'ECP / AYE'},
+      {pts:[[1300,340],[1320,640],[1380,900]],w:30,name:'CTE'},
+      {pts:[[520,880],[900,760],[1300,640],[1900,560]],w:28,name:'PIE'},
+      {pts:[[1250,320],[1250,180]],w:26,name:'CAUSEWAY'}],
+    rails:[
+      {pts:[[420,920],[900,880],[1300,845],[1700,820],[2150,760]],color:'#43a047'},
+      {pts:[[1250,420],[1300,700],[1420,920]],color:'#e53935'},
+      {pts:[[1020,760],[1280,745],[1520,760]],color:'#fb8c00'}],
+    ferryLines:[[[1250,1220],[1500,1300],[1850,1280]],[[900,1250],[1250,1335]]],
+    bridges:[
+      {a:[1425,1045],b:[1585,1125]},{a:[1205,1145],b:[1250,1305]}],
+    zones:[
+      {x:1450,y:920,r:300,tall:1},{x:1150,y:765,r:250,tall:.85},
+      {x:520,y:880,r:240,tall:.55},{x:2050,y:780,r:250,tall:.5},
+      {x:1250,y:500,r:230,tall:.45}],
+    labels:[
+      {t:'CENTRAL CATCHMENT',x:1185,y:525,c:'#1e5631',s:22},
+      {t:'ORCHARD ROAD',x:1150,y:695,c:'rgba(255,255,255,.68)',s:23},
+      {t:'MARINA BAY',x:1512,y:1015,c:'#eaf6ff',rot:-Math.PI/2,s:22},
+      {t:'🌳 GARDENS BY THE BAY',x:1770,y:1092,c:'#1e5631',s:21},
+      {t:'JURONG',x:520,y:800,c:'rgba(255,255,255,.62)',s:25},
+      {t:'CHANGI',x:2220,y:700,c:'rgba(255,255,255,.62)',s:25},
+      {t:'SENTOSA',x:1265,y:1362,c:'#1e5631',s:24},
+      {t:'SINGAPORE STRAIT',x:1300,y:1585,c:'#eaf6ff',s:28}],
+    landmarks:[
+      {type:'marinabaysands',name:'Marina Bay Sands',x:1622,y:972},
+      {type:'supertrees',name:'Supertrees',x:1772,y:1082},
+      {type:'merlion',name:'Merlion',x:1392,y:972},
+      {type:'singaporeflyer',name:'Singapore Flyer',x:1742,y:888},
+      {type:'jewelchangi',name:'Jewel Changi',x:2252,y:702},
+      {type:'esplanade',name:'Esplanade',x:1522,y:902}],
+    spawn:{x:1332,y:1012}},
   cairo:{name:'CAIRO',emoji:'🔺',desc:'Giza Pyramids, the Sphinx, Cairo Tower & the mighty Nile.',stat:'🇪🇬 EGYPT',accent:'#e8a33d',tag:'Five thousand years old — and you are about to stomp it!',
     spots:['Giza Pyramids','Great Sphinx','Cairo Tower','The Citadel','Al-Azhar Mosque','Egyptian Museum'],skip:.14,
     sky:0xa8c8e0,fog:0xf2dfba,sun:0xffe8b8,ground:'#c9b183',block:'#dcc49a',road:'#6b5a44',water:'#2e8a9e',park:'#5da864',
@@ -879,7 +1333,13 @@ const BATTLE_SPAWNS={
   paris:[{x:300,y:300},{x:2300,y:1470},{x:2300,y:300},{x:300,y:1500}],
   london:[{x:300,y:260},{x:2320,y:1500},{x:2320,y:300},{x:320,y:1520}],
   sf:[{x:320,y:180},{x:2470,y:1480},{x:2480,y:260},{x:320,y:1480}],
-  melbourne:[{x:320,y:300},{x:2300,y:1450},{x:2300,y:300},{x:320,y:1150}],
+  sydney:[{x:320,y:300},{x:2220,y:1480},{x:2220,y:300},{x:320,y:1450}],
+  honolulu:[{x:320,y:320},{x:2150,y:850},{x:2300,y:320},{x:320,y:1000}],
+  dubai:[{x:520,y:520},{x:2300,y:1450},{x:2300,y:450},{x:320,y:1450}],
+  buenosaires:[{x:320,y:300},{x:1750,y:300},{x:1500,y:1550},{x:320,y:1450}],
+  capetown:[{x:410,y:332},{x:2300,y:1450},{x:2300,y:350},{x:620,y:1500}],
+  mexicocity:[{x:320,y:300},{x:2300,y:350},{x:2100,y:1500},{x:320,y:1450}],
+  singapore:[{x:420,y:560},{x:2250,y:950},{x:2250,y:560},{x:420,y:1000}],
   cairo:[{x:320,y:300},{x:2300,y:1450},{x:2300,y:300},{x:1400,y:1500}],
   rio:[{x:320,y:300},{x:2380,y:900},{x:1500,y:300},{x:320,y:1300}],
   delhi:[{x:320,y:300},{x:2300,y:1450},{x:2300,y:300},{x:320,y:1450}],
@@ -1002,7 +1462,13 @@ function buildWorldData(cityKey){
     bigben:'#d9c49a',towerbridge:'#7fb6d9',londoneye:'#eceff1',stpauls:'#e8e0cc',buckingham:'#e6dcc4',
     shard:'#7fb6e8',towerlondon:'#d8cfb8',goldengate:'#e64a19',transamerica:'#ece5d8',coit:'#e8e0cc',
     painted:'#f4a7b9',lombard:'#e57373',ferrybldg:'#e8dcc0',salesforce:'#8fb8d8',alcatraz:'#a89a86',
-    eureka:'#f6c453',flinders:'#f2c14e',mcg:'#7fb069',artscentre:'#e8e0cc',melbstar:'#eceff1',shrine:'#d8cfb8',
+    operahouse:'#f5f0e6',harbourbridge:'#90a4ae',sydneytower:'#f6c453',crownbarangaroo:'#7fb6e8',lunapark:'#ff8fab',bondipavilion:'#e3c88f',
+    diamondhead:'#8fae7a',alohatower:'#f5f0e6',iolani:'#e8c8a8',arizona:'#eceff1',dukestatue:'#8d6e63',hanauma:'#4f9e57',
+    burjkhalifa:'#a8c8e8',burjalarab:'#f5f0e6',atlantispalm:'#f4a7b9',dubaiframe:'#f6c453',cayantower:'#7fb6e8',museumfuture:'#eceff1',
+    obelisco:'#f5f0e6',casarosada:'#f4a7b9',caminito:'#f6bd60',puentedelamujer:'#eceff1',floralis:'#cfd8dc',kavanagh:'#e8dcc0',
+    tablemountain:'#8fae7a',lionshead:'#7fae7a',waterfrontwheel:'#eceff1',capestadium:'#eceff1',robbenisland:'#8fae7a',castlegoodhope:'#f6c453',
+    angelindependencia:'#f6c453',zocalo:'#d8c8a4',bellasartes:'#f5f0e6',chapultepeccastle:'#e8dcc0',torrelatino:'#90a4ae',xochimilco:'#ff8fab',
+    marinabaysands:'#a8c8e8',supertrees:'#7e57c2',merlion:'#eceff1',singaporeflyer:'#eceff1',jewelchangi:'#a8dadc',esplanade:'#b0bec5',
     pyramids:'#e3c88f',sphinx:'#d9b878',cairotower:'#c9a86a',citadel:'#d8c8a4',azhar:'#e8dcc0',cairomuseum:'#e6b88a',
     christ:'#eceff1',sugarloaf:'#7fae7a',maracana:'#eceff1',copa:'#f2d492',riocathedral:'#b8c4c9',niteroi:'#e64a19',
     indiagate:'#e3c88f',redfort:'#b5654d',lotus:'#f5f0e6',qutub:'#c08552',humayun:'#e8dcc0',rashtrapati:'#e3c88f',
@@ -1023,7 +1489,13 @@ function buildWorldData(cityKey){
     bigben:345,towerbridge:262,londoneye:297,stpauls:311,buckingham:196,
     shard:356,towerlondon:230,goldengate:242,transamerica:356,coit:252,
     painted:167,lombard:157,ferrybldg:278,salesforce:350,alcatraz:193,
-    eureka:362,flinders:190,mcg:205,artscentre:332,melbstar:290,shrine:185,
+    operahouse:205,harbourbridge:225,sydneytower:372,crownbarangaroo:348,lunapark:195,bondipavilion:165,
+    diamondhead:285,alohatower:205,iolani:185,arizona:150,dukestatue:165,hanauma:190,
+    burjkhalifa:432,burjalarab:322,atlantispalm:245,dubaiframe:285,cayantower:345,museumfuture:215,
+    obelisco:322,casarosada:185,caminito:165,puentedelamujer:225,floralis:205,kavanagh:338,
+    tablemountain:302,lionshead:262,waterfrontwheel:245,capestadium:205,robbenisland:165,castlegoodhope:185,
+    angelindependencia:285,zocalo:215,bellasartes:225,chapultepeccastle:245,torrelatino:348,xochimilco:165,
+    marinabaysands:352,supertrees:245,merlion:185,singaporeflyer:305,jewelchangi:225,esplanade:195,
     pyramids:240,sphinx:175,cairotower:342,citadel:235,azhar:230,cairomuseum:185,
     christ:305,sugarloaf:285,maracana:200,copa:165,riocathedral:245,niteroi:190,
     indiagate:235,redfort:210,lotus:205,qutub:322,humayun:225,rashtrapati:240,
@@ -1037,7 +1509,12 @@ function buildWorldData(cityKey){
     londoneye:1.1,stpauls:1.12,buckingham:1.12,shard:1.12,towerlondon:1.12,
     goldengate:1.1,transamerica:1.12,coit:1.15,painted:1.12,lombard:1.12,
     ferrybldg:1.12,salesforce:1.12,alcatraz:1.15,
-    flinders:1.15,mcg:1.18,melbstar:1.1,shrine:1.15,pyramids:1.25,sphinx:1.2,
+    operahouse:1.18,harbourbridge:1.12,lunapark:1.15,bondipavilion:1.15,
+    diamondhead:1.2,alohatower:1.12,iolani:1.15,arizona:1.15,dukestatue:1.15,hanauma:1.2,
+    burjalarab:1.12,atlantispalm:1.15,museumfuture:1.15,caminito:1.18,floralis:1.15,
+    tablemountain:1.2,lionshead:1.18,capestadium:1.18,robbenisland:1.15,
+    angelindependencia:1.12,bellasartes:1.15,chapultepeccastle:1.15,xochimilco:1.15,
+    supertrees:1.15,merlion:1.18,jewelchangi:1.15,esplanade:1.15,pyramids:1.25,sphinx:1.2,
     citadel:1.15,azhar:1.12,christ:1.15,sugarloaf:1.2,maracana:1.18,copa:1.15,
     indiagate:1.15,redfort:1.18,lotus:1.15,humayun:1.15,gyeongbok:1.18,ddp:1.15,
     bukhansan:1.2,forbidden:1.2,templeheaven:1.12,birdsnest:1.18,beihai:1.12,

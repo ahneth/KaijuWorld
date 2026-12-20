@@ -1,4 +1,4 @@
-/* Kaiju World v1.3.0 — net.js: PeerJS presence (world lobby) + city host links.
+/* Kaiju World v1.5.1 — net.js: PeerJS presence (world lobby) + city host links.
    GitHub static hosting, no own server: PeerJS Cloud is only the phone book
    (signaling); all game data travels peer-to-peer over WebRTC.
    The shared meeting point is a deterministic PeerJS ID: the first player
@@ -35,19 +35,32 @@
 const LOBBY_ID='kaiju-world-v2-lobby'; /* permanent-world meeting point */
 const cityPeerId=key=>'kaiju-world-v2-city-'+key;
 const GAME_VERSION=(typeof KW_VERSION!=='undefined')?KW_VERSION:'dev';
-/* Wire protocol: v1.3.0 still meets v1.1.x/v1.2.x players in the
+/* Wire protocol: v1.5.0 still meets v1.1.x/v1.2.x players in the
    lobby and the original 6 cities, so handshakes keep sending
    WIRE_VERSION 1.1.0 (a strict old host accepts it) while this
-   build accepts 1.1.x-1.3.x. The 8 new v1.3.0 cities additionally
-   check the real gameVersion on city join/welcome: an old client
-   has no blueprint for them and would build a generic layout, so
-   it is told to update instead of desyncing. */
+   build accepts 1.1.x-1.3.x. The 8 new cities additionally check
+   the real gameVersion on city join/welcome: an old client has no
+   blueprint for them and would build a generic layout, so it is
+   told to update instead of desyncing. Sydney (swapped in for
+   Melbourne) and the six other v1.5.0 cities need v1.5.0 — a
+   v1.3.0 client has Melbourne's blueprint instead of Sydney's and
+   none of the other six, so it would desync in all seven. */
 const WIRE_VERSION='1.1.0';
 function versionCompatible(v){return /^1\.[123]\.\d+$/.test(String(v||''));}
-const CITIES_NEED_130=new Set(['melbourne','cairo','rio','delhi',
-  'seoul','beijing','moscow','rome']);
+const CITY_MIN_VERSION={cairo:'1.3.0',rio:'1.3.0',delhi:'1.3.0',
+  seoul:'1.3.0',beijing:'1.3.0',moscow:'1.3.0',rome:'1.3.0',
+  sydney:'1.5.0',honolulu:'1.5.0',dubai:'1.5.0',buenosaires:'1.5.0',
+  capetown:'1.5.0',mexicocity:'1.5.0',singapore:'1.5.0'};
+const cityVersionOk=(key,v)=>!CITY_MIN_VERSION[key]||
+  gameVersionAtLeast(v,CITY_MIN_VERSION[key]);
 const gameVersionAtLeast=(v,min)=>
   typeof compareVersions==='function'&&compareVersions(v||'0.0.0',min)>=0;
+/* Species an older game cannot draw/fight properly (Mothra's scale
+   cloud, Kong's chunk). Host refuses a join either side cannot render;
+   guest refuses a welcome listing species it cannot render. */
+const SPECIES_MIN_VERSION={mothra:'1.5.0',kong:'1.5.0'};
+const speciesVersionOk=(list,v)=>(list||[]).every(sp=>
+  !SPECIES_MIN_VERSION[sp]||gameVersionAtLeast(v,SPECIES_MIN_VERSION[sp]));
 const NET_DEBUG=false;
 function netLog(){if(NET_DEBUG)console.log.apply(console,arguments);}
 /* ICE servers: STUN finds a direct path; TURN relays when both phones
@@ -553,8 +566,12 @@ const CityLink={
   onGuestData(conn,msg){
     if(!msg||!msg.t)return;
     if(msg.t==='join'&&msg.profile){
+      const inside=[this.profile&&this.profile.species,
+        ...[...this.conns.values()].map(r=>r.profile&&r.profile.species)];
       if(!versionCompatible(msg.version)||
-        (CITIES_NEED_130.has(this.cityKey)&&!gameVersionAtLeast(msg.gameVersion,'1.3.0'))){
+        !cityVersionOk(this.cityKey,msg.gameVersion)||
+        !speciesVersionOk(inside,msg.gameVersion)||
+        !speciesVersionOk([msg.profile.species],GAME_VERSION)){
         try{conn.send({t:'versionMismatch',hostVersion:GAME_VERSION});}catch(e){}
         setTimeout(()=>{try{conn.close();}catch(e){}},450);
         return;
@@ -599,7 +616,8 @@ const CityLink={
     if(this.migrating&&conn&&conn===this.migOldConn&&
        (msg.t==='snap'||msg.t==='welcome'))this.hostResumed=true;
     if(msg.t==='versionMismatch'||(msg.t==='welcome'&&(!versionCompatible(msg.version)||
-      (CITIES_NEED_130.has(this.cityKey)&&!gameVersionAtLeast(msg.gameVersion,'1.3.0'))))){
+      !cityVersionOk(this.cityKey,msg.gameVersion)||
+      !speciesVersionOk((msg.players||[]).map(p=>p&&p.species),GAME_VERSION)))){
       this.mismatchVersion=msg.hostVersion||msg.version||'older';
       this.resolveProof('version');
       return;

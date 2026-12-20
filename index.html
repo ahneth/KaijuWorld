@@ -9,19 +9,19 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/>
 <link rel="apple-touch-icon" href="apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.3.0"/>
-<link rel="stylesheet" href="style.css?v=1.3.0"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.5.1"/>
+<link rel="stylesheet" href="style.css?v=1.5.1"/>
+<link rel="preload" as="image" href="title-poster.jpg?v=1.5.1"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
-<!-- ============ TITLE: kaiju fighting on top of the globe ============ -->
+<!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <div class="title-head">
-    <h1 class="logo title-logo">KAIJU <span>WORLD</span></h1>
-    <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍🦖</p>
-    <div class="ver">v1.3.0</div>
-  </div>
+  <img class="title-poster" src="title-poster.jpg?v=1.5.1" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <div class="title-glow" aria-hidden="true"></div>
+  <div class="title-twinkle" aria-hidden="true"></div>
+  <div class="title-ver">v1.5.1</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -49,6 +49,7 @@
       <input id="input-name" type="text" maxlength="16" placeholder="e.g. GODZZZ" autocomplete="off"/>
       <div class="field-label">Pick your kaiju</div>
       <div id="species-row" class="species-row" role="radiogroup" aria-label="Kaiju species"></div>
+      <div id="species-moves" class="species-moves" aria-live="polite"></div>
       <div class="field-label">Pick a colour <span id="colour-name" class="colour-name"></span></div>
       <div id="colour-grid" class="colour-grid" role="radiogroup" aria-label="Kaiju colour"></div>
       <button id="btn-create" class="big-btn create" type="button">🥚 CREATE &amp; PLAY</button>
@@ -58,7 +59,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.3.0</div>
+    <div class="ver">v1.5.1</div>
   </div>
 </section>
 
@@ -153,10 +154,11 @@
         maintenance messages appear on the selection screen and globe.</p>
         <p><b>Version note:</b> v1.2.0 can still meet v1.1.x players for the original
         species/cities. Before switching on a config-only species or city for everyone, the
-        world owner should raise <b>minimumGameVersion</b> to <b>1.3.0</b> in the config so
+        world owner should raise <b>minimumGameVersion</b> to <b>1.5.0</b> in the config so
         older games are asked to update instead of meeting a kaiju or city they cannot draw.
-        (The package README has the one-paste SQL that adds the 8 new cities and
-        raises the minimum version — no Worker re-paste.)</p>
+        (The package README has the one-paste SQL that registers all 20 cities
+        and both new species, swaps Melbourne out for Sydney and raises the
+        minimum version — no Worker re-paste.)</p>
         <p><b>Your kaiju live on this phone</b> (config limit, 6 by default). Tap the title to reach the
         <b>kaiju selection screen</b>: tap a card to play, <b>CREATE NEW</b> for another kaiju,
         🗑️ to delete one forever (it also leaves the leaderboard). On the globe,
@@ -174,11 +176,24 @@
         <p>Anyone with the game link can join — no account, no password. City fighting itself
         still travels directly between players' phones; the server is only the world's memory
         and phone book (who is online, who hosts each city).</p>
-        <p><b>🌍 14 cities (v1.3.0):</b> Melbourne 🚋, Cairo 🔺, Rio de Janeiro 🏖️,
+        <p><b>🦋🦍 Two new kaiju (v1.5.0):</b> <b>MOTHRA</b> hovers above
+        the streets (tank shells mostly miss, jets still bite), wing-slaps
+        flyers, and her charged <b>SCALE CLOUD</b> arcs down into a poison
+        patch that keeps hurting and <b>slows</b> rival kaiju — but she is
+        fragile and weak to HIT. <b>KING KONG</b> is the slow grappler:
+        biggest <b>double fist slam</b>, no beam — he rips up a
+        <b>building chunk</b> and hurls it, and his <b>CHEST BEAT</b>
+        boosts his attack. Six species total now!</p>
+        <p><b>🌍 20 cities (v1.5.0):</b> Sydney 🐚 (Melbourne was a mix-up —
+        sorry, Melbourne! 🦘), Honolulu 🌺, Dubai 🏙️, Buenos Aires 💃,
+        Cape Town ⛰️, Mexico City 🌮, Singapore 🦁, Cairo 🔺, Rio de Janeiro 🏖️,
         Delhi 🪷, Seoul 🏯, Beijing 🐉, Moscow 🪆 and Rome 🏛️ join the globe —
-        each with its real river/coast, districts and landmarks (Giza Pyramids,
-        Christ the Redeemer, Lotte World Tower, Forbidden City, St Basil's,
-        Colosseum…). Spin the globe or pick from the Cities list.</p>
+        each with its real river/coast, districts and landmarks (Opera House
+        sails + Harbour Bridge, Diamond Head + Waikiki, Burj Khalifa + Palm
+        Jumeirah, Obelisco + La Boca, Table Mountain, Ángel + Zócalo, Marina
+        Bay Sands + Supertrees, Giza Pyramids, Christ the Redeemer, Lotte World
+        Tower, Forbidden City, St Basil's, Colosseum…). Every continent covered
+        now — spin the globe or pick from the Cities list.</p>
         <p><b>🏚️ Destroyed-city countdown + rebuilding gate (v1.3.0):</b>
         when a city reaches <b>100% destroyed</b> (0% standing, every building
         and landmark down) a <b>5:00 countdown</b> starts for everyone inside.
@@ -196,7 +211,11 @@
         DP (zero for a fresh kaiju). Reports now merge into one entry per
         kaiju, and the globe never rewinds DP the server has not seen yet.
         Game files only — no Worker update needed.</p>
-        <p class="ver-line">Kaiju World v1.3.0</p>
+        <p><b>🎨 New title poster (v1.5.1):</b> the polygon-drawn title is gone —
+        the game now opens on a painted poster, lava-cracked stone logo and all,
+        with a slow zoom, twinkling stars and a pulsing TAP TO CONTINUE.
+        Tap it to roar and pick your kaiju, same as before.</p>
+        <p class="ver-line">Kaiju World v1.5.1</p>
         </div>
       </details>
     </aside>
@@ -242,21 +261,21 @@
 
 <div id="loading" class="loading" hidden><div class="loading-box"><div class="loading-emoji">🦖</div><div id="loading-text">Loading…</div></div></div>
 
-<script src="three.min.js?v=1.3.0"></script>
-<script src="peerjs.min.js?v=1.3.0"></script>
-<script src="utils.js?v=1.3.0"></script>
-<script src="data.js?v=1.3.0"></script>
-<script src="profile.js?v=1.3.0"></script>
-<script src="scene-setup.js?v=1.3.0"></script>
-<script src="city.js?v=1.3.0"></script>
-<script src="landmarks.js?v=1.3.0"></script>
-<script src="kaiju.js?v=1.3.0"></script>
-<script src="army.js?v=1.3.0"></script>
-<script src="effects.js?v=1.3.0"></script>
-<script src="audio.js?v=1.3.0"></script>
-<script src="world.js?v=1.3.0"></script>
-<script src="world-config.js?v=1.3.0"></script>
-<script src="net.js?v=1.3.0"></script>
-<script src="app.js?v=1.3.0"></script>
+<script src="three.min.js?v=1.5.1"></script>
+<script src="peerjs.min.js?v=1.5.1"></script>
+<script src="utils.js?v=1.5.1"></script>
+<script src="data.js?v=1.5.1"></script>
+<script src="profile.js?v=1.5.1"></script>
+<script src="scene-setup.js?v=1.5.1"></script>
+<script src="city.js?v=1.5.1"></script>
+<script src="landmarks.js?v=1.5.1"></script>
+<script src="kaiju.js?v=1.5.1"></script>
+<script src="army.js?v=1.5.1"></script>
+<script src="effects.js?v=1.5.1"></script>
+<script src="audio.js?v=1.5.1"></script>
+<script src="world.js?v=1.5.1"></script>
+<script src="world-config.js?v=1.5.1"></script>
+<script src="net.js?v=1.5.1"></script>
+<script src="app.js?v=1.5.1"></script>
 </body>
 </html>
