@@ -1,3 +1,112 @@
+KAIJU WORLD v1.5.2 — 2ND KAIJU FIX + AGILE KONG 🦍🔴
+====================================================================
+Upload ALL 29 files in this zip flat (same folder) to GitHub Pages /
+your web server over HTTPS, overwriting the old release. Same stable
+filenames as before — nothing to delete, nothing to hand-edit.
+NO Worker re-paste. One small OPTIONAL SQL below sets Kong's speed in
+the permanent-world config (only needed if your config already lists
+Kong — see KONG SPEED SQL). The earlier SQL-fix package also used the
+1.5.2 name for its README only; this package is the real v1.5.2 game
+(title + selection screens show v1.5.2) and includes those SQL notes
+further down.
+
+WHAT'S FIXED / NEW
+------------------
+- 🐲 2ND KAIJU NO LONGER VANISHES (any species — Ghidorah too):
+  the selection merge used to trust the server list completely, so a
+  server list fetched before your new kaiju was created (or one that
+  does not know the species yet) silently dropped the new card when
+  you came back to selection. Now EVERY kaiju on this phone is kept:
+  server-confirmed ones show 🌍 Permanent world; unconfirmed ones
+  stay visible as 📱 This phone only · ⏳ unsynced, with the reason
+  on the card, and sync automatically in the background (no
+  duplicates — the game re-checks the server before re-creating).
+  If the world config does not know the species yet (Kong/Mothra
+  before the species SQL), the card says so plainly and the kaiju
+  still hatches and plays on this phone.
+- 🔴 KONG CHEST-BEAT RED AURA: pumping his chest now wraps Kong in a
+  pulsing red aura (shells + rings + rising embers, visible from
+  every side) for the whole boost, fading out as it ends.
+  Chest beat = +25% attack AND +22% movement speed for 6 seconds.
+- 🪨 CHUNK THROW FLATTER + FASTER: same launch angle as a Gamera
+  fireball (~12 degrees tap, ~14 degrees full, was ~38 degrees),
+  but quicker (638-840 vs fireball 526-680). Apex drops from
+  ~379/668 to ~217/255 — no more sky-high lob.
+- 💨 AGILE APE: Kong base SPEED 168 -> 190 (about Godzilla's 185,
+  faster than Gamera's 162, slower than Ghidorah 235 / Mothra 252).
+  Selection card shows SPEED 190. Yes, apes are agile. 🦍
+
+KONG SPEED SQL (only if your world config already lists Kong)
+-------------------------------------------------------------
+The game default is already 190, but a server config document that
+lists Kong at the old speed 168 overrides it. Run this once in the
+D1 console (pure SQL, copy all, safe to re-run). The UPDATE answers
+"This query returned no data" — normal. The final SELECT should show
+kong_speed 190 and kong_speed_buff 1.22. If it shows no row, Kong is
+not in your config yet — run the species SQL further down first
+(it registers Kong; then run this speed SQL after it).
+
+UPDATE config
+SET document = json_set(document,
+  '$.species[' || (SELECT key FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='kong') || '].speed', 190,
+  '$.species[' || (SELECT key FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='kong') || '].special.speedBuffMul', 1.22),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world'
+  AND EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='kong');
+
+SELECT json_extract(value,'$.speed') AS kong_speed,
+  json_extract(value,'$.special.speedBuffMul') AS kong_speed_buff
+FROM config, json_each(json_extract(document,'$.species'))
+WHERE config.key = 'world'
+  AND json_extract(value,'$.id') = 'kong';
+
+UPDATE CHECK
+------------
+1. Upload/overwrite the 29 files on GitHub.
+2. Open the game: poster shows v1.5.2. Create a 2nd kaiju (try
+   Ghidorah), play it, come back to selection — BOTH cards show.
+   Reload — both still show.
+3. Play Kong: CHEST BEAT -> red pulsing aura + faster feet;
+   CHUNK flies flat and fast like a fireball, not into the sky.
+4. Installed app: sw.js auto-update picks up v1.5.2 on next launch.
+
+====================================================================
+PREVIOUS NOTES (SQL fix + v1.5.1 poster + v1.5.0 steps) — kept below
+====================================================================
+
+KAIJU WORLD v1.5.2 — SQL FIX ONLY (game itself is still v1.5.1) 🛠️
+====================================================================
+The old one-paste D1 SQL failed with:
+    too many terms in compound SELECT: SQLITE_ERROR
+It chained 21 SELECTs together with UNION ALL for the 20 cities, and
+Cloudflare D1 refuses that many chained SELECTs in one statement.
+Nothing was half-written — that single statement failed as a whole,
+so your permanent world is unchanged. Sorry about that!
+
+THE FIX: the same job is now 11 small steps (STEP 1 to 11) in the
+v1.5.0 notes below, and also in the standalone file
+KaijuWorld-SQL-steps.txt. None of the steps uses UNION ALL at all,
+so this error cannot happen again. Each step is one small statement:
+  STEP 1      remove Melbourne + tidy the lists
+  STEP 2-6    cities (4 per step, 20 total)
+  STEP 7-9    kaiju species (2 per step, 6 total)
+  STEP 10     rules (5-min countdown, 25% gate) + min version 1.5.0
+  STEP 11     CHECK (read-only; expect 20 cities, 6 species)
+Run them in order, one paste at a time, in the D1 console
+(kaiju-world-db). Safe to re-run; interrupted? Restart from STEP 1.
+Existing kaiju, DP, city damage, leaderboard and custom config
+fields are untouched.
+
+GAME RE-UPLOAD: OPTIONAL / NOT NEEDED for this fix.
+The game files in this package are v1.5.1 unchanged, except one help
+sentence that no longer mentions the old one-paste SQL. The game
+will still show v1.5.1 on the title/selection screens — that is
+correct, not a failed upload. Only the README/SQL changed, so you
+can skip re-uploading to GitHub entirely and just run the 11 steps.
+No Worker re-paste either.
+
+================================================================
 KAIJU WORLD v1.5.1 — PAINTED TITLE POSTER 🎨🦖
 ================================================
 Upload ALL 29 files in this zip flat (same folder) to GitHub Pages /
@@ -7,9 +116,11 @@ title-poster.jpg — nothing to delete, nothing to hand-edit (the live
 Worker URL is already in world-config.js).
 
 NO WORKER RE-PASTE and NO SQL for this release — it is a title-screen
-change only. (If you never ran the v1.5.0 one-paste SQL, it is still
-in the v1.5.0 notes below; run it once so the permanent world
-registers the 20 cities + Mothra + King Kong.)
+change only. (If you never registered the 20 cities + Mothra + King
+Kong in the permanent world, run the 11 small D1 SQL steps in the
+v1.5.0 notes below — STEP 1 to 11, one paste at a time. Do NOT use
+the old one-paste SQL from earlier packages: D1 rejects it with
+"too many terms in compound SELECT".)
 
 WHAT'S NEW
 ----------
@@ -44,7 +155,7 @@ UPDATE CHECK
    and reopen once.
 
 ================================================================
-PREVIOUS RELEASE NOTES (v1.5.0) — kept for the one-paste SQL
+PREVIOUS RELEASE NOTES (v1.5.0) — kept for the 11-step D1 SQL
 ================================================================
 
 KAIJU WORLD v1.5.0 — SYDNEY + 20 CITIES + MOTHRA + KING KONG
@@ -54,8 +165,8 @@ your web server over HTTPS, overwriting the old release. Open
 index.html. Same filenames as before — nothing to delete, nothing to
 hand-edit (the live Worker URL is already in world-config.js).
 
-NO WORKER RE-PASTE. One small D1 SQL paste (below) registers the
-cities and species in the permanent world. Until you run it, the new
+NO WORKER RE-PASTE. Eleven small D1 SQL steps (below, STEP 1 to 11)
+register the cities and species in the permanent world. Until you run it, the new
 cities/kaiju still show and are playable peer-to-peer / offline (the
 game merges its built-in lists with the server config), but the
 permanent world will not remember their damage, occupants or DP
@@ -70,7 +181,7 @@ bays, Opera House sails, Harbour Bridge arch, Sydney Tower Eye,
 Crown Sydney, Luna Park, Bondi Pavilion, Circular Quay, The Rocks,
 Barangaroo, Darling Harbour, Royal Botanic Gardens, ferry lines,
 harbour islands, North Shore vs CBD. If you already ran the v1.3.0
-SQL, the SQL below removes Melbourne from the server config too;
+SQL, STEP 1 below removes Melbourne from the server config too;
 the game also filters it out locally either way.
 
 WHAT'S NEW
@@ -126,68 +237,294 @@ WHAT'S NEW
   1.5.0 and everyone updates together. Ask friends to reopen the
   game before playing.
 
-ONE-TIME D1 SQL (permanent world)
----------------------------------
+ONE-TIME D1 SQL (permanent world) — 11 SMALL STEPS
+--------------------------------------------------
 Cloudflare dashboard -> D1 -> kaiju-world-db -> Console.
-Paste this whole block and run it ONCE. It works whether or not you
-ran the v1.3.0 SQL, and it is safe to run twice. Existing kaiju, DP,
-city damage, leaderboard and custom config fields are untouched.
+Run STEP 1 to STEP 11 below, ONE step at a time, in order: copy only
+the SQL between that step's dashed lines, paste, run, clear, next.
+Do NOT paste the whole block at once (that was the old broken way).
+It works whether or not you ran the v1.3.0 SQL, it is safe to run
+twice, and if you get interrupted just restart from STEP 1. Existing
+kaiju, DP, city damage, leaderboard and custom config fields are
+untouched. The same steps are also in the standalone file
+KaijuWorld-SQL-steps.txt if that is easier to copy from on Android.
 
--- Kaiju World v1.5.0: register 20 cities + Mothra + King Kong.
--- Paste into the D1 console (kaiju-world-db) and run ONCE.
--- No Worker re-paste. Safe in every case: whether or not you ran the
--- v1.3.0 SQL, and safe to run twice (nothing duplicates).
--- Removes Melbourne (that was a mix-up — Sydney instead!), adds any
--- missing cities/species, preserves existing entries and custom
--- fields, raises minimumGameVersion to 1.5.0 and writes the
--- destroyed-city countdown + rebuilding-gate rules.
+KAIJU WORLD — D1 SQL, STEP BY STEP (fixes "too many terms in compound SELECT")
+==============================================================================
+Sorry about that error! The old one-paste SQL chained 21 SELECTs together
+with UNION ALL for the cities, and Cloudflare D1 refuses that many chained
+SELECTs in one statement. It was not you, and nothing was half-written:
+that single statement failed as a whole, so your world is unchanged.
+
+This file replaces it. The SAME job is now split into 11 small steps:
+  STEP 1      remove Melbourne + tidy the lists
+  STEP 2-6    cities (4 cities per step, 20 total)
+  STEP 7-9    kaiju species (2 per step, 6 total, incl. Mothra + King Kong)
+  STEP 10     rules (5-min countdown, 25% gate) + minimum version 1.5.0
+  STEP 11     CHECK (read-only, changes nothing)
+
+None of these steps uses UNION ALL at all — zero chained SELECTs — so the
+"too many terms" error cannot happen again.
+
+HOW TO RUN (Android friendly)
+-----------------------------
+1. Cloudflare dashboard -> D1 -> kaiju-world-db -> Console.
+2. For STEP 1: copy ONLY the SQL between the two dashed lines
+   (the lines starting with -- are comments, copying them is fine;
+   do NOT copy the dashed lines or the STEP heading).
+3. Paste into the D1 console, run it, wait for success.
+4. Clear the console, then do STEP 2 the same way. Then 3, 4, ... 11.
+   One step at a time, in order. Do not paste two steps together.
+
+SAFE TO RE-RUN
+--------------
+- Every step is idempotent: running a step twice adds nothing twice.
+- If you get interrupted, just start again from STEP 1 and go to 11.
+- Works whether or not you ran the old v1.3.0 SQL, and whether or not
+  Melbourne is in your config.
+- Existing kaiju, DP, city damage, leaderboard, existing city/species
+  entries and any custom config fields are untouched. A city/species
+  that already exists is left exactly as it is; only missing ones are
+  added. (So if you hand-tuned a city in the config, your tuning stays.)
+- No Worker re-paste. No game re-upload needed for this fix.
+
+EXPECTED END RESULT (STEP 11 shows it)
+--------------------------------------
+min_version 1.5.0 - city_count 20 - species_count 6
+cities: sf, nyc, london, paris, hk, tokyo, rio, rome, cairo, moscow,
+        delhi, beijing, seoul, sydney, honolulu, dubai, buenosaires,
+        capetown, mexicocity, singapore   (order may differ if some
+        were already registered; melbourne must NOT be there)
+species: godzilla, ghidorah, mecha, gamera, mothra, kong
+destroyed_timer_min 5 - min_enter_pct 25
+
+
+==============================================================================
+STEP 1 of 11 — Remove Melbourne + make sure the cities/species lists exist
+Copy ONLY the SQL between the dashed lines, paste in D1 console, run.
+------------------------------------------------------------------------------
+-- Remove Melbourne (mix-up city) if present. Keep every other city
+-- exactly as it is, and make sure $.cities / $.species are arrays.
 UPDATE config
 SET document = json_set(document,
-  '$.cities', (SELECT json_group_array(json(value)) FROM (SELECT key AS seq, value FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')<>'melbourne'
-      UNION ALL SELECT 1000 AS seq, json('{"accentColor":"#ff7043","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🌉","landmarkDp":300,"landmarkHp":3100,"lat":37.77,"lon":-122.42,"name":"SAN FRANCISCO","slug":"sf","sortOrder":10}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='sf')
-      UNION ALL SELECT 1001 AS seq, json('{"accentColor":"#4dd8ff","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🗽","landmarkDp":300,"landmarkHp":3100,"lat":40.71,"lon":-74.01,"name":"NEW YORK","slug":"nyc","sortOrder":20}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='nyc')
-      UNION ALL SELECT 1002 AS seq, json('{"accentColor":"#ef5350","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🎡","landmarkDp":300,"landmarkHp":3100,"lat":51.51,"lon":-0.13,"name":"LONDON","slug":"london","sortOrder":30}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='london')
-      UNION ALL SELECT 1003 AS seq, json('{"accentColor":"#f4a7c3","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🥐","landmarkDp":300,"landmarkHp":3100,"lat":48.85,"lon":2.35,"name":"PARIS","slug":"paris","sortOrder":40}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='paris')
-      UNION ALL SELECT 1004 AS seq, json('{"accentColor":"#ffd54f","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🌃","landmarkDp":300,"landmarkHp":3100,"lat":22.32,"lon":114.17,"name":"HONG KONG","slug":"hk","sortOrder":50}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='hk')
-      UNION ALL SELECT 1005 AS seq, json('{"accentColor":"#ff8fab","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🗼","landmarkDp":300,"landmarkHp":3100,"lat":35.68,"lon":139.69,"name":"TOKYO","slug":"tokyo","sortOrder":60}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='tokyo')
-      UNION ALL SELECT 1006 AS seq, json('{"accentColor":"#00bfa5","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🏖️","landmarkDp":300,"landmarkHp":3100,"lat":-22.91,"lon":-43.17,"name":"RIO DE JANEIRO","slug":"rio","sortOrder":25}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='rio')
-      UNION ALL SELECT 1007 AS seq, json('{"accentColor":"#c96f2e","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🏛️","landmarkDp":300,"landmarkHp":3100,"lat":41.9,"lon":12.5,"name":"ROME","slug":"rome","sortOrder":45}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='rome')
-      UNION ALL SELECT 1008 AS seq, json('{"accentColor":"#e8a33d","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🔺","landmarkDp":300,"landmarkHp":3100,"lat":30.04,"lon":31.24,"name":"CAIRO","slug":"cairo","sortOrder":47}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='cairo')
-      UNION ALL SELECT 1009 AS seq, json('{"accentColor":"#d32f2f","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🪆","landmarkDp":300,"landmarkHp":3100,"lat":55.76,"lon":37.62,"name":"MOSCOW","slug":"moscow","sortOrder":48}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='moscow')
-      UNION ALL SELECT 1010 AS seq, json('{"accentColor":"#ef6c00","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🪷","landmarkDp":300,"landmarkHp":3100,"lat":28.61,"lon":77.21,"name":"DELHI","slug":"delhi","sortOrder":49}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='delhi')
-      UNION ALL SELECT 1011 AS seq, json('{"accentColor":"#c62828","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🐉","landmarkDp":300,"landmarkHp":3100,"lat":39.9,"lon":116.4,"name":"BEIJING","slug":"beijing","sortOrder":52}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='beijing')
-      UNION ALL SELECT 1012 AS seq, json('{"accentColor":"#5e35b1","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🏯","landmarkDp":300,"landmarkHp":3100,"lat":37.57,"lon":126.98,"name":"SEOUL","slug":"seoul","sortOrder":54}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='seoul')
-      UNION ALL SELECT 1013 AS seq, json('{"accentColor":"#039be5","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🐚","landmarkDp":300,"landmarkHp":3100,"lat":-33.87,"lon":151.21,"name":"SYDNEY","slug":"sydney","sortOrder":65}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='sydney')
-      UNION ALL SELECT 1014 AS seq, json('{"accentColor":"#ec407a","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🌺","landmarkDp":300,"landmarkHp":3100,"lat":21.31,"lon":-157.86,"name":"HONOLULU","slug":"honolulu","sortOrder":15}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='honolulu')
-      UNION ALL SELECT 1015 AS seq, json('{"accentColor":"#d4a017","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🏙️","landmarkDp":300,"landmarkHp":3100,"lat":25.2,"lon":55.27,"name":"DUBAI","slug":"dubai","sortOrder":46}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='dubai')
-      UNION ALL SELECT 1016 AS seq, json('{"accentColor":"#4fc3f7","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"💃","landmarkDp":300,"landmarkHp":3100,"lat":-34.6,"lon":-58.38,"name":"BUENOS AIRES","slug":"buenosaires","sortOrder":27}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='buenosaires')
-      UNION ALL SELECT 1017 AS seq, json('{"accentColor":"#fb8c00","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"⛰️","landmarkDp":300,"landmarkHp":3100,"lat":-33.92,"lon":18.42,"name":"CAPE TOWN","slug":"capetown","sortOrder":46.5}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='capetown')
-      UNION ALL SELECT 1018 AS seq, json('{"accentColor":"#43a047","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🌮","landmarkDp":300,"landmarkHp":3100,"lat":19.43,"lon":-99.13,"name":"MEXICO CITY","slug":"mexicocity","sortOrder":17}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='mexicocity')
-      UNION ALL SELECT 1019 AS seq, json('{"accentColor":"#ef5350","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🦁","landmarkDp":300,"landmarkHp":3100,"lat":1.35,"lon":103.82,"name":"SINGAPORE","slug":"singapore","sortOrder":56}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='singapore')
-      ORDER BY seq)),
-  '$.species', (SELECT json_group_array(json(value)) FROM (SELECT key AS seq, value FROM json_each(json_extract(document,'$.species'))
-      UNION ALL SELECT 1000 AS seq, json('{"accentColor":"#4dd8ff","baseHp":13000,"beamColor":"#4dd8ff","beamCoreColor":"#e8fbff","beamDamage":150,"beamScale":1.65,"cooldowns":{"hitSec":0.55,"specialSec":6,"stompSec":0.85},"enabled":true,"hitDamage":350,"icon":"🦖","id":"godzilla","name":"GODZILLA","sizeScale":1.12,"sortOrder":10,"special":{"armyDamage":26,"armyRadius":360,"buildingDamage":20,"buildingRadius":260,"cooldownSec":6,"damage":55,"icon":"📣","kaijuRadius":395,"knockback":380,"name":"ROAR","radius":395,"stunSec":0.9},"speed":185,"stompDamage":245,"stompRadius":165}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='godzilla')
-      UNION ALL SELECT 1001 AS seq, json('{"accentColor":"#ffd23f","baseHp":9500,"beamColor":"#ffe14d","beamCoreColor":"#fffbe0","beamDamage":105,"beamScale":1,"cooldowns":{"hitSec":0.55,"specialSec":7,"stompSec":0.85},"enabled":true,"hitDamage":350,"icon":"🐲","id":"ghidorah","name":"GHIDORAH","sizeScale":1.05,"sortOrder":20,"special":{"armyDamage":92,"armyStunSec":2.4,"buildingDamage":75,"cooldownSec":7,"damage":120,"durationSec":1.38,"icon":"🌀","name":"ANTI-GRAV","radius":500},"speed":235,"stompDamage":203,"stompRadius":140}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='ghidorah')
-      UNION ALL SELECT 1002 AS seq, json('{"accentColor":"#b0bec5","baseHp":11500,"beamColor":"#cfe8ff","beamCoreColor":"#ffffff","beamDamage":125,"beamScale":1,"cooldowns":{"hitSec":0.55,"specialSec":5,"stompSec":0.85},"enabled":true,"hitDamage":350,"icon":"🤖","id":"mecha","name":"MECHA GODZILLA","sizeScale":1.08,"sortOrder":30,"special":{"buildingDamage":58,"cooldownSec":5,"damage":30,"icon":"🚀","missileCount":8,"missileDamage":78,"missileSpeed":700,"name":"MISSILES","radius":142},"speed":205,"stompDamage":224,"stompRadius":150}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='mecha')
-      UNION ALL SELECT 1003 AS seq, json('{"accentColor":"#66bb3a","baseHp":12000,"beamColor":"#ff7043","beamCoreColor":"#ffe082","beamDamage":120,"beamScale":1.15,"cooldowns":{"hitSec":0.55,"specialSec":11,"stompSec":0.85},"enabled":true,"hitDamage":350,"icon":"🐢","id":"gamera","name":"GAMERA","sizeScale":1.1,"sortOrder":40,"special":{"armyDamage":74,"buildingDamage":44,"cooldownSec":11,"damage":66,"dizzyStunSec":0.95,"durationSec":3,"icon":"🌀","name":"JET SPIN","radius":150,"shellGuardPct":15,"speed":465},"speed":162,"stompDamage":259,"stompRadius":182}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='gamera')
-      UNION ALL SELECT 1004 AS seq, json('{"accentColor":"#ce93d8","baseHp":9000,"beamColor":"#ce93d8","beamCoreColor":"#f3e5f5","beamDamage":95,"beamScale":1.1,"cooldowns":{"hitSec":0.5,"specialSec":7,"stompSec":0.85},"enabled":true,"hitDamage":350,"icon":"🦋","id":"mothra","name":"MOTHRA","sizeScale":1.02,"sortOrder":50,"special":{"armyDamage":30,"armyRadius":420,"armyStunSec":2.2,"buildingDamage":14,"cooldownSec":7,"damage":42,"hitWeaknessPct":20,"hoverHeight":64,"icon":"📣","kaijuRadius":430,"name":"CHIRP","radius":430,"slowPct":38,"slowSec":3.2,"tankDamageMul":0.45},"speed":252,"stompDamage":232,"stompRadius":170}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='mothra')
-      UNION ALL SELECT 1005 AS seq, json('{"accentColor":"#ffb74d","baseHp":12500,"beamColor":"#ffb74d","beamCoreColor":"#fff3e0","beamDamage":140,"beamScale":1.2,"cooldowns":{"hitSec":0.65,"specialSec":9,"stompSec":0.85},"enabled":true,"hitDamage":430,"icon":"🦍","id":"kong","name":"KING KONG","sizeScale":1.14,"sortOrder":60,"special":{"armyDamage":34,"armyRadius":330,"armyStunSec":1.6,"atkBuffMul":1.25,"atkBuffSec":6,"buildingDamage":18,"cooldownSec":9,"damage":40,"icon":"🦍","kaijuRadius":340,"name":"CHEST BEAT","radius":340},"speed":168,"stompDamage":266,"stompRadius":172}') AS value WHERE NOT EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='kong')
-      ORDER BY seq)),
+  '$.cities', json(coalesce(
+    CASE WHEN json_type(document,'$.cities') = 'array' THEN
+      (SELECT json_group_array(json(value))
+       FROM json_each(json_extract(document,'$.cities'))
+       WHERE json_extract(value,'$.slug') <> 'melbourne')
+    END, '[]')),
+  '$.species', CASE WHEN json_type(document,'$.species') = 'array'
+    THEN json(json_extract(document,'$.species')) ELSE json('[]') END),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+------------------------------------------------------------------------------
+Done? Clear the console and continue with STEP 2.
+
+==============================================================================
+STEP 2 of 11 — Cities: San Francisco, New York, London, Paris
+Copy ONLY the SQL between the dashed lines, paste in D1 console, run.
+------------------------------------------------------------------------------
+-- Add any missing cities: sf, nyc, london, paris (existing entries untouched).
+UPDATE config
+SET document = json_insert(document,
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='sf') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#ff7043","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🌉","landmarkDp":300,"landmarkHp":3100,"lat":37.77,"lon":-122.42,"name":"SAN FRANCISCO","slug":"sf","sortOrder":10}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='nyc') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#4dd8ff","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🗽","landmarkDp":300,"landmarkHp":3100,"lat":40.71,"lon":-74.01,"name":"NEW YORK","slug":"nyc","sortOrder":20}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='london') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#ef5350","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🎡","landmarkDp":300,"landmarkHp":3100,"lat":51.51,"lon":-0.13,"name":"LONDON","slug":"london","sortOrder":30}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='paris') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#f4a7c3","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🥐","landmarkDp":300,"landmarkHp":3100,"lat":48.85,"lon":2.35,"name":"PARIS","slug":"paris","sortOrder":40}')
+),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+------------------------------------------------------------------------------
+Done? Clear the console and continue with STEP 3.
+
+==============================================================================
+STEP 3 of 11 — Cities: Hong Kong, Tokyo, Rio de Janeiro, Rome
+Copy ONLY the SQL between the dashed lines, paste in D1 console, run.
+------------------------------------------------------------------------------
+-- Add any missing cities: hk, tokyo, rio, rome (existing entries untouched).
+UPDATE config
+SET document = json_insert(document,
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='hk') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#ffd54f","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🌃","landmarkDp":300,"landmarkHp":3100,"lat":22.32,"lon":114.17,"name":"HONG KONG","slug":"hk","sortOrder":50}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='tokyo') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#ff8fab","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🗼","landmarkDp":300,"landmarkHp":3100,"lat":35.68,"lon":139.69,"name":"TOKYO","slug":"tokyo","sortOrder":60}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='rio') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#00bfa5","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🏖️","landmarkDp":300,"landmarkHp":3100,"lat":-22.91,"lon":-43.17,"name":"RIO DE JANEIRO","slug":"rio","sortOrder":25}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='rome') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#c96f2e","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🏛️","landmarkDp":300,"landmarkHp":3100,"lat":41.9,"lon":12.5,"name":"ROME","slug":"rome","sortOrder":45}')
+),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+------------------------------------------------------------------------------
+Done? Clear the console and continue with STEP 4.
+
+==============================================================================
+STEP 4 of 11 — Cities: Cairo, Moscow, Delhi, Beijing
+Copy ONLY the SQL between the dashed lines, paste in D1 console, run.
+------------------------------------------------------------------------------
+-- Add any missing cities: cairo, moscow, delhi, beijing (existing entries untouched).
+UPDATE config
+SET document = json_insert(document,
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='cairo') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#e8a33d","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🔺","landmarkDp":300,"landmarkHp":3100,"lat":30.04,"lon":31.24,"name":"CAIRO","slug":"cairo","sortOrder":47}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='moscow') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#d32f2f","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🪆","landmarkDp":300,"landmarkHp":3100,"lat":55.76,"lon":37.62,"name":"MOSCOW","slug":"moscow","sortOrder":48}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='delhi') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#ef6c00","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🪷","landmarkDp":300,"landmarkHp":3100,"lat":28.61,"lon":77.21,"name":"DELHI","slug":"delhi","sortOrder":49}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='beijing') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#c62828","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🐉","landmarkDp":300,"landmarkHp":3100,"lat":39.9,"lon":116.4,"name":"BEIJING","slug":"beijing","sortOrder":52}')
+),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+------------------------------------------------------------------------------
+Done? Clear the console and continue with STEP 5.
+
+==============================================================================
+STEP 5 of 11 — Cities: Seoul, Sydney, Honolulu, Dubai
+Copy ONLY the SQL between the dashed lines, paste in D1 console, run.
+------------------------------------------------------------------------------
+-- Add any missing cities: seoul, sydney, honolulu, dubai (existing entries untouched).
+UPDATE config
+SET document = json_insert(document,
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='seoul') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#5e35b1","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🏯","landmarkDp":300,"landmarkHp":3100,"lat":37.57,"lon":126.98,"name":"SEOUL","slug":"seoul","sortOrder":54}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='sydney') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#039be5","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🐚","landmarkDp":300,"landmarkHp":3100,"lat":-33.87,"lon":151.21,"name":"SYDNEY","slug":"sydney","sortOrder":65}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='honolulu') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#ec407a","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🌺","landmarkDp":300,"landmarkHp":3100,"lat":21.31,"lon":-157.86,"name":"HONOLULU","slug":"honolulu","sortOrder":15}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='dubai') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#d4a017","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🏙️","landmarkDp":300,"landmarkHp":3100,"lat":25.2,"lon":55.27,"name":"DUBAI","slug":"dubai","sortOrder":46}')
+),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+------------------------------------------------------------------------------
+Done? Clear the console and continue with STEP 6.
+
+==============================================================================
+STEP 6 of 11 — Cities: Buenos Aires, Cape Town, Mexico City, Singapore
+Copy ONLY the SQL between the dashed lines, paste in D1 console, run.
+------------------------------------------------------------------------------
+-- Add any missing cities: buenosaires, capetown, mexicocity, singapore (existing entries untouched).
+UPDATE config
+SET document = json_insert(document,
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='buenosaires') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#4fc3f7","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"💃","landmarkDp":300,"landmarkHp":3100,"lat":-34.6,"lon":-58.38,"name":"BUENOS AIRES","slug":"buenosaires","sortOrder":27}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='capetown') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#fb8c00","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"⛰️","landmarkDp":300,"landmarkHp":3100,"lat":-33.92,"lon":18.42,"name":"CAPE TOWN","slug":"capetown","sortOrder":46.5}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='mexicocity') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#43a047","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🌮","landmarkDp":300,"landmarkHp":3100,"lat":19.43,"lon":-99.13,"name":"MEXICO CITY","slug":"mexicocity","sortOrder":17}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.cities')) WHERE json_extract(value,'$.slug')='singapore') THEN '$.cities' ELSE '$.cities[#]' END,
+  json('{"accentColor":"#ef5350","armyStrengthMultiplier":1,"buildingDensity":1,"enabled":true,"heightCap":248,"icon":"🦁","landmarkDp":300,"landmarkHp":3100,"lat":1.35,"lon":103.82,"name":"SINGAPORE","slug":"singapore","sortOrder":56}')
+),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+------------------------------------------------------------------------------
+Done? Clear the console and continue with STEP 7.
+
+==============================================================================
+STEP 7 of 11 — Kaiju species: Godzilla + Ghidorah
+Copy ONLY the SQL between the dashed lines, paste in D1 console, run.
+------------------------------------------------------------------------------
+-- Add any missing species: godzilla, ghidorah (existing entries untouched).
+UPDATE config
+SET document = json_insert(document,
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='godzilla') THEN '$.species' ELSE '$.species[#]' END,
+  json('{"accentColor":"#4dd8ff","baseHp":13000,"beamColor":"#4dd8ff","beamCoreColor":"#e8fbff","beamDamage":150,"beamScale":1.65,"cooldowns":{"hitSec":0.55,"specialSec":6,"stompSec":0.85},"enabled":true,"hitDamage":350,"icon":"🦖","id":"godzilla","name":"GODZILLA","sizeScale":1.12,"sortOrder":10,"special":{"armyDamage":26,"armyRadius":360,"buildingDamage":20,"buildingRadius":260,"cooldownSec":6,"damage":55,"icon":"📣","kaijuRadius":395,"knockback":380,"name":"ROAR","radius":395,"stunSec":0.9},"speed":185,"stompDamage":245,"stompRadius":165}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='ghidorah') THEN '$.species' ELSE '$.species[#]' END,
+  json('{"accentColor":"#ffd23f","baseHp":9500,"beamColor":"#ffe14d","beamCoreColor":"#fffbe0","beamDamage":105,"beamScale":1,"cooldowns":{"hitSec":0.55,"specialSec":7,"stompSec":0.85},"enabled":true,"hitDamage":350,"icon":"🐲","id":"ghidorah","name":"GHIDORAH","sizeScale":1.05,"sortOrder":20,"special":{"armyDamage":92,"armyStunSec":2.4,"buildingDamage":75,"cooldownSec":7,"damage":120,"durationSec":1.38,"icon":"🌀","name":"ANTI-GRAV","radius":500},"speed":235,"stompDamage":203,"stompRadius":140}')
+),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+------------------------------------------------------------------------------
+Done? Clear the console and continue with STEP 8.
+
+==============================================================================
+STEP 8 of 11 — Kaiju species: Mecha Godzilla + Gamera
+Copy ONLY the SQL between the dashed lines, paste in D1 console, run.
+------------------------------------------------------------------------------
+-- Add any missing species: mecha, gamera (existing entries untouched).
+UPDATE config
+SET document = json_insert(document,
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='mecha') THEN '$.species' ELSE '$.species[#]' END,
+  json('{"accentColor":"#b0bec5","baseHp":11500,"beamColor":"#cfe8ff","beamCoreColor":"#ffffff","beamDamage":125,"beamScale":1,"cooldowns":{"hitSec":0.55,"specialSec":5,"stompSec":0.85},"enabled":true,"hitDamage":350,"icon":"🤖","id":"mecha","name":"MECHA GODZILLA","sizeScale":1.08,"sortOrder":30,"special":{"buildingDamage":58,"cooldownSec":5,"damage":30,"icon":"🚀","missileCount":8,"missileDamage":78,"missileSpeed":700,"name":"MISSILES","radius":142},"speed":205,"stompDamage":224,"stompRadius":150}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='gamera') THEN '$.species' ELSE '$.species[#]' END,
+  json('{"accentColor":"#66bb3a","baseHp":12000,"beamColor":"#ff7043","beamCoreColor":"#ffe082","beamDamage":120,"beamScale":1.15,"cooldowns":{"hitSec":0.55,"specialSec":11,"stompSec":0.85},"enabled":true,"hitDamage":350,"icon":"🐢","id":"gamera","name":"GAMERA","sizeScale":1.1,"sortOrder":40,"special":{"armyDamage":74,"buildingDamage":44,"cooldownSec":11,"damage":66,"dizzyStunSec":0.95,"durationSec":3,"icon":"🌀","name":"JET SPIN","radius":150,"shellGuardPct":15,"speed":465},"speed":162,"stompDamage":259,"stompRadius":182}')
+),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+------------------------------------------------------------------------------
+Done? Clear the console and continue with STEP 9.
+
+==============================================================================
+STEP 9 of 11 — Kaiju species: Mothra + King Kong
+Copy ONLY the SQL between the dashed lines, paste in D1 console, run.
+------------------------------------------------------------------------------
+-- Add any missing species: mothra, kong (existing entries untouched).
+UPDATE config
+SET document = json_insert(document,
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='mothra') THEN '$.species' ELSE '$.species[#]' END,
+  json('{"accentColor":"#ce93d8","baseHp":9000,"beamColor":"#ce93d8","beamCoreColor":"#f3e5f5","beamDamage":95,"beamScale":1.1,"cooldowns":{"hitSec":0.5,"specialSec":7,"stompSec":0.85},"enabled":true,"hitDamage":350,"icon":"🦋","id":"mothra","name":"MOTHRA","sizeScale":1.02,"sortOrder":50,"special":{"armyDamage":30,"armyRadius":420,"armyStunSec":2.2,"buildingDamage":14,"cooldownSec":7,"damage":42,"hitWeaknessPct":20,"hoverHeight":64,"icon":"📣","kaijuRadius":430,"name":"CHIRP","radius":430,"slowPct":38,"slowSec":3.2,"tankDamageMul":0.45},"speed":252,"stompDamage":232,"stompRadius":170}'),
+  CASE WHEN EXISTS (SELECT 1 FROM json_each(json_extract(document,'$.species')) WHERE json_extract(value,'$.id')='kong') THEN '$.species' ELSE '$.species[#]' END,
+  json('{"accentColor":"#ffb74d","baseHp":12500,"beamColor":"#ffb74d","beamCoreColor":"#fff3e0","beamDamage":140,"beamScale":1.2,"cooldowns":{"hitSec":0.65,"specialSec":9,"stompSec":0.85},"enabled":true,"hitDamage":430,"icon":"🦍","id":"kong","name":"KING KONG","sizeScale":1.14,"sortOrder":60,"special":{"armyDamage":34,"armyRadius":330,"armyStunSec":1.6,"atkBuffMul":1.25,"atkBuffSec":6,"buildingDamage":18,"cooldownSec":9,"damage":40,"icon":"🦍","kaijuRadius":340,"name":"CHEST BEAT","radius":340},"speed":168,"stompDamage":266,"stompRadius":172}')
+),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+------------------------------------------------------------------------------
+Done? Clear the console and continue with STEP 10.
+
+==============================================================================
+STEP 10 of 11 — Rules + minimum game version
+Copy ONLY the SQL between the dashed lines, paste in D1 console, run.
+------------------------------------------------------------------------------
+-- Destroyed-city countdown (5 min), rebuilding gate (25%),
+-- and minimum game version 1.5.0 (older games cannot draw
+-- the new cities / Mothra / King Kong).
+UPDATE config
+SET document = json_set(document,
   '$.liveops.minimumGameVersion', '1.5.0',
   '$.rules.destroyedCityTimerMinutes', 5,
   '$.rules.minEnterRecoveryPct', 25),
   version = version + 1,
   updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
 WHERE key = 'world';
--- Check afterwards (min_version 1.5.0, 20 cities, 6 species):
--- SELECT json_extract(document,'$.liveops.minimumGameVersion') AS min_version,
---   (SELECT count(*) FROM json_each(json_extract(document,'$.cities'))) AS city_count,
---   (SELECT group_concat(json_extract(value,'$.slug'),', ')
---    FROM json_each(json_extract(document,'$.cities'))) AS cities,
---   (SELECT count(*) FROM json_each(json_extract(document,'$.species'))) AS species_count,
---   (SELECT group_concat(json_extract(value,'$.id'),', ')
---    FROM json_each(json_extract(document,'$.species'))) AS species
--- FROM config WHERE key='world';
+------------------------------------------------------------------------------
+Done? Clear the console and continue with STEP 11.
+
+==============================================================================
+STEP 11 of 11 — CHECK — run this last and read the result
+Copy ONLY the SQL between the dashed lines, paste in D1 console, run.
+------------------------------------------------------------------------------
+-- CHECK ONLY (changes nothing). Expect: min_version 1.5.0,
+-- city_count 20 (no melbourne in the list), species_count 6,
+-- destroyed_timer_min 5, min_enter_pct 25.
+SELECT json_extract(document,'$.liveops.minimumGameVersion') AS min_version,
+  (SELECT count(*) FROM json_each(json_extract(document,'$.cities'))) AS city_count,
+  (SELECT group_concat(json_extract(value,'$.slug'),', ')
+   FROM json_each(json_extract(document,'$.cities'))) AS cities,
+  (SELECT count(*) FROM json_each(json_extract(document,'$.species'))) AS species_count,
+  (SELECT group_concat(json_extract(value,'$.id'),', ')
+   FROM json_each(json_extract(document,'$.species'))) AS species,
+  json_extract(document,'$.rules.destroyedCityTimerMinutes') AS destroyed_timer_min,
+  json_extract(document,'$.rules.minEnterRecoveryPct') AS min_enter_pct
+FROM config WHERE key = 'world';
+------------------------------------------------------------------------------
+Done! If STEP 11 matches the expected result above, your permanent
+world now has all 20 cities + 6 kaiju. Open the game and check for
+the Permanent world pill, spin the globe to Sydney, and go smash
+something as Mothra or King Kong. 🦋🦍
 
 HOW IT WORKS
 ------------
@@ -202,7 +539,7 @@ HOW IT WORKS
 
 YOUR STEPS
 ----------
-1. D1 console: run the SQL above once.
+1. D1 console: run STEP 1 to STEP 11 above, one at a time, in order.
 2. Upload/overwrite the 28 files on GitHub.
 3. Open the game, confirm v1.5.0 + Permanent world, spin the globe
    to Sydney, create a Mothra or Kong and go smash something.

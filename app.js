@@ -1,4 +1,4 @@
-/* Kaiju World v1.5.1 — app.js: title poster, globe, city game (host-authoritative) */
+/* Kaiju World v1.5.2 — app.js: title poster, globe, city game (host-authoritative) */
 "use strict";
 const $=id=>document.getElementById(id);
 const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],
@@ -169,31 +169,99 @@ function setSelectStatus(){
     el.classList.remove('offline');
   }
 }
-async function syncSelection(){
-  setSelectStatus();renderKaijuList();
+let syncSelectionPromise=null;
+function syncSelection(){
+  /* coalesce overlapping calls (title tap + back-to-selection) so
+     the pending-kaiju retry below can never run twice at once */
+  if(syncSelectionPromise)return syncSelectionPromise;
+  syncSelectionPromise=(async()=>{
+    setSelectStatus();renderKaijuList();
+    if(!WorldAPI.configured)return;
+    await loadWorldConfig();
+    const serverKaiju=await WorldAPI.fetchMyKaiju();
+    if(Array.isArray(serverKaiju)){
+      const localList=loadKaijuList();
+      const localById=new Map(localList.map(k=>[k.id,k]));
+      const serverIds=new Set(serverKaiju.map(k=>k.id));
+      /* v1.5.2 BUG FIX: EVERY local kaiju missing from the server
+         list is kept — including one flagged server:true whose
+         record the server list does not return (species not yet
+         registered in the world config, sync race, ...). The old
+         merge only kept !server locals, so a 2nd kaiju could
+         vanish from selection after playing it. Kept kaiju are
+         marked phone-only/unsynced and retried below. */
+      const localOnly=localList.filter(k=>!serverIds.has(k.id))
+        .map(k=>Object.assign({},k,{pendingSync:true,
+          syncError:k.syncError||(k.server
+            ?'⚠️ Not confirmed by the permanent world yet — kept on this phone, retrying sync.'
+            :'')}));
+      const merged=serverKaiju.map(k=>{
+        const local=localById.get(k.id);
+        const p={id:k.id,name:k.name,species:k.species,
+          colour:k.colour,dp:local?local.dp:k.dp,
+          dpServer:local?local.dpServer:null,
+          server:true,pendingSync:false,syncError:'',
+          createdAt:k.createdAt,
+          hpPct:k.hpPct==null?100:k.hpPct,hpUpdatedAt:k.hpUpdatedAt||Date.now(),
+          worldPos:{x:.74,y:.52},attrs:k.attrs||{}};
+        /* never let a stale server value wipe unsynced local DP */
+        reconcileServerDP(p,k.dp,true);
+        return p;
+      }).concat(localOnly);
+      saveKaijuList(merged);
+      setSelectStatus();renderKaijuList();
+      await retryPendingKaiju();
+    }
+    setSelectStatus();renderKaijuList();
+  })().finally(()=>{syncSelectionPromise=null;});
+  return syncSelectionPromise;
+}
+/* Background retry for phone-only/unsynced kaiju: register each one
+   with the permanent world. Success swaps in the server id (DP/HP
+   kept); an "unknown species/colour" rejection means the world
+   config document has not been updated yet — the card stays, with
+   a clear message, instead of disappearing. */
+async function retryPendingKaiju(){
   if(!WorldAPI.configured)return;
-  await loadWorldConfig();
-  const serverKaiju=await WorldAPI.fetchMyKaiju();
-  if(serverKaiju){
-    const localList=loadKaijuList();
-    const localById=new Map(localList.map(k=>[k.id,k]));
-    const localOnly=localList.filter(k=>!k.server&&
-      !serverKaiju.some(sk=>sk.id===k.id));
-    const merged=serverKaiju.map(k=>{
-      const local=localById.get(k.id);
-      const p={id:k.id,name:k.name,species:k.species,
-        colour:k.colour,dp:local?local.dp:k.dp,
-        dpServer:local?local.dpServer:null,
-        server:true,createdAt:k.createdAt,
-        hpPct:k.hpPct==null?100:k.hpPct,hpUpdatedAt:k.hpUpdatedAt||Date.now(),
-        worldPos:{x:.74,y:.52},attrs:k.attrs||{}};
-      /* never let a stale server value wipe unsynced local DP */
-      reconcileServerDP(p,k.dp,true);
-      return p;
-    }).concat(localOnly);
-    saveKaijuList(merged);
+  for(const k of loadKaijuList().filter(x=>x.pendingSync||!x.server)){
+    if(k.server){
+      /* was once server-confirmed but missing from the list:
+         re-check before creating, so we never duplicate it */
+      const again=await WorldAPI.fetchMyKaiju();
+      if(Array.isArray(again)&&again.some(sk=>sk.id===k.id)){
+        upsertLocalKaiju(Object.assign({},k,{server:true,
+          pendingSync:false,syncError:''}));
+        continue;
+      }
+      if(!again)break; /* unreachable now — retry next visit */
+    }
+    const sk=await WorldAPI.createKaiju(k.name,k.species,k.colour);
+    const cur=loadKaijuList().find(x=>x.id===k.id);
+    if(!cur)continue; /* deleted while retrying */
+    if(sk){
+      const adopted={id:sk.id,name:sk.name,species:sk.species,
+        colour:sk.colour,dp:Math.max(cur.dp||0,sk.dp||0),
+        dpServer:sk.dp||0,server:true,pendingSync:false,syncError:'',
+        hpPct:cur.hpPct,hpUpdatedAt:cur.hpUpdatedAt,
+        createdAt:cur.createdAt||sk.createdAt,
+        worldPos:cur.worldPos||{x:.74,y:.52},attrs:sk.attrs||cur.attrs||{}};
+      saveKaijuList(loadKaijuList().map(x=>x.id===k.id?adopted:x));
+      try{if(localStorage.getItem(SELECTED_KEY)===k.id)
+        localStorage.setItem(SELECTED_KEY,sk.id);}catch(e){}
+      if(KW.profile&&KW.profile.id===k.id)KW.profile=adopted;
+    }else if(WorldAPI.online){
+      const err=String(WorldAPI.lastError||'');
+      const configGap=/unknown (species|colour)/i.test(err);
+      upsertLocalKaiju(Object.assign({},cur,{server:false,pendingSync:true,
+        syncError:configGap
+          ?'⚠️ The permanent world does not know '+speciesDef(cur.species).name+
+           ' yet — the world config needs updating (run the species SQL). '+
+           cur.name+' is safe on this phone and will sync after that.'
+          :'⚠️ Permanent world said no ('+err+') — '+cur.name+
+           ' is kept on this phone only.'}));
+    }else break; /* unreachable — stop, retry on next selection visit */
   }
-  setSelectStatus();renderKaijuList();
+  renderKaijuList();
 }
 function renderKaijuList(){
   const list=loadKaijuList();
@@ -230,7 +298,9 @@ function renderKaijuList(){
       colourById(k.colour).name+' · Lv '+lv+(lv>=LEVEL_CAP?' MAX':'')+
       ' · '+k.dp.toLocaleString()+' DP';
     const where=document.createElement('div');where.className='kc-where';
-    where.textContent=k.server?'🌍 Permanent world':'📱 This phone only';
+    where.textContent=k.server&&!k.pendingSync?'🌍 Permanent world'
+      :k.pendingSync?'📱 This phone only · ⏳ unsynced'
+      :'📱 This phone only';
     const hpPct=hpPctNow(k);
     const hpRow=document.createElement('div');hpRow.className='kc-hp';
     const hpBar=document.createElement('div');hpBar.className='hp-bar';
@@ -240,7 +310,13 @@ function renderKaijuList(){
     const hpTxt=document.createElement('span');hpTxt.className='hp-text';
     hpTxt.textContent=hpHintText(hpPct);
     hpRow.append(hpBar,hpTxt);
-    main.append(nm,meta,where,hpRow);
+    main.append(nm,meta,where);
+    if(k.syncError){
+      const syncErr=document.createElement('div');
+      syncErr.className='kc-sync-error';syncErr.textContent=k.syncError;
+      main.appendChild(syncErr);
+    }
+    main.appendChild(hpRow);
     main.addEventListener('click',()=>{initAudio();enterWorld(k);});
     const play=document.createElement('span');play.className='kc-play';play.textContent='▶';
     const del=document.createElement('button');
@@ -398,14 +474,36 @@ async function createKaijuFlow(){
       const sk=await WorldAPI.createKaiju(name,KW.selSpecies,KW.selColour);
       if(sk){
         const p={id:sk.id,name:sk.name,species:sk.species,colour:sk.colour,
-          dp:sk.dp||0,dpServer:sk.dp||0,server:true,createdAt:sk.createdAt,hpPct:100,
+          dp:sk.dp||0,dpServer:sk.dp||0,server:true,pendingSync:false,syncError:'',
+          createdAt:sk.createdAt,hpPct:100,
           hpUpdatedAt:Date.now(),worldPos:{x:.74,y:.52},attrs:sk.attrs||{}};
         upsertLocalKaiju(p);setSelectStatus();
         enterWorld(p);return;
       }
       if(WorldAPI.online){
+        const err=String(WorldAPI.lastError||'');
+        if(/unknown (species|colour)/i.test(err)){
+          /* v1.5.2: species not registered in the world config yet
+             (e.g. Kong/Mothra before the species SQL). Hatch on
+             this phone anyway and SAY so — never silently lose
+             the new kaiju. It syncs automatically once the world
+             config knows the species. */
+          const p=newProfile(name,KW.selSpecies,KW.selColour);
+          p.syncError='⚠️ The permanent world does not know '+
+            speciesDef(p.species).name+' yet — the world config needs '+
+            'updating (run the species SQL). '+p.name+' is safe on this '+
+            'phone and will sync after that.';
+          upsertLocalKaiju(p);
+          $('create-box').hidden=true;warn.hidden=true;
+          setSelectStatus();renderKaijuList();
+          $('select-status').textContent='📱 '+p.name+' hatched on this '+
+            'phone only — the world config does not know '+
+            speciesDef(p.species).name+' yet. Tap the card to play!';
+          $('select-status').classList.add('offline');
+          return;
+        }
         /* server answered and said no (cap, bad name, ...) */
-        warn.textContent='⚠️ The permanent world said no: '+(WorldAPI.lastError||'try again');
+        warn.textContent='⚠️ The permanent world said no: '+(err||'try again');
         warn.hidden=false;setSelectStatus();return;
       }
       /* configured but unreachable: hatch locally, say so honestly,
@@ -1933,12 +2031,19 @@ function releaseCharge(p,id){
     return;
   }
   if(p.profile.species==='kong'){
-    /* rips up a building chunk and hurls it in a big arc */
+    /* rips up a building chunk and hurls it FAST and FLAT
+       (v1.5.2): same launch angle as a Gamera fireball
+       (lift/speed ~0.21 tap, ~0.25 full) but ~20% quicker,
+       instead of the old sky-high lob. */
     p.roarT=Math.max(p.roarT,.4);
     dust(p.x+fx*70,p.y+fy*70,16,true,20);
+    const chunkSpeed=WORLD_CONFIG.combat.beam.chunkSpeedBase+
+      WORLD_CONFIG.combat.beam.chunkSpeedCharge*pow;
     CS.projs.push({kind:'chunk',friendly:true,owner:id,
       x:p.x+fx*66,y:p.y+fy*66,h:190,
-      vx:fx*(400+340*pow),vy:fy*(400+340*pow),vh:330+240*pow,
+      vx:fx*chunkSpeed,vy:fy*chunkSpeed,
+      vh:WORLD_CONFIG.combat.beam.chunkLiftBase+
+        WORLD_CONFIG.combat.beam.chunkLiftCharge*pow,
       t:0,pow,dmg:(70+cfg.beamDmg*1.15*pow)*dmgMul,
       splash:170+130*pow,id:'pr'+(++CS.armySeq)});
     return;
@@ -2164,10 +2269,10 @@ function hostAction(id,action){
       CS.events.push({k:'roar',x:p.x,y:p.y,species:'kong'});
       try{SFX.roar('kong',1);}catch(e){}
       shakeNear(p.x,p.y,13);
-      spawnRing(p.x,4,p.y,sp.armyRadius||330,'#ffb74d',false,0);
-      spawnRing(p.x,120,p.y,(sp.kaijuRadius||340),'#ffffff',true,.1);
-      floater(p.x,340,p.y,'🦍 CHEST BEAT! ATK UP!','#ffb74d',30);
-      burst(p.x,190,p.y,34,['#ffb74d','#ffffff','#d7a679'],330,.7,260);
+      spawnRing(p.x,4,p.y,sp.armyRadius||330,'#ff2222',false,0);
+      spawnRing(p.x,120,p.y,(sp.kaijuRadius||340),'#ff5252',true,.1);
+      floater(p.x,340,p.y,'🦍 CHEST BEAT! ATK + SPEED UP!','#ff5252',30);
+      burst(p.x,190,p.y,34,['#ff2222','#ff7043','#ffffff'],330,.7,260);
       for(const u of CS.army)
         if(u.hp>0&&dist2(u.x,u.y,p.x,p.y)<(sp.armyRadius||330)*(sp.armyRadius||330)){
           u.stunT=Math.max(u.stunT||0,sp.armyStunSec||1.6);
@@ -2336,11 +2441,14 @@ function hostSim(dtReal){
     if(p.moving){
       const targetHeading=Math.atan2(mv.vx,mv.vz);
       p.heading=angLerp(p.heading,targetHeading,dt*(p.spinT>0?4.2:8));
+      const buffSpeed=(p.buffT||0)>0?
+        cfgNum((cfg.config.special||{}).speedBuffMul,1,1,3):1;
       const sp=(p.spinT>0?cfgN('species.'+p.profile.species+'.special.speed',465,0,3000):cfg.speed)*
+        buffSpeed*
         (p.charging?.38:(p.blastT>0?.5:1))*(p.slowT>0?1-(p.slowPct||0):1)*Math.min(1,mv.mag);
       p.x=clamp(p.x+mv.vx*sp*dt,60,WORLD.w-60);
       p.y=clamp(p.y+mv.vz*sp*dt,80,WORLD.h-50);
-      p.walk+=dt*7.4;
+      p.walk+=dt*7.4*((p.buffT||0)>0?1.25:1);
       if(p.id===KW.profile.id)
         CS.camYaw=angLerp(CS.camYaw,p.heading,dt*(REDUCED?.5:1.05));
       p.stepT-=dt;
@@ -2796,6 +2904,7 @@ function renderCity(dt,t){
       p.hitT=Math.max(0,(p.hitT||0)-dt);
       p.stompT=Math.max(0,(p.stompT||0)-dt);
       p.roarT=Math.max(0,(p.roarT||0)-dt);
+      p.buffT=Math.max(0,(p.buffT||0)-dt); /* aura fade between snapshots */
       if(p.dead)p.deadT+=dt;
     }
     for(const u of CS.army){
@@ -2816,7 +2925,8 @@ function renderCity(dt,t){
       me.moving=mv.mag>.1;
       if(me.moving){
         me.heading=angLerp(me.heading,Math.atan2(mv.vx,mv.vz),dt*8);
-        const sp=speciesDef(me.profile.species).speed*Math.min(1,mv.mag);
+        const sp=speciesDef(me.profile.species).speed*Math.min(1,mv.mag)*
+          ((me.buffT||0)>0?cfgNum((speciesDef(me.profile.species).config.special||{}).speedBuffMul,1,1,3):1);
         me.x=clamp(me.x+mv.vx*sp*dt,60,WORLD.w-60);
         me.y=clamp(me.y+mv.vz*sp*dt,80,WORLD.h-50);
         me.tx=me.x;me.ty=me.y;me.walk+=dt*7.4;
@@ -2863,8 +2973,15 @@ function renderCity(dt,t){
       animateKaiju(p.model,t,false,p.walk,{collapse:c,down:c>=1});
     }else{
       g.rotation.x=(p.liftH||0)>4?Math.sin(t*9)*.22:0;g.rotation.z=0;
+      if(p.profile.species==='kong'&&(p.buffT||0)>0&&Math.random()<dt*22){
+        const ang=rnd(0,Math.PI*2),rr=rnd(62,96);
+        spawnP(p.x+Math.cos(ang)*rr,rnd(16,150),p.y+Math.sin(ang)*rr,
+          rnd(-24,24),rnd(120,230),rnd(-24,24),rnd(.4,.75),
+          Math.random()<.6?'#ff2222':'#ff7043',60,true);
+      }
       animateKaiju(p.model,t,p.moving,p.walk,{
         charge:p.charge||0,roarT:p.roarT||0,stompT:p.stompT||0,
+        buffT:p.profile.species==='kong'?(p.buffT||0):0,
         hitT:p.hitT||0,hitDur:WORLD_CONFIG.combat.hit.durationSec,hitSide:p.hitSide||1,
         beamOn:!!p.beamOn||(p.charge||0)>0,
         tuck:p.spinT>0?clamp(p.spinT/.35,0,1)*clamp(((cfgN('species.'+p.profile.species+'.special.durationSec',3,.1,30))-p.spinT)/.35,0,1):0,
@@ -3327,7 +3444,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   continueFromTitle,miniKaijuIcon,refreshPinsAndCities,refreshRoster,hostAddGuest,
   alertCityFull,CITY_LATLON,CITY_SCALE,standbyState,becomeCityHost,guestRejoined,hostRemovePlayer,
   setRosterForTest:r=>{KW.roster=r;refreshRoster();refreshPinsAndCities();},
-  WorldAPI,loadKaijuList,renderKaijuList,syncSelection,backToSelection,hpPctNow,setHpPct,hpHintText,refreshMyHp,
+  WorldAPI,loadKaijuList,renderKaijuList,syncSelection,retryPendingKaiju,backToSelection,createKaijuFlow,enterWorld,hpPctNow,setHpPct,hpHintText,refreshMyHp,
   applyServerWorld,updateNetStatus,ledgerDP,flushProgress,reconcileServerDP,loadDevice,
   get MAX_KAIJU(){return MAX_KAIJU;},
   applyWorldConfig,loadWorldConfig,refreshConfigUI,refreshLiveopsBanner,

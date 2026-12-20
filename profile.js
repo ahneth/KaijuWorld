@@ -1,11 +1,11 @@
-/* Kaiju World v1.5.1 — profile.js: flexible config document, colours,
+/* Kaiju World v1.5.2 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.5.1';
+const KW_VERSION='1.5.2';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -492,6 +492,10 @@ const DEFAULT_WORLD_CONFIG={
       "fireballSpeedCharge": 175,
       "fireballSplashBase": 122,
       "fireballSplashCharge": 155,
+      "chunkSpeedBase": 610,
+      "chunkSpeedCharge": 230,
+      "chunkLiftBase": 125,
+      "chunkLiftCharge": 85,
       "flyerDamageMultiplier": 1.15,
       "kaijuDamageMultiplier": 1,
       "minEnergyCost": 12,
@@ -792,6 +796,7 @@ const DEFAULT_WORLD_CONFIG={
         "armyStunSec": 1.6,
         "atkBuffMul": 1.25,
         "atkBuffSec": 6,
+        "speedBuffMul": 1.22,
         "buildingDamage": 18,
         "cooldownSec": 9,
         "damage": 40,
@@ -800,7 +805,7 @@ const DEFAULT_WORLD_CONFIG={
         "name": "CHEST BEAT",
         "radius": 340
       },
-      "speed": 168,
+      "speed": 190,
       "stompDamage": 266,
       "stompRadius": 172
     }
@@ -1164,7 +1169,7 @@ function applyWorldConfig(raw,meta){
     def.hitDmg=s.hitDamage;def.beamDmg=s.beamDamage;def.beamScale=s.beamScale;
     def.specialName=s.special.name;def.specialIcon=s.special.icon;
     def.specialCd=s.special.cooldownSec;def.config=s;
-    def.stat='HP '+Math.round(s.baseHp).toLocaleString();
+    def.stat='HP '+Math.round(s.baseHp).toLocaleString()+' · SPEED '+Math.round(s.speed);
     if(s.desc)def.desc=s.desc;
     if(s.tag)def.tag=s.tag;
     if(s.trait)def.trait=s.trait;
@@ -1282,6 +1287,12 @@ function upsertLocalKaiju(p){
        local dp may differ while a progress flush is still pending */
     dpServer:p.dpServer==null?null:Math.max(0,Math.floor(p.dpServer)),
     server:!!p.server,
+    /* v1.5.2: a kaiju the permanent world has not confirmed yet
+       (created offline, species not in server config, or missing
+       from the server list) stays visible as phone-only/unsynced
+       and is retried — it is never silently dropped. */
+    pendingSync:!!p.pendingSync,
+    syncError:typeof p.syncError==='string'?p.syncError.slice(0,240):'', 
     hpPct:p.hpPct==null?100:clamp(p.hpPct,0,100),
     hpUpdatedAt:p.hpUpdatedAt||Date.now(),
     createdAt:p.createdAt||Date.now(),worldPos:p.worldPos||{x:.74,y:.52},
@@ -1308,7 +1319,7 @@ function saveProfile(p){
 function newProfile(name,species,colour){
   return{id:'k'+Date.now().toString(36)+Math.random().toString(36).slice(2,10),
     name:String(name||'Kaiju').slice(0,WORLD_CONFIG.rules.nameMaxLength),
-    species,colour,dp:0,server:false,hpPct:100,hpUpdatedAt:Date.now(),
+    species,colour,dp:0,server:false,pendingSync:true,syncError:'',hpPct:100,hpUpdatedAt:Date.now(),
     worldPos:{x:.74,y:.52},createdAt:Date.now(),attrs:{}};
 }
 function randomHex(bytes){

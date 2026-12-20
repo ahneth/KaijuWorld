@@ -9,19 +9,19 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/>
 <link rel="apple-touch-icon" href="apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.5.1"/>
-<link rel="stylesheet" href="style.css?v=1.5.1"/>
-<link rel="preload" as="image" href="title-poster.jpg?v=1.5.1"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.5.2"/>
+<link rel="stylesheet" href="style.css?v=1.5.2"/>
+<link rel="preload" as="image" href="title-poster.jpg?v=1.5.2"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="title-poster.jpg?v=1.5.1" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="title-poster.jpg?v=1.5.2" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
-  <div class="title-ver">v1.5.1</div>
+  <div class="title-ver">v1.5.2</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -59,7 +59,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.5.1</div>
+    <div class="ver">v1.5.2</div>
   </div>
 </section>
 
@@ -156,9 +156,18 @@
         species/cities. Before switching on a config-only species or city for everyone, the
         world owner should raise <b>minimumGameVersion</b> to <b>1.5.0</b> in the config so
         older games are asked to update instead of meeting a kaiju or city they cannot draw.
-        (The package README has the one-paste SQL that registers all 20 cities
-        and both new species, swaps Melbourne out for Sydney and raises the
-        minimum version — no Worker re-paste.)</p>
+        (The package README has step-by-step D1 SQL — STEP 1 to 11, one small
+        paste at a time — that registers all 20 cities and both new species,
+        swaps Melbourne out for Sydney and raises the minimum version.
+        No Worker re-paste. The old one-paste version hit D1's
+        “too many terms in compound SELECT” limit, so do not use it.
+        <b>D1 console tip:</b> UPDATE statements always answer
+        “This query returned no data” — that is normal, not an error.
+        Only the final SELECT shows a result row. If the check shows
+        20 cities but only 4 species and minimum version 1.3.0, the
+        console only ran the first part of the paste — run the small
+        <b>KaijuWorld-SQL-fix-species.txt</b> instead (adds Mothra +
+        Kong, sets minimum version 1.5.0, safe to re-run).</p>
         <p><b>Your kaiju live on this phone</b> (config limit, 6 by default). Tap the title to reach the
         <b>kaiju selection screen</b>: tap a card to play, <b>CREATE NEW</b> for another kaiju,
         🗑️ to delete one forever (it also leaves the leaderboard). On the globe,
@@ -180,10 +189,13 @@
         the streets (tank shells mostly miss, jets still bite), wing-slaps
         flyers, and her charged <b>SCALE CLOUD</b> arcs down into a poison
         patch that keeps hurting and <b>slows</b> rival kaiju — but she is
-        fragile and weak to HIT. <b>KING KONG</b> is the slow grappler:
-        biggest <b>double fist slam</b>, no beam — he rips up a
-        <b>building chunk</b> and hurls it, and his <b>CHEST BEAT</b>
-        boosts his attack. Six species total now!</p>
+        fragile and weak to HIT. <b>KING KONG</b> is the agile ape
+        grappler (<b>SPEED 190</b> — about Godzilla pace, faster than
+        Gamera): biggest <b>double fist slam</b>, no beam — he rips up a
+        <b>building chunk</b> and hurls it fast and flat, and his
+        <b>CHEST BEAT</b> pumps a <b>pulsing red aura</b> with
+        <b>+25% attack and +22% speed</b> while it lasts.
+        Six species total now!</p>
         <p><b>🌍 20 cities (v1.5.0):</b> Sydney 🐚 (Melbourne was a mix-up —
         sorry, Melbourne! 🦘), Honolulu 🌺, Dubai 🏙️, Buenos Aires 💃,
         Cape Town ⛰️, Mexico City 🌮, Singapore 🦁, Cairo 🔺, Rio de Janeiro 🏖️,
@@ -215,7 +227,16 @@
         the game now opens on a painted poster, lava-cracked stone logo and all,
         with a slow zoom, twinkling stars and a pulsing TAP TO CONTINUE.
         Tap it to roar and pick your kaiju, same as before.</p>
-        <p class="ver-line">Kaiju World v1.5.1</p>
+        <p><b>🦍 v1.5.2 fixes:</b> a 2nd kaiju no longer vanishes from
+        the selection screen — if the permanent world has not confirmed
+        it yet (for example Kong/Mothra before the species SQL is run),
+        it stays as a <b>📱 phone-only · ⏳ unsynced</b> card with the
+        reason shown, and syncs by itself once the world config knows
+        its species. Kong also got his red chest-beat aura, a faster
+        flatter chunk throw, and agile-ape speed. If your world config
+        already lists Kong at the old speed 168, run the small
+        speed SQL in the package README to set him to 190.</p>
+        <p class="ver-line">Kaiju World v1.5.2</p>
         </div>
       </details>
     </aside>
@@ -261,21 +282,21 @@
 
 <div id="loading" class="loading" hidden><div class="loading-box"><div class="loading-emoji">🦖</div><div id="loading-text">Loading…</div></div></div>
 
-<script src="three.min.js?v=1.5.1"></script>
-<script src="peerjs.min.js?v=1.5.1"></script>
-<script src="utils.js?v=1.5.1"></script>
-<script src="data.js?v=1.5.1"></script>
-<script src="profile.js?v=1.5.1"></script>
-<script src="scene-setup.js?v=1.5.1"></script>
-<script src="city.js?v=1.5.1"></script>
-<script src="landmarks.js?v=1.5.1"></script>
-<script src="kaiju.js?v=1.5.1"></script>
-<script src="army.js?v=1.5.1"></script>
-<script src="effects.js?v=1.5.1"></script>
-<script src="audio.js?v=1.5.1"></script>
-<script src="world.js?v=1.5.1"></script>
-<script src="world-config.js?v=1.5.1"></script>
-<script src="net.js?v=1.5.1"></script>
-<script src="app.js?v=1.5.1"></script>
+<script src="three.min.js?v=1.5.2"></script>
+<script src="peerjs.min.js?v=1.5.2"></script>
+<script src="utils.js?v=1.5.2"></script>
+<script src="data.js?v=1.5.2"></script>
+<script src="profile.js?v=1.5.2"></script>
+<script src="scene-setup.js?v=1.5.2"></script>
+<script src="city.js?v=1.5.2"></script>
+<script src="landmarks.js?v=1.5.2"></script>
+<script src="kaiju.js?v=1.5.2"></script>
+<script src="army.js?v=1.5.2"></script>
+<script src="effects.js?v=1.5.2"></script>
+<script src="audio.js?v=1.5.2"></script>
+<script src="world.js?v=1.5.2"></script>
+<script src="world-config.js?v=1.5.2"></script>
+<script src="net.js?v=1.5.2"></script>
+<script src="app.js?v=1.5.2"></script>
 </body>
 </html>

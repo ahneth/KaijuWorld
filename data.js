@@ -1,4 +1,4 @@
-/* Kaiju World v1.5.1 — data.js: kaiju + city map data */
+/* Kaiju World v1.5.2 — data.js: kaiju + city map data */
 "use strict";
 /* ============ DATA ============ */
 const KAIJU={
@@ -47,14 +47,14 @@ const KAIJU={
       ['⭐','TRAIT','Hovers above the ground — tank shells hurt much less, but jets can still hit her. Weak to HIT!']],
     color:'#ce93d8',hp:900,speed:252,beamDmg:95,beamColor:'#ce93d8',beamCore:'#f3e5f5',beamScale:1.1,stompR:170,stompDmg:232,scale:1.02,
     specialName:'CHIRP',specialIcon:'📣',specialCd:7},
-  kong:{name:'KING KONG',emoji:'🦍',desc:'Giant ape grappler! Double fist slam, throws ripped-up building chunks, chest-beat makes him stronger!',stat:'HP 12500 · HIT ★★★★★',
-    tag:'Slow, strong grappler — biggest fists in the world!',trait:'🦍 Grappler · 🐢 Slow',
+  kong:{name:'KING KONG',emoji:'🦍',desc:'Giant ape grappler! Double fist slam, hurls fast building chunks, chest-beat pumps a red aura: stronger AND faster!',stat:'HP 12500 · HIT ★★★★★',
+    tag:'Agile ape grappler — biggest fists in the world!',trait:'🦍 Grappler · 💨 Agile (SPEED 190)',
     moves:[['👣','STOMP','Heavy ape stomp that crushes buildings and landmarks. Only tickles kaiju!'],
       ['👊','FIST SLAM','DOUBLE fist slam! Biggest HIT damage of all, swats flyers, cracks buildings too.'],
-      ['🪨','CHUNK THROW','Tap BEAM: quick chunk. HOLD to charge — rips up a building chunk and hurls it in a huge arc. Splash!'],
-      ['🦍','CHEST BEAT','Beats his chest: +25% attack for 6 seconds and shakes the street!'],
+      ['🪨','CHUNK THROW','Tap BEAM: quick chunk. HOLD to charge — rips up a building chunk and hurls it fast and flat, like a Gamera fireball but quicker. Splash!'],
+      ['🦍','CHEST BEAT','Pumps his chest: pulsing RED AURA, +25% attack and +22% speed for 6 seconds, and shakes the street!'],
       ['⭐','TRAIT','No energy beam — just fists, chunks and fury.']],
-    color:'#ffb74d',hp:1250,speed:168,beamDmg:140,beamColor:'#ffb74d',beamCore:'#fff3e0',beamScale:1.2,stompR:172,stompDmg:266,scale:1.14,
+    color:'#ffb74d',hp:1250,speed:190,beamDmg:140,beamColor:'#ffb74d',beamCore:'#fff3e0',beamScale:1.2,stompR:172,stompDmg:266,scale:1.14,
     specialName:'CHEST BEAT',specialIcon:'🦍',specialCd:9}
 };
 /* City map is 2x wider and 2x longer than the original

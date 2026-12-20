@@ -1,4 +1,4 @@
-/* Kaiju World — permanent world address (v1.5.1).
+/* Kaiju World — permanent world address (v1.5.2).
    The Cloudflare Worker is deployed and live; the game talks to it
    for kaiju/DP, city damage, presence, city hosts and the all-time
    leaderboard, and the flexible JSON config (/api/config) that

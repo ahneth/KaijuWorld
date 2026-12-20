@@ -1,4 +1,4 @@
-/* Kaiju World v1.5.1 — kaiju.js: SD kaiju models */
+/* Kaiju World v1.5.2 — kaiju.js: SD kaiju models */
 "use strict";
 /* ============ SD KAIJU MODELS ============ */
 function addEyes(p,y,z,spread,s,eyeCol,glow){
@@ -387,6 +387,35 @@ function buildKaiju(kind,colourHex){
     R.mouth=addMouth(head,0,-28,56,1.05);
     R.chargeGlow=addChargeGlow(head,0,-26,66,'#ffb74d');
     R.mouthY=140;
+    /* CHEST-BEAT RED AURA (v1.5.2): layered translucent shells +
+       tilted rings around the whole body, so the ATK/speed boost
+       reads from every facing. Pulsed + faded in animateKaiju
+       from opts.buffT; hidden when the boost ends. */
+    const aura=new THREE.Group();aura.position.y=104;aura.visible=false;
+    /* normal blending, deep red: additive washed out to pink
+       over the bright city in the first screenshot check */
+    const auraMat=(color,opacity)=>new THREE.MeshBasicMaterial({color,
+      transparent:true,opacity,depthWrite:false,side:THREE.DoubleSide});
+    const shell=new THREE.Mesh(new THREE.SphereGeometry(96,28,20),
+      auraMat(0xd50000,.24));
+    shell.scale.set(.92,1.18,.92);shell.renderOrder=8;aura.add(shell);
+    const core=new THREE.Mesh(new THREE.SphereGeometry(76,24,18),
+      auraMat(0xff3d00,.18));
+    core.scale.set(.9,1.22,.9);core.renderOrder=8;aura.add(core);
+    const ringMat=auraMat(0xff0000,.8);
+    const rings=[];
+    for(const [ry,tilt] of [[-58,.28],[2,-.2],[62,.34]]){
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(88,4.5,10,44),ringMat);
+      ring.position.y=ry;ring.rotation.x=Math.PI/2+tilt;
+      ring.renderOrder=9;aura.add(ring);rings.push(ring);
+    }
+    const ground=new THREE.Mesh(new THREE.TorusGeometry(104,6,10,44),
+      auraMat(0xd50000,.65));
+    ground.position.y=-98;ground.rotation.x=Math.PI/2;
+    ground.renderOrder=9;aura.add(ground);
+    aura.traverse(o=>{o.castShadow=false;o.receiveShadow=false;});
+    body.add(aura);
+    R.buffAura={group:aura,shell,core,rings,ground};
   }
   else{ // GENERIC config species: cute winged kaiju, tinted by colour
     const skin=sh('#8e6cc8',1),dark=sh('#684a9e',.72),light=sh('#b79ae0',1.25);
@@ -619,6 +648,27 @@ function animateKaiju(R,t,moving,walk,opts){
   for(const m of mouths){if(!m)continue;
     m.open.visible=!!mouthOpen;m.smile.visible=!mouthOpen;
     if(mouthOpen){const s=opts.roarT>0?1.3:1;m.open.scale.set(s,s,s);}}
+  /* Kong chest-beat aura: pulse for the whole boost, fade out
+     over the last 0.6s so it never just pops off. */
+  if(R.buffAura){
+    const buffT=opts.buffT||0,aura=R.buffAura;
+    aura.group.visible=buffT>0&&!opts.down;
+    if(aura.group.visible){
+      const fade=clamp(buffT/.6,0,1);
+      const pulse=.5+.5*Math.sin(t*7.5);
+      const s=1+pulse*.09;
+      aura.group.scale.set(s,1+pulse*.05,s);
+      aura.shell.material.opacity=(.2+pulse*.18)*fade;
+      aura.core.material.opacity=(.14+pulse*.16)*fade;
+      aura.rings.forEach((ring,i)=>{
+        ring.rotation.z=t*(i%2? -1.7:1.7)+i*1.3;
+        ring.material.opacity=(.55+pulse*.4)*fade;
+      });
+      const gs=1+pulse*.13;
+      aura.ground.scale.set(gs,gs,1);
+      aura.ground.material.opacity=(.45+pulse*.35)*fade;
+    }
+  }
   const chg=opts.charge||0;
   if(R.finMat)R.finMat.emissiveIntensity=(opts.beamOn?2.2+Math.sin(t*26)*.7:(R.kind==='mecha'?.18:.45+Math.sin(t*3)*.14))+chg*2.6;
   if(R.chestMat)R.chestMat.emissiveIntensity=(opts.beamOn?3:1+Math.sin(t*4)*.45)+chg*3.2;
