@@ -1,71 +1,67 @@
-KAIJU WORLD v1.0.3
-==================
-Upload ALL files in this zip flat (same folder) to GitHub Pages / your web
-server over HTTPS. Open index.html. No server of your own is needed:
-players connect directly to each other (PeerJS Cloud is only the phone
-book that introduces them).
+KAIJU WORLD v1.2.0 — FLEXIBLE CONFIG WORLD
+==========================================
+Upload ALL 28 files in this zip flat (same folder) to GitHub Pages /
+your web server over HTTPS, overwriting the old release. Open
+index.html. Same filenames as v1.1.1 — nothing to delete, nothing
+to hand-edit (the live Worker URL is already in world-config.js).
 
-WHAT'S NEW IN v1.0.3
-- TITLE PAGE: the game now opens on a title poster like Kaiju Rampage —
-  the top curve of the globe fills the lower screen with all four kaiju
-  posed fighting on top of it (Godzilla beaming, Mecha swinging,
-  Ghidorah roaring, Gamera spinning) among little city silhouettes.
-  It breathes a little (bobbing kaiju, drifting clouds, twinkling
-  stars, pulsing TAP TO CONTINUE). Tap to continue: that tap unlocks
-  the roar + theme music, then you create/continue your kaiju.
-  Coming back from a city never replays the title.
-- 3D GLOBE WORLD MAP: the flat map is gone. Spin the globe by dragging
-  (it keeps spinning with inertia, tilts a little, and slowly
-  auto-rotates when idle). The six cities sit at their real places:
-  San Francisco, New York, London, Paris, Hong Kong, Tokyo. Pins on
-  the far side of the planet hide until you spin them round. Tap a pin
-  (or a city in the list) and the globe eases round to face it; the
-  city card shows % standing, who is inside, and ENTER.
-- MINI KAIJU ICONS: every player inside a city shows as a mini kaiju
-  icon on that city's pin — their species shape in their chosen
-  colour — so you can see WHO is in there at a glance. The city card
-  and city list show the same icons with names and levels. They update
-  live as players enter and leave.
-- MAX 4 PLAYERS PER CITY (was 8) for now, while we stress test. The
-  card shows x/4; a full city says FULL 4/4 and ENTER is disabled, and
-  the city host turns a 5th joiner away with a clear "city is full"
-  message back on the globe.
-- Leaving a city (or dying) returns you to the globe facing that city.
-- Everything else is unchanged from the last version: huge 3x cities, 2-stomp
-  buildings, 3100 HP landmarks worth 300 DP, PlayStation diamond
-  buttons (BEAM top, HIT left, ROAR right, STOMP bottom), leave only
-  at the glowing city edge, 0.5% growth per level, cap Lv200, GODZZZ.
+IMPORTANT UPDATE ORDER
+----------------------
+This game expects the v1.2.0 Worker for the flexible config.
+Update the server FIRST using KaijuWorldServer_1.2.0_*.zip:
+  1. Run migration.sql in the D1 Console (preserves your world).
+  2. Paste worker-paste.js in the Worker Edit code page, Deploy.
+  3. Check https://kaiju-world-api.kneth-vpn.workers.dev/api/config
+Then upload these 28 game files. Full phone steps + config
+cookbook are in the server package README-DEPLOY.txt.
+(The game still works if you upload it first — it falls back to
+built-in defaults — but do the server first for the full update.)
+
+WHAT'S NEW IN v1.2.0
+--------------------
+- FLEXIBLE JSON CONFIG. Species, cities, colours, DP/progression,
+  combat, army, recovery/regen, announcements, maintenance,
+  minimum version and feature switches now live in ONE nested
+  JSON document in the database. The game fetches /api/config at
+  startup and builds the kaiju selection screen, globe city pins,
+  caps and rules from it.
+- CONFIG-ONLY CONTENT WORKS. A species added only in config (e.g.
+  Mothra) appears in selection with its name/icon/stats and a
+  generic winged model in your colour. A city added only in
+  config (e.g. Sydney) gets a globe pin at its real lat/lon and
+  a generated playable layout with landmarks. Adding them later
+  needs NO Worker code change — only a D1 config edit.
+- ANNOUNCEMENTS + MAINTENANCE. The world owner can post a banner
+  or pause gameplay from config; messages show on the selection
+  screen and globe.
+- Defaults match v1.1.1 balance exactly: same 4 species, 6
+  cities, 16 colours, HP, DP curve, 2-stomp buildings, max 4 per
+  city, max 6 kaiju per phone, revive 50%, +10%/min regen,
+  leave-city HP kept, glowing-edge leave, diamond buttons.
+- Offline fallback: if the Worker/config is unreachable, the
+  game uses built-in defaults in offline peer mode as before.
+
+COMPATIBILITY
+-------------
+v1.2.0 can still meet v1.1.x players in the original cities with
+the original species. Before switching on a config-only species
+or city for everyone, raise liveops.minimumGameVersion to 1.2.0
+in the config so older games update first (cookbook in the
+server README).
 
 HOW IT WORKS
-- Tap the title, then create a kaiju (name, 1 of 4 species, 1 of 16
-  colours) or continue your saved kaiju. Your kaiju + DP are saved on
-  your device (localStorage).
-- Spin the globe, tap a city pin, press ENTER. First player into a
-  city is the city HOST. If the host leaves, the next player becomes
-  host automatically. Max 4 kaiju per city.
-- In-city controls are the Kaiju Rampage controls: joystick bottom-left,
-  BEAM / HIT / ROAR / STOMP diamond buttons bottom-right, drag to look
-  around. Tap BEAM for a quick blast, HOLD to charge Lv1-Lv3-FULL.
-- STOMP crushes buildings and landmarks but only tickles kaiju.
-  HIT does big damage to kaiju and swats jets/helicopters from the sky,
-  but barely scratches buildings. Godzilla/Mecha swing their arms,
-  Ghidorah whips its three heads, Gamera headbutts.
-- Kaiju HP is Rampage battle HP (Godzilla 13000, Ghidorah 9500,
-  Mecha 11500, Gamera 12000) plus a level bonus.
-- Smash buildings / landmarks / army for Destruction Points (DP).
-  DP levels you up (each level needs much more DP, cap Lv200) and you
-  grow 0.5% bigger per level.
-- Killed by another kaiju? You lose 20% of your DP, the killer gains it.
-  Killed by the army? The 20% is lost to nobody. You respawn on the globe.
-- Cities rebuild only while EMPTY: full repairs take 30 minutes.
-  The green bar shows % standing. You can enter below 100% - only that
-  % of buildings/landmarks will be standing.
-- Leaderboard (by DP) + active players are beside the globe.
-  The board shows players online now. If nobody is online, the world
-  starts fresh next time (your device remembers city damage). A forever
-  leaderboard would need a small registry server later.
+------------
+- Game files: https://ahneth.github.io/KaijuWorld
+- Worker (world memory + config + phone book):
+  https://kaiju-world-api.kneth-vpn.workers.dev
+- Fighting/movement/beams travel directly between phones
+  (PeerJS). Anyone with the link can join; no account/password.
+- Kaiju are tied to the phone (selection screen at startup,
+  back-to-selection from the globe, create/delete).
+- No tokens or passwords live in the game files — never add any.
 
 AUTO-UPDATE
-sw.js checks for a new version on launch and when the app comes back to
-the front, so installed copies update themselves after you upload a new
-release (keep the same filenames, they overwrite cleanly).
+-----------
+sw.js is network-first with offline fallback. After uploading,
+installed copies pick up v1.2.0 on next launch (title/selection
+show v1.2.0). Ask friends to reopen the game to update.

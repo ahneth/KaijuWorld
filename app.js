@@ -1,20 +1,46 @@
-/* Kaiju World v1.0.3 — app.js: title, globe, city game (host-authoritative) */
+/* Kaiju World v1.2.0 — app.js: title, globe, city game (host-authoritative) */
 "use strict";
 const $=id=>document.getElementById(id);
-const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],selectedCity:'hk',
-  muted:false,createArmed:false,selSpecies:'godzilla',selColour:'grey'};
+const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],
+  selectedCity:'hk',muted:false,selSpecies:'godzilla',selColour:'grey',
+  peerStatus:'',peerOpts:{},deleteTarget:null,createBusy:false,worldTimer:null};
 let CS=null; /* city session */
-/* Max kaiju per city (v1.0.3: 4 for now — tune here as stress tests grow) */
-const MAX_CITY_PLAYERS=4;
-/* Rampage battle tuning: HP is 10x the city-mode base (see makePlayerEntity),
-   army damage stays at Rampage values. HIT is the anti-kaiju/anti-air move,
-   STOMP is the anti-building move. */
-const HIT_DMG=350,HIT_CD=.55,HIT_DUR=.48,STOMP_CD=.85;
-const HIT_BUILD_DMG=18; /* v1.0.3: HIT barely scratches buildings/landmarks */
-const CHARGE_TIME=1.25,BEAM_MIN_COST=12;
-const chargePowOf=p=>p.charging?clamp(Math.min(p.chargeT/CHARGE_TIME,(p.chargeStartEn||0)/100),0,1):0;
-const chargeTier=pow=>pow>=.99?4:pow>=.67?3:pow>=.34?2:1;
+/* MAX_CITY_PLAYERS, HIT_*, STOMP_CD, CHARGE_TIME and BEAM_MIN_COST are
+   config-driven globals defined in profile.js and refreshed whenever
+   /api/config is applied. Defaults match v1.1.1 balance exactly. */
+const cfgPath=(path,fallback)=>{
+  let cur=WORLD_CONFIG;
+  for(const key of path.split('.')){
+    if(!cur||typeof cur!=='object'||!(key in cur))return fallback;
+    cur=cur[key];
+  }
+  return cur==null?fallback:cur;
+};
+const cfgN=(path,fallback,min,max)=>{
+  const n=Number(cfgPath(path,fallback));
+  return Number.isFinite(n)?clamp(n,min==null?-1e12:min,max==null?1e12:max):fallback;
+};
+const energyMax=()=>cfgN('combat.beam.energyMax',100,1,10000);
+const chargePowOf=p=>p.charging?clamp(Math.min(
+  p.chargeT/CHARGE_TIME,(p.chargeStartEn||0)/energyMax()),0,1):0;
+function chargeTier(pow){
+  const thresholds=cfgPath('combat.beam.tierThresholds',[.34,.67,.99]);
+  let tier=1;
+  for(const t of thresholds)if(pow>=t)tier++;
+  return tier;
+}
+const tierLabel=tier=>{
+  const thresholds=cfgPath('combat.beam.tierThresholds',[.34,.67,.99]);
+  return tier>thresholds.length?'FULL!':'Lv'+tier;
+};
 const TIER_LABEL=['','Lv1','Lv2','Lv3','FULL!'];
+function cooldownFor(species,kind){
+  const def=speciesDef(species),cfg=def.config||{};
+  const cds=cfg.cooldowns||{};
+  if(kind==='hit')return cfgNum(cds.hitSec,HIT_CD,0,60);
+  if(kind==='stomp')return cfgNum(cds.stompSec,STOMP_CD,0,60);
+  return def.specialCd||8;
+}
 function addShake(n){if(CS)CS.shake=Math.min(30,(CS.shake||0)+n*(REDUCED?.3:1));}
 function shakeNear(x,y,amt){
   if(!CS||!CS.me)return;
@@ -41,23 +67,31 @@ function addDP(amount,reason,x,y){
   }
   refreshMyCard();refreshHudDp();
   if(CS&&KW.profile)$('hpname').textContent=
-    KAIJU[KW.profile.species].emoji+' '+KW.profile.name;
+    speciesDef(KW.profile.species).emoji+' '+KW.profile.name;
   Presence.update();
 }
 function refreshMyCard(){
   if(!KW.profile)return;
   const p=KW.profile,prog=levelProgress(p.dp),col=colourById(p.colour);
   document.documentElement.style.setProperty('--my-colour',col.hex);
-  $('my-emoji').textContent=KAIJU[p.species].emoji;
+  $('my-emoji').textContent=speciesDef(p.species).emoji;
   $('my-name').textContent=p.name;
-  $('my-level').textContent=prog.max?'Lv 200 MAX':'Lv '+prog.level;
+  $('my-level').textContent=prog.max?'Lv '+LEVEL_CAP+' MAX':'Lv '+prog.level;
   $('my-dp-fill').style.width=(prog.frac*100)+'%';
   $('my-dp-text').textContent=p.dp.toLocaleString()+' DP · '+(prog.max?'MAX LEVEL! ⭐':(prog.need-prog.into).toLocaleString()+' to Lv '+(prog.level+1));
+  refreshMyHp();
+}
+function refreshMyHp(){
+  if(!KW.profile)return;
+  const pct=hpPctNow(KW.profile);
+  const fill=$('my-hp-fill'),txt=$('my-hp-text');
+  if(fill){fill.style.width=pct+'%';fill.classList.toggle('low',pct<30);}
+  if(txt)txt.textContent=hpHintText(pct);
 }
 function refreshHudDp(){
   if(!KW.profile)return;
   const lv=myLevel();
-  $('hud-level').textContent=lv>=LEVEL_CAP?'Lv 200 MAX':'Lv '+lv;
+  $('hud-level').textContent=lv>=LEVEL_CAP?'Lv '+LEVEL_CAP+' MAX':'Lv '+lv;
   $('hud-dp').textContent=KW.profile.dp.toLocaleString()+' DP';
 }
 let toastTimer=null,bannerTimer=null;
@@ -74,22 +108,181 @@ function setLoading(txt){
   if(txt)$('loading-text').textContent=txt;
 }
 
-/* ================= STARTUP ================= */
-function buildStartup(){
-  const saved=loadProfile();
-  if(saved){
-    $('continue-box').hidden=false;
-    $('continue-emoji').textContent=KAIJU[saved.species].emoji;
-    $('continue-emoji').style.borderColor=colourById(saved.colour).hex;
-    $('continue-name').textContent=saved.name;
-    $('continue-meta').textContent=KAIJU[saved.species].name+' · '+colourById(saved.colour).name+
-      ' · Level '+levelFromDP(saved.dp)+(levelFromDP(saved.dp)>=LEVEL_CAP?' MAX':'')+' · '+saved.dp.toLocaleString()+' DP';
-    $('create-title').textContent='✨ Or create a new kaiju';
-    KW.selSpecies=saved.species;KW.selColour=saved.colour;
+/* ================= KAIJU SELECTION =================
+   Many kaiju per phone (config max, default 6), tied to this phone. When the
+   permanent world API answers, the server list is the truth and
+   the local cache mirrors it; kaiju made while it is unreachable
+   stay "this phone only" and still play in peer mode. */
+function refreshLiveopsBanner(){
+  const banner=$('liveops-banner');if(!banner)return;
+  const live=WORLD_CONFIG.liveops;
+  const block=liveopsBlockReason('');
+  const text=block||live.announcement||'';
+  banner.textContent=text;
+  banner.hidden=!text;
+  banner.classList.toggle('maintenance',!!live.maintenanceMode||!!block);
+}
+function refreshConfigUI(){
+  if(!CITY_KEYS.includes(KW.selectedCity))KW.selectedCity=CITY_KEYS[0]||'hk';
+  if(!SPECIES_ORDER.includes(KW.selSpecies))KW.selSpecies=SPECIES_ORDER[0]||'godzilla';
+  if(!COLOUR_ORDER.includes(KW.selColour))KW.selColour=COLOUR_ORDER[0]||'grey';
+  const input=$('input-name');
+  if(input)input.maxLength=WORLD_CONFIG.rules.nameMaxLength;
+  refreshLiveopsBanner();
+  if(typeof buildCreateOptions==='function')buildCreateOptions();
+  renderKaijuList();
+  if(KW.profile)refreshMyCard();
+  if(KW.screen==='world'){
+    buildPins();refreshPinsAndCities();refreshRoster();
+    globeFaceCity(KW.selectedCity,false);
   }
-  const row=$('species-row');row.innerHTML='';
-  for(const key of Object.keys(KAIJU)){
-    const k=KAIJU[key],btn=document.createElement('button');
+  updateNetStatus();
+}
+async function loadWorldConfig(){
+  if(!WorldAPI.configured){refreshLiveopsBanner();return false;}
+  const r=await WorldAPI.fetchConfig();
+  if(r&&r.config){
+    applyWorldConfig(r.config,{version:r.configVersion||0,
+      source:r.configSource||'document',error:r.configError||null,
+      updatedAt:r.configUpdatedAt||0});
+    refreshConfigUI();
+    return true;
+  }
+  refreshLiveopsBanner();
+  return false;
+}
+function setSelectStatus(){
+  const el=$('select-status');if(!el)return;
+  refreshLiveopsBanner();
+  const block=liveopsBlockReason('');
+  if(block){
+    el.textContent=block;
+    el.classList.add('offline');
+  }else if(WorldAPI.online){
+    el.textContent='🌍 Permanent world — your kaiju and DP are saved online';
+    el.classList.remove('offline');
+  }else if(!WorldAPI.configured||WorldAPI.checked){
+    el.textContent='Offline world (peer mode) — kaiju saved on this phone';
+    el.classList.add('offline');
+  }else{
+    el.textContent='Finding world… 🌍';
+    el.classList.remove('offline');
+  }
+}
+async function syncSelection(){
+  setSelectStatus();renderKaijuList();
+  if(!WorldAPI.configured)return;
+  await loadWorldConfig();
+  const serverKaiju=await WorldAPI.fetchMyKaiju();
+  if(serverKaiju){
+    const localOnly=loadKaijuList().filter(k=>!k.server&&
+      !serverKaiju.some(sk=>sk.id===k.id));
+    const merged=serverKaiju.map(k=>({id:k.id,name:k.name,species:k.species,
+      colour:k.colour,dp:k.dp,server:true,createdAt:k.createdAt,
+      hpPct:k.hpPct==null?100:k.hpPct,hpUpdatedAt:k.hpUpdatedAt||Date.now(),
+      worldPos:{x:.74,y:.52},attrs:k.attrs||{}})).concat(localOnly);
+    saveKaijuList(merged);
+  }
+  setSelectStatus();renderKaijuList();
+}
+function renderKaijuList(){
+  const list=loadKaijuList();
+  const box=$('kaiju-list');if(!box)return;
+  box.innerHTML='';
+  $('select-count').textContent=list.length+' / '+MAX_KAIJU+' on this phone';
+  $('kaiju-empty').hidden=list.length>0;
+  const newBtn=$('btn-new-kaiju'),createBox=$('create-box');
+  if(!list.length)createBox.hidden=false;
+  newBtn.hidden=!createBox.hidden;
+  const createBlocked=liveopsBlockReason('create');
+  newBtn.disabled=list.length>=MAX_KAIJU||!!createBlocked;
+  newBtn.textContent=createBlocked?'🥚 CREATE SWITCHED OFF'
+    :list.length>=MAX_KAIJU
+    ?'🥚 PHONE FULL ('+MAX_KAIJU+' KAIJU MAX)':'🥚 CREATE NEW KAIJU';
+  const createBtn=$('btn-create');
+  if(createBtn){createBtn.disabled=!!createBlocked;
+    createBtn.textContent=createBlocked?'🥚 CREATE SWITCHED OFF':'🥚 CREATE & PLAY';}
+  for(const k of list){
+    const lv=levelFromDP(k.dp);
+    const card=document.createElement('div');
+    card.className='kaiju-card';card.setAttribute('role','listitem');
+    const icon=document.createElement('span');icon.className='kc-icon';
+    icon.style.border='3px solid '+colourById(k.colour).hex;
+    icon.style.borderRadius='50%';
+    icon.appendChild(miniKaijuIcon(k.species,k.colour,k.name));
+    const main=document.createElement('button');
+    main.type='button';main.className='kc-main';
+    main.style.cssText='background:none;border:none;color:inherit;text-align:left;padding:0;min-width:0';
+    main.setAttribute('aria-label','Play as '+k.name);
+    const nm=document.createElement('div');nm.className='kc-name';nm.textContent=k.name;
+    const meta=document.createElement('div');meta.className='kc-meta';
+    meta.textContent=speciesDef(k.species).emoji+' '+speciesDef(k.species).name+' · '+
+      colourById(k.colour).name+' · Lv '+lv+(lv>=LEVEL_CAP?' MAX':'')+
+      ' · '+k.dp.toLocaleString()+' DP';
+    const where=document.createElement('div');where.className='kc-where';
+    where.textContent=k.server?'🌍 Permanent world':'📱 This phone only';
+    const hpPct=hpPctNow(k);
+    const hpRow=document.createElement('div');hpRow.className='kc-hp';
+    const hpBar=document.createElement('div');hpBar.className='hp-bar';
+    const hpFill=document.createElement('div');
+    hpFill.className='hp-fill'+(hpPct<30?' low':'');hpFill.style.width=hpPct+'%';
+    hpBar.appendChild(hpFill);
+    const hpTxt=document.createElement('span');hpTxt.className='hp-text';
+    hpTxt.textContent=hpHintText(hpPct);
+    hpRow.append(hpBar,hpTxt);
+    main.append(nm,meta,where,hpRow);
+    main.addEventListener('click',()=>{initAudio();enterWorld(k);});
+    const play=document.createElement('span');play.className='kc-play';play.textContent='▶';
+    const del=document.createElement('button');
+    del.type='button';del.className='kc-delete';del.textContent='🗑️';
+    del.setAttribute('aria-label','Delete '+k.name);
+    del.hidden=!!liveopsBlockReason('delete');
+    del.addEventListener('click',ev=>{ev.stopPropagation();openDeleteModal(k);});
+    card.append(icon,main,play,del);
+    box.appendChild(card);
+  }
+}
+function openDeleteModal(k){
+  const block=liveopsBlockReason('delete');
+  if(block){$('select-status').textContent=block;return;}
+  KW.deleteTarget=k;
+  $('delete-emoji').textContent=speciesDef(k.species).emoji;
+  $('delete-title').textContent='Delete '+k.name+'?';
+  $('delete-sub').textContent=k.name+' (Lv '+levelFromDP(k.dp)+', '+
+    k.dp.toLocaleString()+' DP) will be deleted FOREVER'+
+    (k.server?' and removed from the all-time leaderboard':'')+
+    '. There is no undo!';
+  $('delete-modal').hidden=false;
+  try{SFX.pop();}catch(e){}
+}
+async function confirmDeleteKaiju(){
+  const k=KW.deleteTarget;if(!k)return;
+  const block=liveopsBlockReason('delete');
+  if(block){$('delete-sub').textContent=block;return;}
+  const yes=$('btn-delete-yes');yes.disabled=true;
+  if(k.server){
+    const done=await WorldAPI.deleteKaiju(k.id);
+    if(!done){
+      $('delete-sub').textContent='😖 Could not reach the permanent world, so '+
+        k.name+' was NOT deleted. Check your connection and try again.';
+      yes.disabled=false;setSelectStatus();
+      return;
+    }
+  }
+  deleteLocalKaiju(k.id);
+  KW.deleteTarget=null;yes.disabled=false;
+  $('delete-modal').hidden=true;
+  setSelectStatus();renderKaijuList();
+  try{SFX.pop();}catch(e){}
+}
+function buildCreateOptions(){
+  const row=$('species-row');if(!row)return;
+  if(!SPECIES_ORDER.includes(KW.selSpecies))KW.selSpecies=SPECIES_ORDER[0]||'godzilla';
+  if(!COLOUR_ORDER.includes(KW.selColour))KW.selColour=COLOUR_ORDER[0]||'grey';
+  row.innerHTML='';
+  row.style.gridTemplateColumns='repeat('+Math.min(4,Math.max(1,SPECIES_ORDER.length))+',1fr)';
+  for(const key of SPECIES_ORDER){
+    const k=speciesDef(key),btn=document.createElement('button');
     btn.type='button';btn.className='species-card'+(key===KW.selSpecies?' sel':'');
     btn.dataset.species=key;btn.setAttribute('role','radio');
     btn.setAttribute('aria-checked',key===KW.selSpecies?'true':'false');
@@ -107,7 +300,7 @@ function buildStartup(){
     row.appendChild(btn);
   }
   const grid=$('colour-grid');grid.innerHTML='';
-  for(const c of COLOURS){
+  for(const c of COLOURS.filter(c=>c.enabled)){
     const btn=document.createElement('button');
     btn.type='button';btn.className='colour-dot'+(c.id===KW.selColour?' sel':'');
     btn.style.background=c.hex;btn.title=c.name;btn.dataset.colour=c.id;
@@ -124,22 +317,105 @@ function buildStartup(){
     grid.appendChild(btn);
   }
   $('colour-name').textContent='— '+colourById(KW.selColour).name;
-  $('btn-continue').addEventListener('click',()=>{initAudio();enterWorld(loadProfile());});
-  $('btn-create').addEventListener('click',()=>{
+}
+function buildStartup(){
+  const saved=loadProfile();
+  if(saved){KW.selSpecies=saved.species;KW.selColour=saved.colour;}
+  buildCreateOptions();
+  $('btn-new-kaiju').addEventListener('click',()=>{
+    const block=liveopsBlockReason('create');
+    if(block){$('select-status').textContent=block;return;}
     initAudio();
-    const existing=loadProfile();
-    if(existing&&!KW.createArmed){
-      KW.createArmed=true;$('create-warn').hidden=false;
-      $('btn-create').textContent='⚠️ YES — REPLACE & CREATE';
+    $('create-box').hidden=false;$('btn-new-kaiju').hidden=true;
+    $('create-warn').hidden=true;
+    try{SFX.tick();}catch(e){}
+  });
+  $('btn-create-cancel').addEventListener('click',()=>{
+    $('create-box').hidden=true;renderKaijuList();
+  });
+  $('btn-delete-no').addEventListener('click',()=>{
+    KW.deleteTarget=null;$('delete-modal').hidden=true;
+  });
+  $('btn-delete-yes').addEventListener('click',confirmDeleteKaiju);
+  const switchBtn=$('btn-switch-kaiju');
+  if(switchBtn)switchBtn.addEventListener('click',()=>{initAudio();backToSelection();});
+  $('btn-create').addEventListener('click',createKaijuFlow);
+  renderKaijuList();
+}
+async function createKaijuFlow(){
+  if(KW.createBusy)return;
+  initAudio();
+  const warn=$('create-warn');
+  const block=liveopsBlockReason('create');
+  if(block){warn.textContent=block;warn.hidden=false;return;}
+  const name=($('input-name').value||'').trim().replace(/\s+/g,' ');
+  const folded=name.toLowerCase().replace(/[^a-z0-9]/g,'');
+  const banned=WORLD_CONFIG.rules.bannedWords.some(w=>{
+    const x=w.toLowerCase().replace(/[^a-z0-9]/g,'');return x&&folded.includes(x);});
+  if(!name||name.length<WORLD_CONFIG.rules.nameMinLength||
+      name.length>WORLD_CONFIG.rules.nameMaxLength||banned||
+      !/^[\p{L}\p{N} ._'’-]+$/u.test(name)){
+    warn.textContent='⚠️ Name must be '+WORLD_CONFIG.rules.nameMinLength+'–'+
+      WORLD_CONFIG.rules.nameMaxLength+' letters or numbers (e.g. GODZZZ).';
+    warn.hidden=false;return;
+  }
+  if(loadKaijuList().length>=MAX_KAIJU){
+    warn.textContent='⚠️ This phone already has '+MAX_KAIJU+' kaiju — delete one first.';
+    warn.hidden=false;return;
+  }
+  KW.createBusy=true;
+  const btn=$('btn-create');btn.disabled=true;btn.textContent='🥚 HATCHING…';
+  try{
+    if(WorldAPI.configured){
+      const sk=await WorldAPI.createKaiju(name,KW.selSpecies,KW.selColour);
+      if(sk){
+        const p={id:sk.id,name:sk.name,species:sk.species,colour:sk.colour,
+          dp:sk.dp||0,server:true,createdAt:sk.createdAt,hpPct:100,
+          hpUpdatedAt:Date.now(),worldPos:{x:.74,y:.52},attrs:sk.attrs||{}};
+        upsertLocalKaiju(p);setSelectStatus();
+        enterWorld(p);return;
+      }
+      if(WorldAPI.online){
+        /* server answered and said no (cap, bad name, ...) */
+        warn.textContent='⚠️ The permanent world said no: '+(WorldAPI.lastError||'try again');
+        warn.hidden=false;setSelectStatus();return;
+      }
+      /* configured but unreachable: hatch locally, say so honestly,
+         and let the player tap the card to play in peer mode */
+      const p=newProfile(name,KW.selSpecies,KW.selColour);
+      upsertLocalKaiju(p);
+      $('create-box').hidden=true;
+      warn.hidden=true;
+      setSelectStatus();renderKaijuList();
+      $('select-status').textContent='⚠️ Permanent world unreachable — '+
+        p.name+' hatched on this phone only 📱 Tap the card to play!';
+      $('select-status').classList.add('offline');
       return;
     }
-    const name=($('input-name').value||'').trim()||'Kaiju';
     const p=newProfile(name,KW.selSpecies,KW.selColour);
-    saveProfile(p);enterWorld(p);
-  });
+    upsertLocalKaiju(p);
+    enterWorld(p);
+  }finally{
+    KW.createBusy=false;btn.disabled=!!liveopsBlockReason('create');btn.textContent='🥚 CREATE & PLAY';
+    if(KW.screen==='world'){$('input-name').value='';$('create-box').hidden=true;}
+  }
+}
+/* globe -> back to kaiju selection, leaving presence cleanly */
+function backToSelection(){
+  if(CS)return;
+  Presence.stop();
+  stopWorldSync();
+  WorldAPI.presence(null,null,null);
+  KW.profile=null;KW.roster=[];KW.board=[];
+  $('screen-world').hidden=true;$('screen-city').hidden=true;
+  $('screen-title').hidden=true;$('screen-start').hidden=false;
+  KW.screen='start';
+  if(loadKaijuList().length)$('create-box').hidden=true;
+  menuBGM();
+  syncSelection();
 }
 
-/* ================= TITLE + WORLD GLOBE (v1.0.3) ================= */
+/* ================= TITLE + WORLD GLOBE  ================= */
 function continueFromTitle(){
   if(KW.screen!=='title')return;
   initAudio(); /* tap unlocks audio: roar + theme, audible on phone */
@@ -150,6 +426,8 @@ function continueFromTitle(){
   $('screen-title').hidden=true;
   $('screen-start').hidden=false;
   KW.screen='start';
+  if(loadKaijuList().length)$('create-box').hidden=true;
+  syncSelection();
 }
 /* mini kaiju occupant icons: species silhouette in the player's colour */
 const MINI_KAIJU_PATHS={
@@ -172,7 +450,12 @@ function miniKaijuIcon(species,colourId,name){
     :species==='ghidorah'
     ?'<path d="M11 31 L2 20 L13 23 Z M37 31 L46 20 L35 23 Z" fill="'+hex+'" opacity=".72"/>'+
      '<circle cx="11" cy="13" r="1.7" fill="#fff"/><circle cx="24" cy="11" r="1.7" fill="#fff"/><circle cx="37" cy="13" r="1.7" fill="#fff"/>'
-    :'<circle cx="37" cy="20" r="1.9" fill="#fff"/>';
+    :species==='godzilla'
+    ?'<circle cx="37" cy="20" r="1.9" fill="#fff"/>'
+    :'<path d="M18 27 L3 13 L15 34 Z M32 27 L47 13 L35 34 Z" fill="'+hex+'" opacity=".72"/>'+
+     '<path d="M20 13 L15 4 M30 13 L35 4" stroke="'+shadeHex(hex,.55)+'" stroke-width="2"/>'+
+     '<circle cx="15" cy="4" r="2.4" fill="#fff"/><circle cx="35" cy="4" r="2.4" fill="#fff"/>'+
+     '<circle cx="36" cy="20" r="1.9" fill="#fff"/>';
   span.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><path d="'+
     (MINI_KAIJU_PATHS[species]||MINI_KAIJU_PATHS.godzilla)+'" fill="'+hex+
     '" stroke="'+shadeHex(hex,.55)+'" stroke-width="1.8" stroke-linejoin="round"/>'+extra+'</svg>';
@@ -190,7 +473,7 @@ function buildPins(){
   for(const key of CITY_KEYS){
     const btn=document.createElement('button');
     btn.type='button';btn.className='city-pin pin-'+key;btn.dataset.city=key;
-    btn.setAttribute('aria-label','Select '+CITIES[key].name);
+    btn.setAttribute('aria-label','Select '+cityDef(key).name);
     btn.innerHTML='<span class="pin-icons"></span><span class="pin-name"></span>'+
       '<span class="pin-bar"><span class="pin-fill"></span></span>'+
       '<span class="pin-dot">📍</span>';
@@ -214,7 +497,7 @@ function refreshPinsAndCities(){
     btn.classList.toggle('sel',key===KW.selectedCity);
     btn.classList.toggle('full',occ.length>=MAX_CITY_PLAYERS);
     btn.querySelector('.pin-fill').style.width=rec+'%';
-    btn.querySelector('.pin-name').textContent=CITY_SHORT[key]+' '+rec+'%'+
+    btn.querySelector('.pin-name').textContent=(CITY_SHORT[key]||cityDef(key).name)+' '+rec+'%'+
       (occ.length?' · '+occ.length+'/'+MAX_CITY_PLAYERS:'');
     fillOccupantIcons(btn.querySelector('.pin-icons'),occ);
   });
@@ -223,9 +506,9 @@ function refreshPinsAndCities(){
     const rec=Math.round(cityRecovery(key)),occ=cityOccupants(key);
     const row=document.createElement('button');
     row.type='button';row.className='city-row'+(key===KW.selectedCity?' sel':'');
-    const em=document.createElement('span');em.className='cr-emoji';em.textContent=CITIES[key].emoji;
+    const em=document.createElement('span');em.className='cr-emoji';em.textContent=cityDef(key).emoji;
     const main=document.createElement('span');main.className='cr-main';
-    const nm=document.createElement('span');nm.className='cr-name';nm.textContent=key==='sf'?'SAN FRAN':CITIES[key].name;
+    const nm=document.createElement('span');nm.className='cr-name';nm.textContent=key==='sf'?'SAN FRAN':cityDef(key).name;
     const sub=document.createElement('div');sub.className='cr-sub';
     sub.textContent=occ.length>=MAX_CITY_PLAYERS
       ?'🏙️ FULL '+occ.length+'/'+MAX_CITY_PLAYERS+' kaiju inside'
@@ -249,8 +532,8 @@ function refreshCityCard(){
   const key=KW.selectedCity;if(!key)return;
   const rec=Math.round(cityRecovery(key)),occ=cityOccupants(key);
   const full=occ.length>=MAX_CITY_PLAYERS;
-  $('city-card-emoji').textContent=CITIES[key].emoji;
-  $('city-card-name').textContent=CITIES[key].name;
+  $('city-card-emoji').textContent=cityDef(key).emoji;
+  $('city-card-name').textContent=cityDef(key).name;
   $('city-card-count').textContent='👥 '+occ.length+'/'+MAX_CITY_PLAYERS;
   $('city-card-fill').style.width=rec+'%';
   $('city-card-sub').textContent=rec+'% · '+(full
@@ -266,8 +549,10 @@ function refreshCityCard(){
     chip.appendChild(nm);box.appendChild(chip);
   }
   const enter=$('btn-enter');
-  enter.disabled=full;
-  enter.textContent=full?'FULL '+MAX_CITY_PLAYERS+'/'+MAX_CITY_PLAYERS:'ENTER ▶';
+  const block=liveopsBlockReason('');
+  enter.disabled=full||!!block;
+  enter.textContent=block?'⏸️ PAUSED':full?'FULL '+MAX_CITY_PLAYERS+'/'+MAX_CITY_PLAYERS:'ENTER ▶';
+  if(block)$('city-card-sub').textContent=block;
 }
 function selectCity(key,face){
   KW.selectedCity=key;
@@ -301,14 +586,19 @@ function projectPins(){
 }
 function locationLabel(loc){
   if(!loc||loc==='world')return'🌍 World map';
-  return CITIES[loc]?(CITIES[loc].emoji+' '+CITIES[loc].name):loc;
+  return cityDef(loc).emoji+' '+cityDef(loc).name;
 }
 function refreshRoster(){
   const roster=KW.roster.length?KW.roster:[Presence.publicProfile()].filter(Boolean);
   $('player-count').textContent='('+roster.length+')';
-  /* leaderboard by DP */
+  /* leaderboard: all-time from the permanent world when it answers,
+     otherwise players online now (peer mode) */
   const board=$('tab-board');board.innerHTML='';
-  const sorted=roster.slice().sort((a,b)=>(b.dp||0)-(a.dp||0));
+  const note=document.createElement('div');note.className='board-note';
+  note.textContent=WorldAPI.online?'🏆 All-time · permanent world 🌍':'🏆 Online now · offline world (peer mode)';
+  board.appendChild(note);
+  const sorted=(WorldAPI.online&&KW.board.length?KW.board:roster)
+    .slice().sort((a,b)=>(b.dp||0)-(a.dp||0));
   sorted.forEach((r,i)=>{
     const row=document.createElement('div');
     row.className='board-row'+(KW.profile&&r.id===KW.profile.id?' me':'');
@@ -317,12 +607,14 @@ function refreshRoster(){
     const chip=document.createElement('span');chip.className='colour-chip';
     chip.style.background=colourById(r.colour).hex;
     const nm=document.createElement('span');nm.className='b-name';
-    nm.textContent=(KAIJU[r.species]?KAIJU[r.species].emoji:'🦖')+' '+r.name+' · Lv '+(r.level||levelFromDP(r.dp||0));
+    nm.textContent=speciesDef(r.species).emoji+' '+r.name+' · Lv '+(r.level||levelFromDP(r.dp||0));
     const dp=document.createElement('span');dp.className='b-dp';
     dp.textContent=(r.dp||0).toLocaleString()+' DP';
     row.append(rank,chip,nm,dp);board.appendChild(row);
   });
-  if(!sorted.length)board.innerHTML='<div class="empty-note">Nobody online yet.</div>';
+  if(!sorted.length){const e=document.createElement('div');e.className='empty-note';
+    e.textContent=WorldAPI.online?'No kaiju in the permanent world yet — be the first!':'Nobody online yet.';
+    board.appendChild(e);}
   /* active players */
   const page=$('tab-players');page.innerHTML='';
   for(const r of roster){
@@ -331,7 +623,7 @@ function refreshRoster(){
     const chip=document.createElement('span');chip.className='colour-chip';
     chip.style.background=colourById(r.colour).hex;
     const nm=document.createElement('span');nm.className='p-name';
-    nm.textContent=(KAIJU[r.species]?KAIJU[r.species].emoji:'🦖')+' '+r.name+' · Lv '+(r.level||1);
+    nm.textContent=speciesDef(r.species).emoji+' '+r.name+' · Lv '+(r.level||1);
     const loc=document.createElement('span');loc.className='p-loc';
     loc.textContent=locationLabel(r.location);
     row.append(chip,nm,loc);page.appendChild(row);
@@ -340,7 +632,101 @@ function refreshRoster(){
   /* occupant mini-kaiju icons on the globe pins follow the roster live */
   if(KW.screen==='world')refreshPinsAndCities();
 }
+
+/* ================= PERMANENT WORLD SYNC  ================= */
+function updateNetStatus(){
+  const el=$('net-status');if(!el)return;
+  const rb=$('btn-net-retry');
+  refreshLiveopsBanner();
+  const block=liveopsBlockReason('');
+  if(block){
+    el.textContent=block;
+    if(rb)rb.hidden=true;
+    return;
+  }
+  if(WorldAPI.online){
+    el.textContent='🌍 Permanent world';
+    if(rb)rb.hidden=true;
+    return;
+  }
+  const peer=KW.peerStatus||'';
+  if(peer.indexOf('⚠️')===0||peer.indexOf('😖')===0){
+    el.textContent=peer; /* version mismatch / unreachable: say it plainly */
+  }else if(peer.indexOf('Connected')===0){
+    el.textContent=!featureEnabled('multiplayer')?'Solo world — multiplayer switched off':'Offline world (peer mode) — '+peer.replace(' 🌍','').toLowerCase();
+  }else if(!WorldAPI.configured||WorldAPI.checked){
+    el.textContent='Offline world (peer mode)';
+  }else{
+    el.textContent='Finding world… 🌍';
+  }
+  if(rb)rb.hidden=!(KW.peerOpts&&KW.peerOpts.retry);
+}
+function applyServerWorld(r){
+  if(!r)return;
+  KW.board=(r.leaderboard||[]).map(k=>({id:k.id,name:k.name,species:k.species,
+    colour:k.colour,dp:k.dp,level:levelFromDP(k.dp),location:'world',attrs:k.attrs||{}}));
+  const pres=(r.presence||[]).map(p=>({id:p.id,name:p.name,species:p.species,
+    colour:p.colour,dp:p.dp,level:levelFromDP(p.dp),location:p.location||'world',attrs:p.attrs||{}}));
+  if(KW.profile&&!pres.some(p=>p.id===KW.profile.id)){
+    const me=Presence.publicProfile();if(me)pres.unshift(me);
+  }
+  KW.roster=pres;
+  if(r.cities)for(const key of Object.keys(r.cities)){
+    const c=r.cities[key];if(!c)continue;
+    KW.cities[key]={recoveryBase:c.baseStandingPct,emptySince:c.emptySince,
+      occupantCount:c.occupantCount,hostName:c.hostName,updatedAt:Date.now(),attrs:c.attrs||{}};
+  }
+  saveCityCache(KW.cities);
+  /* server DP is truth while on the globe (in a city, local DP may
+     be ahead of the last progress flush — never rewind it there) */
+  if(KW.profile&&KW.profile.server&&KW.screen==='world'){
+    const mine=KW.board.find(k=>k.id===KW.profile.id);
+    if(mine&&mine.dp!==KW.profile.dp){
+      KW.profile.dp=mine.dp;saveProfile(KW.profile);refreshMyCard();
+    }
+    const myPres=(r.presence||[]).find(p=>p.id===KW.profile.id);
+    if(myPres&&myPres.hpPct!=null){
+      KW.profile.hpPct=myPres.hpPct;KW.profile.hpUpdatedAt=Date.now();
+      saveProfile(KW.profile);refreshMyHp();
+    }
+  }
+  refreshRoster();refreshPinsAndCities();
+}
+async function syncWorld(){
+  if(!WorldAPI.configured){updateNetStatus();return null;}
+  const r=await WorldAPI.fetchWorld();
+  if(r)applyServerWorld(r);
+  updateNetStatus();
+  return r;
+}
+function startWorldSync(){
+  stopWorldSync();
+  if(!WorldAPI.configured){updateNetStatus();return;}
+  syncWorld();
+  WorldAPI.presence(KW.profile?KW.profile.id:null,
+    KW.profile?KW.profile.location:null,null);
+  let tick=0;
+  const heartbeatMs=Math.max(1000,WORLD_CONFIG.world.heartbeatSec*1000);
+  KW.worldTimer=setInterval(()=>{
+    tick++;
+    if(tick%2===0)syncWorld(); /* world snapshot every two heartbeats */
+    if(tick%4===0&&KW.screen!=='city')loadWorldConfig();
+    if(KW.profile)WorldAPI.presence(KW.profile.id,KW.profile.location,
+      CS&&CS.role==='host'?cityPeerId(CS.key):null,null,KW.profile.attrs);
+  },heartbeatMs);
+}
+function stopWorldSync(){
+  if(KW.worldTimer)clearInterval(KW.worldTimer);
+  KW.worldTimer=null;
+}
+
 async function enterWorld(profile){
+  const block=liveopsBlockReason('');
+  if(block){
+    $('select-status').textContent=block;
+    refreshLiveopsBanner();
+    return;
+  }
   KW.profile=profile;selKaiju=profile.species;
   profile.location='world';
   $('screen-title').hidden=true;$('screen-start').hidden=true;
@@ -350,11 +736,25 @@ async function enterWorld(profile){
   refreshMyCard();buildPins();
   globeFaceCity(KW.selectedCity,true);
   KW.roster=[];refreshRoster();refreshPinsAndCities();
-  Presence.start(profile,{
-    onRoster(roster){KW.roster=roster;refreshRoster();},
-    onCities(cities){KW.cities=cities;refreshPinsAndCities();},
-    onStatus(txt){$('net-status').textContent=txt;}
-  });
+  saveProfile(profile);
+  KW.peerStatus='';KW.peerOpts={};
+  updateNetStatus();
+  if(featureEnabled('multiplayer')){
+    Presence.start(profile,{
+      onRoster(roster){if(!WorldAPI.online){KW.roster=roster;refreshRoster();}},
+      onCities(cities){if(!WorldAPI.online){KW.cities=cities;refreshPinsAndCities();}},
+      onStatus(txt,online,opts){
+        KW.peerStatus=txt;KW.peerOpts=opts||{};
+        updateNetStatus();
+      }
+    });
+  }else{
+    Presence.profile=profile;
+    KW.peerStatus='Solo world — multiplayer switched off';
+    KW.roster=[Presence.publicProfile()].filter(Boolean);
+    refreshRoster();
+  }
+  startWorldSync();
   try{SFX.roar(profile.species,.9);}catch(e){}
   menuBGM();
 }
@@ -362,7 +762,7 @@ async function enterWorld(profile){
    facing that city — the title poster never replays */
 function backToWorld(fromCityKey){
   KW.profile.location='world';
-  if(fromCityKey&&CITIES[fromCityKey])KW.selectedCity=fromCityKey;
+  if(fromCityKey&&CITY_ORDER.includes(fromCityKey))KW.selectedCity=fromCityKey;
   $('screen-title').hidden=true;$('screen-city').hidden=true;
   $('screen-world').hidden=false;
   KW.screen='world';
@@ -371,6 +771,9 @@ function backToWorld(fromCityKey){
   refreshMyCard();refreshRoster();refreshPinsAndCities();
   globeFaceCity(KW.selectedCity,false);
   Presence.update();
+  WorldAPI.presence(KW.profile.id,'world',null,hpPctNow(KW.profile),KW.profile.attrs);
+  refreshMyHp();
+  loadWorldConfig().then(()=>syncWorld());
   menuBGM();
 }
 
@@ -390,15 +793,17 @@ function nameSprite(name,colourHex){
   sp.scale.set(232,47,1);return sp;
 }
 function maxHpFor(profile,dp){
-  /* Rampage battle HP (10x city base): Godzilla 13000, Ghidorah 9500,
-     Mecha 11500, Gamera 12000 at level 1, level multiplier on top. */
-  return Math.round(KAIJU[profile.species].hp*10*hpMulForLevel(levelFromDP(dp||0)));
+  /* Config baseHp is the level-1 battle HP (defaults: Godzilla 13000,
+     Ghidorah 9500, Mecha 11500, Gamera 12000), level multiplier on top. */
+  return Math.round(speciesDef(profile.species).hp*10*hpMulForLevel(levelFromDP(dp||0)));
 }
 function makePlayerEntity(profile,x,y){
   const maxhp=maxHpFor(profile,profile.dp||0);
-  return{id:profile.id,profile,x,y,tx:x,ty:y,heading:0,hp:maxhp,maxhp,energy:100,
+  /* persistent HP: enter at current HP%, never auto-full */
+  const startHp=Math.max(1,Math.round(maxhp*hpPctNow(profile)/100));
+  return{id:profile.id,profile,x,y,tx:x,ty:y,heading:0,hp:startHp,maxhp,energy:energyMax(),
     walk:0,moving:false,dead:false,deadT:0,lastHurt:-99,lastAttacker:null,stepT:0,
-    cds:{stomp:0,hit:0,special:0},charge:0,charging:false,chargeT:0,chargeStartEn:100,
+    cds:{stomp:0,hit:0,special:0},charge:0,charging:false,chargeT:0,chargeStartEn:energyMax(),
     blastT:0,blastPow:0,beamOn:false,beamHeld:false,enDelay:0,hintCd:0,
     spinT:0,jetHitCd:0,roarT:0,stompT:0,hitT:0,hitSide:1,stunT:0,kx:0,ky:0,
     liftT:0,liftH:0,input:{vx:0,vz:0,mag:0,beam:false},
@@ -409,7 +814,7 @@ function ensurePlayerModel(p){
   const col=colourById(p.profile.colour);
   p.model=buildKaiju(p.profile.species,col.hex);
   const lvl=levelFromDP(p.dpLive);
-  p.model.group.scale.setScalar(KAIJU[p.profile.species].scale*sizeScaleForLevel(lvl));
+  p.model.group.scale.setScalar(speciesDef(p.profile.species).scale*sizeScaleForLevel(lvl));
   p.ring=new THREE.Mesh(new THREE.TorusGeometry(86,7,10,40),
     new THREE.MeshBasicMaterial({color:new THREE.Color(col.hex),transparent:true,opacity:.9}));
   p.ring.rotation.x=Math.PI/2;p.ring.position.y=5;
@@ -432,23 +837,128 @@ function cityLiveRecovery(){
 function reportCityState(occupantCount,hostName,empty){
   const st={recoveryBase:cityLiveRecovery(),
     emptySince:empty?Date.now():null,occupantCount,hostName:hostName||null,
-    updatedAt:Date.now()};
+    updatedAt:Date.now(),attrs:(KW.cities[CS.key]&&KW.cities[CS.key].attrs)||{}};
   KW.cities[CS.key]=st;saveCityCache(KW.cities);
   Presence.reportCity(CS.key,st);
+  if(CS.role==='host'&&KW.profile&&KW.profile.server)
+    WorldAPI.cityState(KW.profile.id,CS.key,st.recoveryBase,!!empty,st.attrs);
   return st;
 }
+
+/* ---- permanent-world city duties (host only) ----
+   The city host keeps the server lease alive and reports the DP
+   ledger (everyone's gains/losses) + standing % every few seconds.
+   Guests never report: the host simulation is the one truth. */
+function ledgerDP(id,amount){
+  if(!CS||!amount)return;
+  CS.dpLedger=CS.dpLedger||{};
+  CS.dpLedger[id]=(CS.dpLedger[id]||0)+amount;
+}
+async function flushProgress(session){
+  session=session||CS;
+  if(!session||session.role!=='host'||!KW.profile||!KW.profile.server)return false;
+  if(!WorldAPI.configured)return false;
+  const ledger=session.dpLedger||{};
+  const ids=Object.keys(ledger).filter(id=>ledger[id]);
+  /* host also reports everyone's current HP% (dead = revive 50%) */
+  const hpEntries=[];
+  if(session.players)for(const p of session.players.values()){
+    if(p.profile&&p.profile.server===false)continue;
+    hpEntries.push({kaijuId:p.id,dpDelta:0,
+      hpPct:p.dead?HP_REVIVE_PCT:Math.round(clamp(p.hp/p.maxhp*100,0,100)*10)/10});
+  }
+  /* Split deltas under the config DP caps (a death transfer can be
+     huge at high DP). If a cap is zero, keep that ledger for later. */
+  const gainCap=WORLD_CONFIG.progression.dpCaps.gainPerReport;
+  const lossCap=WORLD_CONFIG.progression.dpCaps.lossPerReport;
+  const maxEntries=Math.max(1,WORLD_CONFIG.progression.dpCaps.maxEntriesPerReport);
+  const chunks=[];
+  for(const id of ids){
+    let left=ledger[id];
+    if(left>0){
+      if(gainCap<=0)continue;
+      const step=Math.min(4000,gainCap);
+      while(left>0){const c=Math.min(step,left);chunks.push({kaijuId:id,dpDelta:c});left-=c;}
+    }else if(left<0){
+      if(lossCap<=0)continue;
+      const step=Math.min(4000000,lossCap);
+      while(left<0){const c=Math.max(-step,left);chunks.push({kaijuId:id,dpDelta:c});left-=c;}
+    }
+  }
+  const all=chunks.concat(hpEntries);
+  const cityAttrs=(KW.cities[session.key]&&KW.cities[session.key].attrs)||{};
+  if(!all.length){
+    const r=await WorldAPI.progress(KW.profile.id,session.key,[],
+      cityLiveRecoveryFor(session),cityPeerId(session.key),cityAttrs);
+    return !!r;
+  }
+  const batchSize=Math.min(4,maxEntries);
+  for(let i=0;i<all.length;i+=batchSize){
+    const r=await WorldAPI.progress(KW.profile.id,session.key,
+      all.slice(i,i+batchSize),cityLiveRecoveryFor(session),
+      cityPeerId(session.key),cityAttrs);
+    if(!r)return false; /* keep the ledger, retry next flush */
+  }
+  for(const id of ids)delete ledger[id];
+  return true;
+}
+function cityLiveRecoveryFor(session){
+  if(!session||!session.buildings||!session.buildings.length)return 100;
+  const alive=session.buildings.filter(b=>b.alive).length;
+  return Math.round(alive/session.buildings.length*100);
+}
+function startHostDuties(session){
+  stopHostDuties(session);
+  if(!KW.profile||!KW.profile.server||!WorldAPI.configured)return;
+  /* claim (or re-claim after migration: the old lease may need time
+     to expire, so keep trying until the server says host) */
+  const claim=async()=>{
+    if(CS!==session||session.role!=='host')return;
+    const r=await WorldAPI.claimHost(KW.profile.id,session.key,cityPeerId(session.key),
+      (KW.cities[session.key]&&KW.cities[session.key].attrs)||{});
+    session.serverHost=!!(r&&r.host);
+  };
+  claim();
+  session.hostTimer=setInterval(async()=>{
+    if(CS!==session||session.role!=='host')return;
+    if(session.serverHost){
+      const r=await WorldAPI.hostHeartbeat(KW.profile.id,session.key,cityPeerId(session.key));
+      if(!r&&WorldAPI.online)session.serverHost=false;
+    }
+    if(!session.serverHost)claim();
+  },Math.max(1000,WORLD_CONFIG.world.hostHeartbeatSec*1000));
+  session.flushTimer=setInterval(()=>{flushProgress(session);},
+    Math.max(1000,WORLD_CONFIG.world.progressFlushSec*1000));
+}
+function stopHostDuties(session){
+  if(!session)return;
+  if(session.hostTimer)clearInterval(session.hostTimer);
+  if(session.flushTimer)clearInterval(session.flushTimer);
+  session.hostTimer=null;session.flushTimer=null;
+}
+
 async function enterCity(key){
+  if(CS)return;
+  await loadWorldConfig();
+  const block=liveopsBlockReason('');
+  if(block){$('net-status').textContent=block;refreshLiveopsBanner();return;}
+  if(!CITY_KEYS.includes(key)){
+    $('net-status').textContent='🏙️ '+cityDef(key).name+' is closed right now.';
+    return;
+  }
+  if(WorldAPI.configured)await syncWorld(); /* registry first: fresh occupants/host */
   if(CS)return;
   const occ=cityOccupants(key);
   if(occ.length>=MAX_CITY_PLAYERS&&!occ.some(r=>KW.profile&&r.id===KW.profile.id)){
     alertCityFull(key);return;
   }
-  setLoading('Entering '+CITIES[key].name+'…');
+  setLoading('Entering '+cityDef(key).name+'…');
+  setHpPct(KW.profile,hpPctNow(KW.profile)); /* freeze regen at entry HP */
   const recoveryAtEnter=cityRecovery(key);
   const session={key,role:null,seed:citySeed(key),buildings:[],players:new Map(),army:[],
     projs:[],beams:[],events:[],joinOrder:[],me:null,time:0,snapT:0,standbyT:0,armyT:0,
     reportT:0,shake:0,camYaw:0,camPos:null,hitStop:0,localCds:{},deadHandled:false,armySeq:0,
-    recoveryAtEnter,welcomed:false};
+    recoveryAtEnter,welcomed:false,migrating:false,dpLedger:{},serverHost:false,hostTimer:null,flushTimer:null};
   CS=session;
   const handlers={
     onStatus(txt){showToast(txt,4200);},
@@ -456,11 +966,26 @@ async function enterCity(key){
     onInput(id,input){const p=CS&&CS.players.get(id);if(p)p.input=input;},
     onAction(id,action){if(CS&&CS.role==='host')hostAction(id,action);},
     onLeave(id){hostRemovePlayer(id,'left');},
-    onWelcome(data){guestWelcome(data);},
+    onWelcome(data){
+      if(data.rejoin&&CS&&CS.welcomed)guestRejoined(data);
+      else guestWelcome(data);
+    },
+    onMigrating(active){
+      if(CS)CS.migrating=!!active;
+      const pill=$('migrating-pill');if(pill)pill.hidden=!active;
+      if(active){const f=$('migration-fail');if(f)f.hidden=true;}
+    },
+    onMigrationFailed(){
+      if(CS)CS.migrating=false;
+      const pill=$('migrating-pill');if(pill)pill.hidden=true;
+      const f=$('migration-fail');if(f)f.hidden=false;
+      try{SFX.pop();}catch(e){}
+    },
     onFull(){
       const k=CS?CS.key:KW.selectedCity;
       setLoading(null);CS=null;
       CityLink.leave(null); /* drop the link, back to the globe, no hang */
+      WorldAPI.presence(KW.profile.id,'world',null);
       alertCityFull(k);
     },
     onSnapshot(msg){guestSnapshot(msg);},
@@ -468,12 +993,23 @@ async function enterCity(key){
     onBecomeHost(state){becomeCityHost(state);}
   };
   let res;
-  try{res=await CityLink.enter(key,KW.profile,handlers);}
-  catch(e){res={role:'failed'};}
+  if(!featureEnabled('multiplayer')){
+    res={role:'host',offline:true,solo:true};
+  }else{
+    try{res=await CityLink.enter(key,KW.profile,handlers);}
+    catch(e){res={role:'failed'};}
+  }
   if(!CS)return; /* full */
   if(res.role==='failed'){
     CS=null;setLoading(null);
     $('net-status').textContent='Could not reach that city. Check your connection and try again.';
+    return;
+  }
+  if(res.role==='version'){
+    CS=null;setLoading(null);
+    $('net-status').textContent='⚠️ The city host is on v'+res.hostVersion+
+      ' — everyone must update to v'+GAME_VERSION+' to play together!';
+    try{SFX.pop();}catch(e){}
     return;
   }
   if(res.role==='host'){
@@ -482,22 +1018,23 @@ async function enterCity(key){
     catch(e){CS=null;setLoading(null);
       $('net-status').textContent='That city failed to build. Please try again.';
       return;}
-    const spawn=CITIES[key].spawn;
+    const spawn=cityDef(key).spawn;
     session.me=makePlayerEntity(Presence.publicProfile(),spawn.x,spawn.y);
     session.players.set(session.me.id,session.me);
     session.joinOrder=[session.me.id];
     CityLink.joinOrder=session.joinOrder;
     ensurePlayerModel(session.me);
-    finishEnterCity(res.offline?'Offline solo city — you are the host 👑':'You are the city host 👑');
+    finishEnterCity(res.solo?'Solo city — multiplayer switched off 👑':res.offline?'Offline solo city — you are the host 👑':'You are the city host 👑');
     reportCityState(1,KW.profile.name,false);
+    startHostDuties(session);
   }
   /* guest: wait for welcome (guestWelcome finishes entry) */
 }
 function alertCityFull(key){
-  const name=key&&CITIES[key]?CITIES[key].name:'That city';
+  const name=key?cityDef(key).name:'That city';
   $('net-status').textContent='🏙️ '+name+' is full ('+MAX_CITY_PLAYERS+'/'+
     MAX_CITY_PLAYERS+' kaiju). Try another city!';
-  if(key&&CITIES[key])KW.selectedCity=key;
+  if(key&&CITY_KEYS.includes(key))KW.selectedCity=key;
   refreshPinsAndCities();
   try{SFX.tick();}catch(e){}
 }
@@ -510,7 +1047,7 @@ function startCityScene(key,seed,opts){
   CS.buildings=data.buildings;
   for(const b of CS.buildings){b.crushCd=0;b.shakeT=b.shakeT||0;}
   buildBuildingGrid();
-  /* snapshot diffs: only newly-dead buildings are broadcast (v1.0.3) */
+  /* snapshot diffs: only newly-dead buildings are broadcast  */
   CS.deadBroadcast=new Set(CS.buildings.filter(b=>!b.alive).map(b=>b.id));
   if(opts.bHp)for(const id in opts.bHp){
     const b=CS.buildings[+id];
@@ -518,7 +1055,7 @@ function startCityScene(key,seed,opts){
   }
   CS.camYaw=0;CS.camPos=null;CS.shake=0;
 }
-/* ---- spatial grid over buildings (v1.0.3: 3x city, ~9x buildings).
+/* ---- spatial grid over buildings (2x city, ~4x buildings).
    Damage/collision queries only touch nearby cells instead of
    scanning every building in the city. ---- */
 const BGRID_CELL=300;
@@ -543,11 +1080,13 @@ function buildingsNear(x,y,r){
 }
 function finishEnterCity(toast){
   setLoading(null);
+  const pill=$('migrating-pill');if(pill)pill.hidden=true;
+  const fail=$('migration-fail');if(fail)fail.hidden=true;
   $('screen-world').hidden=true;$('screen-city').hidden=false;
   KW.screen='city';
   KW.profile.location=CS.key;
-  $('hud-city').textContent=CITIES[CS.key].emoji+' '+CITIES[CS.key].name;
-  const sp=KAIJU[KW.profile.species];
+  $('hud-city').textContent=cityDef(CS.key).emoji+' '+cityDef(CS.key).name;
+  const sp=speciesDef(KW.profile.species);
   $('btnRoar').querySelector('.btn-face').innerHTML=sp.specialIcon+'<br>'+sp.specialName;
   $('btnBeam').querySelector('.btn-face').innerHTML=
     (KW.profile.species==='gamera'?'🔥<br>FIREBALL':'🔥<br>BEAM')+
@@ -558,6 +1097,7 @@ function finishEnterCity(toast){
   CS.hintUntil=performance.now()+7000;
   refreshHudDp();refreshHudPlayers();updateHudSub();
   Presence.update();
+  WorldAPI.presence(KW.profile.id,CS.key,CS.role==='host'?cityPeerId(CS.key):null);
   if(toast)showToast(toast);
   try{SFX.roar(KW.profile.species,1);}catch(e){}
 }
@@ -587,9 +1127,21 @@ function refreshHudPlayers(){
 /* ---- host side ---- */
 function hostAddGuest(profile){
   if(!CS||CS.role!=='host')return;
-  if(CS.players.has(profile.id))return;
+  if(CS.players.has(profile.id)){
+    /* Rejoin after a host migration (or a blip): the kaiju never left
+       the city, so keep its position/HP/DP — but DO answer with a
+       welcome. The old code returned silently here, so reconnected
+       guests never knew the new host had accepted them . */
+    const dead=CS.buildings.filter(b=>!b.alive).map(b=>b.id);
+    const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
+    CityLink.sendTo(profile.id,{t:'welcome',version:WIRE_VERSION,rejoin:true,seed:CS.seed,dead,bHp,
+      joinOrder:CS.joinOrder.slice(),
+      players:[...CS.players.values()].map(q=>q.profile),you:profile.id});
+    refreshHudPlayers();updateHudSub();
+    return;
+  }
   if(CS.players.size>=MAX_CITY_PLAYERS){CityLink.rejectGuest(profile.id);return;}
-  const spawn=CITIES[CS.key].spawn,idx=CS.players.size;
+  const spawn=cityDef(CS.key).spawn,idx=CS.players.size;
   const a=idx/MAX_CITY_PLAYERS*Math.PI*2;
   const p=makePlayerEntity(profile,spawn.x+Math.sin(a)*260,spawn.y+Math.cos(a)*260);
   p.heading=Math.atan2(spawn.x-p.x,spawn.y-p.y); /* face the city centre */
@@ -598,7 +1150,7 @@ function hostAddGuest(profile){
   ensurePlayerModel(p);
   const dead=CS.buildings.filter(b=>!b.alive).map(b=>b.id);
   const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
-  CityLink.sendTo(p.id,{t:'welcome',seed:CS.seed,dead,bHp,joinOrder:CS.joinOrder.slice(),
+  CityLink.sendTo(p.id,{t:'welcome',version:WIRE_VERSION,seed:CS.seed,dead,bHp,joinOrder:CS.joinOrder.slice(),
     players:[...CS.players.values()].map(q=>q.profile),you:p.id});
   showToast('🦖 '+profile.name+' entered the city!');
   CS.events.push({k:'toast',txt:'🦖 '+profile.name+' entered the city!'});
@@ -622,17 +1174,21 @@ function standbyState(){
   const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
   return{dead,bHp,seed:CS.seed,
     players:[...CS.players.values()].map(p=>({profile:p.profile,x:p.x,y:p.y,heading:p.heading,
-      hp:p.hp,dpLive:p.dpLive})),
+      hp:p.hp,dpLive:p.dpLive,dead:!!p.dead,deadT:p.deadT||0,energy:p.energy})),
     army:CS.army.map(u=>({kind:u.kind,x:u.x,y:u.y,hp:u.hp,alt:u.alt,vx:u.vx||0,
       dirX:u.dirX,dirY:u.dirY,orbit:u.orbit||0,seed:u.seed||0,dropped:u.dropped||0,
       fireT:u.fireT,stunT:u.stunT||0}))};
 }
 function becomeCityHost(state){
   if(!CS)return;
-  CS.role='host';
+  CS.role='host';CS.migrating=false;
+  const pill=$('migrating-pill');if(pill)pill.hidden=true;
+  const fail=$('migration-fail');if(fail)fail.hidden=true;
   const oldHost=CS.joinOrder[0];
-  CS.joinOrder=CS.joinOrder.filter(id=>id!==oldHost);
-  if(!CS.joinOrder.includes(KW.profile.id))CS.joinOrder.unshift(KW.profile.id);
+  /* I am host now: crown first, everyone else keeps join order
+     (covers escalating past a successor who also vanished) */
+  CS.joinOrder=[KW.profile.id].concat(
+    CS.joinOrder.filter(id=>id!==oldHost&&id!==KW.profile.id));
   CityLink.joinOrder=CS.joinOrder;
   if(state){
     if(state.dead)for(const id of state.dead){
@@ -642,7 +1198,14 @@ function becomeCityHost(state){
     if(state.bHp)for(const id in state.bHp){const b=CS.buildings[+id];if(b)b.hp=state.bHp[id];}
     if(state.players)for(const sp of state.players){
       const p=CS.players.get(sp.profile.id);
-      if(p){p.x=sp.x;p.y=sp.y;p.hp=sp.hp;p.dpLive=sp.dpLive;p.dead=false;}
+      if(!p)continue;
+      /* my own kaiju kept walking locally during the handover:
+         keep that position instead of snapping back to the snapshot */
+      if(p.id!==KW.profile.id){p.x=sp.x;p.y=sp.y;p.heading=sp.heading;p.tx=sp.x;p.ty=sp.y;}
+      p.hp=sp.hp;p.dpLive=sp.dpLive;
+      if(sp.energy!=null)p.energy=sp.energy;
+      p.dead=!!sp.dead;p.deadT=sp.deadT||0;
+      p.input={vx:0,vz:0,mag:0};
     }
     if(state.army){for(const u of CS.army)removeArmyModel(u);CS.army=[];
       for(const su of state.army){const u=spawnArmyUnit(su.kind,su.x,su.y,su.hp);
@@ -656,6 +1219,7 @@ function becomeCityHost(state){
   CS.deadBroadcast=new Set(); /* one full dead resync in the next snapshot */
   showToast('👑 You are the new city host!');
   reportCityState(CS.players.size,KW.profile.name,false);
+  startHostDuties(CS);
   refreshHudPlayers();updateHudSub();
 }
 /* ---- guest side ---- */
@@ -667,17 +1231,41 @@ function guestWelcome(data){
   catch(e){const k=CS.key;CS=null;setLoading(null);backToWorld(k);
     $('net-status').textContent='That city failed to build. Please try again.';return;}
   for(const prof of data.players||[]){
-    const p=makePlayerEntity(prof,CITIES[CS.key].spawn.x,CITIES[CS.key].spawn.y);
+    const p=makePlayerEntity(prof,cityDef(CS.key).spawn.x,cityDef(CS.key).spawn.y);
     CS.players.set(p.id,p);ensurePlayerModel(p);
     if(p.id===KW.profile.id)CS.me=p;
   }
   if(!CS.me){
-    CS.me=makePlayerEntity(Presence.publicProfile(),CITIES[CS.key].spawn.x,CITIES[CS.key].spawn.y);
+    CS.me=makePlayerEntity(Presence.publicProfile(),cityDef(CS.key).spawn.x,cityDef(CS.key).spawn.y);
     CS.players.set(CS.me.id,CS.me);ensurePlayerModel(CS.me);
   }
   CS.welcomed=true;
-  finishEnterCity('Entered '+CITIES[CS.key].name+' — host is '+
+  WorldAPI.presence(KW.profile.id,CS.key,null);
+  finishEnterCity('Entered '+cityDef(CS.key).name+' — host is '+
     ((CS.players.get(CS.joinOrder[0])||{}).profile||{}).name+' 👑');
+}
+/* Reconnected to the new host after a migration: same city, same
+   kaiju — just confirm the crown moved and keep playing. */
+function guestRejoined(data){
+  if(!CS)return;
+  CS.role='guest';CS.migrating=false;
+  CS.joinOrder=data.joinOrder||CS.joinOrder;
+  CityLink.joinOrder=CS.joinOrder;
+  if(data.dead)for(const id of data.dead){
+    const b=CS.buildings[id];
+    if(b&&b.alive){b.alive=false;b.hp=0;collapseBuildingVisual(b,true);}
+  }
+  if(data.bHp)for(const id in data.bHp){
+    const b=CS.buildings[+id];
+    if(b&&b.alive)b.hp=Math.min(b.maxhp,data.bHp[id]);
+  }
+  const pill=$('migrating-pill');if(pill)pill.hidden=true;
+  const fail=$('migration-fail');if(fail)fail.hidden=true;
+  const hostP=CS.players.get(CS.joinOrder[0]);
+  showToast('👑 '+(hostP?hostP.profile.name:'New host')+' is now host!',3600);
+  refreshHudPlayers();updateHudSub();
+  Presence.update();
+  WorldAPI.presence(KW.profile.id,CS.key,null);
 }
 function guestSnapshot(msg){
   if(!CS||CS.role!=='guest')return;
@@ -727,6 +1315,7 @@ function guestEvent(msg){
   if(!CS)return;
   if(msg.t==='dp'){addDP(msg.amt,msg.reason,msg.x,msg.y);}
   else if(msg.t==='dpLoss'){
+    setHpPct(KW.profile,HP_REVIVE_PCT);
     addDP(-msg.amt,'death');
     showBanner('💀 You were killed by '+msg.killerName+'!\n-'+msg.amt+' DP',3600);
     scheduleDeathExit();
@@ -758,7 +1347,7 @@ function playFxEvent(ev){
 /* slash arc + impact burst in front of a HIT swing */
 function slashFx(x,y,heading,species,connected){
   const fx=Math.sin(heading),fy=Math.cos(heading),px=-fy,py=fx;
-  const cx=x+fx*150,cy=y+fy*150,col=(KAIJU[species]||{}).color||'#ffffff';
+  const cx=x+fx*150,cy=y+fy*150,col=speciesDef(species).color||'#ffffff';
   for(let i=0;i<16;i++){
     const a=-1.05+i/15*2.1; /* arc across the front */
     const sx=x+Math.sin(heading+a)*168,sy=y+Math.cos(heading+a)*168;
@@ -777,7 +1366,7 @@ function scheduleDeathExit(){
   CS.deadHandled=true;
   setTimeout(()=>{if(CS)leaveCity(true);},3400);
 }
-/* v1.0.3: kaiju can only leave a city from the edge band of the map.
+/* kaiju can only leave a city from the edge band of the map.
    Death respawn (fromDeath) always goes back to the world map. */
 function atCityEdge(x,y){
   return x<EDGE_BAND||x>WORLD.w-EDGE_BAND||y<EDGE_BAND||y>WORLD.h-EDGE_BAND;
@@ -799,6 +1388,11 @@ async function leaveCity(fromDeath){
     return false;
   }
   beamHeld=false;localInput.x=localInput.y=0;
+  /* HP kept exactly as it is when leaving (death revives at 50%) */
+  if(CS.me)setHpPct(KW.profile,fromDeath?HP_REVIVE_PCT:
+    clamp(CS.me.hp/CS.me.maxhp*100,0,100));
+  const pill=$('migrating-pill');if(pill)pill.hidden=true;
+  const fail=$('migration-fail');if(fail)fail.hidden=true;
   const session=CS;
   const wasHost=session.role==='host';
   const others=session.players.size-1;
@@ -812,16 +1406,25 @@ async function leaveCity(fromDeath){
   }
   const state=wasHost?standbyState():null;
   const leftKey=session.key;
+  stopHostDuties(session);
+  if(wasHost&&KW.profile.server){
+    /* final DP + city state to the permanent world, then release
+       the host lease so the successor can claim at once */
+    await Promise.race([flushProgress(session),
+      new Promise(r=>setTimeout(r,2500))]);
+    WorldAPI.releaseHost(KW.profile.id,leftKey,cityLiveRecoveryFor(session),others<=0);
+  }
   CS=null;
   await CityLink.leave(state);
   backToWorld(leftKey);
-  if(fromDeath)showToast('💀 You respawned on the globe. Grow strong, take revenge!',4200);
+  if(fromDeath)showToast('💀 Revived on the globe at '+HP_REVIVE_PCT+'% HP — regenerating +'+HP_REGEN_PCT_PER_MIN+'%/min. Take revenge!',4600);
   return true;
 }
 
 /* ---- host simulation ---- */
 function awardDP(p,amount,x,y,reason){
   p.dpLive+=amount;
+  ledgerDP(p.id,amount);
   if(p.id===KW.profile.id)addDP(amount,reason,x,y);
   else CityLink.sendTo(p.id,{t:'dp',amt:amount,x,y,reason});
   CS.events.push({k:'floater',x,y,txt:'+'+amount+' DP',col:'#ffd23f'});
@@ -834,7 +1437,7 @@ function damageBuilding(b,dmg,attackerId){
   CS.events.push({k:'boom',x:b.x,y:b.y,h:Math.min(160,b.h*.6),big:!!b.landmark});
   const attacker=attackerId?CS.players.get(attackerId):null;
   if(attacker&&!attacker.dead){
-    const dp=b.landmark?300:clamp(8+Math.round(b.h/10),8,34); /* v1.0.3: tougher = more DP */
+    const dp=b.dpAward!=null?b.dpAward:(b.landmark?WORLD_CONFIG.progression.dpAwards.landmark:clamp(8+Math.round(b.h/10),8,34));
     awardDP(attacker,dp,b.x,b.y,b.landmark?'landmark':'building');
   }
   updateHudSub();
@@ -846,19 +1449,21 @@ function damageArmy(u,dmg,attackerId){
   CS.events.push({k:'boom',x:u.x,y:u.y,h:u.alt||40,big:u.kind==='jet'});
   const attacker=attackerId?CS.players.get(attackerId):null;
   if(attacker&&!attacker.dead){
-    const dp=u.kind==='jet'?10:u.kind==='heli'?6:4;
+    const dp=WORLD_CONFIG.progression.dpAwards[u.kind]||WORLD_CONFIG.progression.dpAwards.tank;
     awardDP(attacker,dp,u.x,u.y,'army');
   }
 }
 function damagePlayer(p,dmg,attackerId,srcX,srcY){
   if(p.dead||CS.role!=='host')return;
-  if(p.profile.species==='gamera'&&srcX!=null){
-    /* shell guard: 15% less from behind */
+  const guard=cfgN('species.'+p.profile.species+'.special.shellGuardPct',
+    p.profile.species==='gamera'?15:0,0,90);
+  if(guard>0&&srcX!=null){
+    /* shell guard: config % less from behind */
     const fx=Math.sin(p.heading),fy=Math.cos(p.heading);
     const dx=srcX-p.x,dy=srcY-p.y,d=Math.hypot(dx,dy)||1;
-    if((dx*fx+dy*fy)/d<-.25)dmg*=.85;
+    if((dx*fx+dy*fy)/d<-.25)dmg*=1-guard/100;
   }
-  if(p.charging&&dmg>=38)cancelCharge(p,true); /* a big hit breaks a charge */
+  if(p.charging&&dmg>=WORLD_CONFIG.combat.beam.chargeBreakDamage)cancelCharge(p,true); /* a big hit breaks a charge */
   p.hp-=dmg;p.lastHurt=CS.time;
   if(attackerId&&attackerId!==p.id)p.lastAttacker=attackerId;
   if(p.id===KW.profile.id){try{SFX.hurt(p.profile.species);}catch(e){}addShake(3);}
@@ -871,10 +1476,12 @@ function killPlayer(victim,attackerId){
   const killer=attackerId&&attackerId!==victim.id?CS.players.get(attackerId):null;
   const loss=deathLoss(victim.dpLive);
   victim.dpLive-=loss;
+  ledgerDP(victim.id,-loss);
   CS.events.push({k:'roar',x:victim.x,y:victim.y,species:victim.profile.species});
   CS.events.push({k:'toast',txt:'💀 '+victim.profile.name+' was killed'+
     (killer?' by '+killer.profile.name:' by the army')+'! (-'+loss+' DP)'});
   if(victim.id===KW.profile.id){
+    setHpPct(KW.profile,HP_REVIVE_PCT);
     addDP(-loss,'death');
     showBanner('💀 You were killed'+(killer?' by '+killer.profile.name:'')+'!\n-'+loss+' DP',3600);
     scheduleDeathExit();
@@ -882,11 +1489,15 @@ function killPlayer(victim,attackerId){
     CityLink.sendTo(victim.id,{t:'dpLoss',amt:loss,killerName:killer?killer.profile.name:'the army'});
   }
   if(killer&&loss>0){
-    killer.dpLive+=loss;
-    if(killer.id===KW.profile.id){
-      addDP(loss,'kill',killer.x,killer.y);
-      showToast('🏆 You killed '+victim.profile.name+'! +'+loss+' DP',4200);
-    }else CityLink.sendTo(killer.id,{t:'dpGain',amt:loss,victimName:victim.profile.name});
+    const gain=Math.floor(loss*WORLD_CONFIG.progression.dpAwards.killTransferPct/100);
+    if(gain>0){
+      killer.dpLive+=gain;
+      ledgerDP(killer.id,gain);
+      if(killer.id===KW.profile.id){
+        addDP(gain,'kill',killer.x,killer.y);
+        showToast('🏆 You killed '+victim.profile.name+'! +'+gain+' DP',4200);
+      }else CityLink.sendTo(killer.id,{t:'dpGain',amt:gain,victimName:victim.profile.name});
+    }
   }
   refreshHudPlayers();
 }
@@ -929,37 +1540,37 @@ function inHitArc(p,tx,ty,range){
   return (dx*fx+dy*fy)/d>.18;
 }
 function hostHit(p,id){
-  const cfg=KAIJU[p.profile.species];
+  const cfg=speciesDef(p.profile.species);
   const dmgMul=dmgMulForLevel(levelFromDP(p.dpLive));
-  p.cds.hit=HIT_CD;p.hitT=HIT_DUR;p.hitSide=-(p.hitSide||1);
+  p.cds.hit=cooldownFor(p.profile.species,'hit');p.hitT=WORLD_CONFIG.combat.hit.durationSec;p.hitSide=-(p.hitSide||1);
   const fx=Math.sin(p.heading),fy=Math.cos(p.heading);
   const cx=p.x+fx*150,cy=p.y+fy*150;
   let connected=false;
   /* kaiju: full HIT damage + knockback */
   for(const q of CS.players.values()){
     if(q.id===id||q.dead)continue;
-    if(inHitArc(p,q.x,q.y,285)){
+    if(inHitArc(p,q.x,q.y,WORLD_CONFIG.combat.hit.range)){
       connected=true;
-      damagePlayer(q,HIT_DMG*dmgMul,id,p.x,p.y);
-      q.kx=(q.kx||0)+fx*430;q.ky=(q.ky||0)+fy*430;
-      q.stunT=Math.max(q.stunT||0,.32);
+      damagePlayer(q,cfg.hitDmg*dmgMul,id,p.x,p.y);
+      q.kx=(q.kx||0)+fx*WORLD_CONFIG.combat.hit.knockback;q.ky=(q.ky||0)+fy*WORLD_CONFIG.combat.hit.knockback;
+      q.stunT=Math.max(q.stunT||0,WORLD_CONFIG.combat.hit.stunSec);
     }
   }
   /* army incl. flying jets/helis: swatted out of the sky */
   for(const u of CS.army){
     if(u.hp<=0)continue;
-    const range=u.kind==='tank'?285:330; /* long reach up at flyers */
+    const range=u.kind==='tank'?WORLD_CONFIG.combat.hit.range:WORLD_CONFIG.combat.hit.flyerRange;
     if(inHitArc(p,u.x,u.y,range)){
       connected=true;
-      if(u.kind!=='tank'){u.stunT=Math.max(u.stunT||0,2.2);u.vx=(u.vx||0)+fx*260;}
-      damageArmy(u,HIT_DMG*dmgMul,id);
+      if(u.kind!=='tank'){u.stunT=Math.max(u.stunT||0,WORLD_CONFIG.combat.hit.flyerStunSec);u.vx=(u.vx||0)+fx*260;}
+      damageArmy(u,cfg.hitDmg*dmgMul,id);
     }
   }
-  /* buildings/landmarks: only a scratch (HIT_BUILD_DMG) */
+  /* buildings/landmarks: only a scratch (config buildingDamage) */
   for(const b of buildingsNear(p.x,p.y,390)){
     if(!b.alive)continue;
-    if(inHitArc(p,b.x,b.y,275+Math.max(b.w,b.d)*.4)){
-      damageBuilding(b,HIT_BUILD_DMG*dmgMul,id);
+    if(inHitArc(p,b.x,b.y,WORLD_CONFIG.combat.hit.buildingRange+Math.max(b.w,b.d)*.4)){
+      damageBuilding(b,WORLD_CONFIG.combat.hit.buildingDamage*dmgMul,id);
       if(Math.hypot(b.x-cx,b.y-cy)<230)connected=true;
     }
   }
@@ -990,51 +1601,58 @@ function cancelCharge(p,interrupted){
   const pow=chargePowOf(p);
   p.charging=false;p.chargeT=0;p.charge=0;
   if(interrupted&&pow>.08){
-    p.energy=Math.max(0,p.energy-pow*100*.3);
+    p.energy=Math.max(0,p.energy-pow*energyMax()*WORLD_CONFIG.combat.beam.chargeBreakEnergyLossMul);
     floater(p.x,340,p.y,'💥 CHARGE BROKEN!','#ff8a80',24);
-    burst(p.x,150,p.y,26,[KAIJU[p.profile.species].beamColor,'#ffffff'],300,.7,220);
+    burst(p.x,150,p.y,26,[speciesDef(p.profile.species).beamColor,'#ffffff'],300,.7,220);
   }
 }
 function releaseCharge(p,id){
   if(!p.charging)return;
-  let pow=Math.max(chargePowOf(p),.12); /* even a tap is a real blast */
+  let pow=Math.max(chargePowOf(p),WORLD_CONFIG.combat.beam.tapPow);
   p.charging=false;p.chargeT=0;p.charge=0;
-  const cost=clamp(Math.round(pow*100),BEAM_MIN_COST,100);
+  const cost=clamp(Math.round(pow*energyMax()),BEAM_MIN_COST,energyMax());
   p.energy=Math.max(0,p.energy-cost);
-  p.enDelay=.55;
-  const cfg=KAIJU[p.profile.species],dmgMul=dmgMulForLevel(levelFromDP(p.dpLive));
+  p.enDelay=WORLD_CONFIG.combat.beam.energyDelaySec;
+  const cfg=speciesDef(p.profile.species),dmgMul=dmgMulForLevel(levelFromDP(p.dpLive));
   const fx=Math.sin(p.heading),fy=Math.cos(p.heading);
   CS.events.push({k:'beamSfx',species:p.profile.species,pow});
   try{SFX.blast(p.profile.species,pow);}catch(e){}
   shakeNear(p.x,p.y,3+pow*11);
-  if(pow>=.67)floater(p.x,350,p.y,pow>=.99?'🌟 FULL BLAST!':'⚡ Lv3 BLAST!',cfg.color,30);
+  const th=WORLD_CONFIG.combat.beam.tierThresholds;
+  if(pow>=th[1])floater(p.x,350,p.y,pow>=th[2]?'🌟 FULL BLAST!':'⚡ Lv3 BLAST!',cfg.color,30);
   spawnRing(p.x,120,p.y,150+pow*230,cfg.beamColor,true);
   burst(p.x+fx*70,140,p.y+fy*70,Math.round(16+pow*40),
     [cfg.beamColor,'#ffffff','#ffb74d'],320+pow*220,.7,240);
   if(p.profile.species==='gamera'){
     p.roarT=Math.max(p.roarT,.35);
     CS.projs.push({kind:'fireball',friendly:true,owner:id,
-      x:p.x+fx*62,y:p.y+fy*62,h:150,vx:fx*(505+175*pow),vy:fy*(505+175*pow),
-      vh:100+70*pow,t:0,pow,dmg:(95+335*pow)*dmgMul,splash:122+155*pow,
+      x:p.x+fx*62,y:p.y+fy*62,h:150,
+      vx:fx*(WORLD_CONFIG.combat.beam.fireballSpeedBase+WORLD_CONFIG.combat.beam.fireballSpeedCharge*pow),
+      vy:fy*(WORLD_CONFIG.combat.beam.fireballSpeedBase+WORLD_CONFIG.combat.beam.fireballSpeedCharge*pow),
+      vh:WORLD_CONFIG.combat.beam.fireballLiftBase+WORLD_CONFIG.combat.beam.fireballLiftCharge*pow,
+      t:0,pow,dmg:(WORLD_CONFIG.combat.beam.fireballBaseDamage+
+        WORLD_CONFIG.combat.beam.fireballChargeDamage*pow)*dmgMul,
+      splash:WORLD_CONFIG.combat.beam.fireballSplashBase+
+        WORLD_CONFIG.combat.beam.fireballSplashCharge*pow,
       id:'pr'+(++CS.armySeq)});
     return;
   }
-  p.blastPow=pow;p.blastT=.30+pow*.78;p.beamOn=true;p.beamTick=0;
+  p.blastPow=pow;p.blastT=WORLD_CONFIG.combat.beam.durationBaseSec+pow*WORLD_CONFIG.combat.beam.durationChargeSec;p.beamOn=true;p.beamTick=0;
 }
 /* one tick of a sustained beam blast (Rampage beamHitTest, corridor form) */
 function tickBeam(p,id,dt){
-  const cfg=KAIJU[p.profile.species],pow=p.blastPow||0;
+  const cfg=speciesDef(p.profile.species),pow=p.blastPow||0;
   const dmgMul=dmgMulForLevel(levelFromDP(p.dpLive));
-  const range=520+pow*350,width=(52+pow*95)*(cfg.beamScale||1);
+  const range=WORLD_CONFIG.combat.beam.rangeBase+pow*WORLD_CONFIG.combat.beam.rangeCharge,width=(WORLD_CONFIG.combat.beam.widthBase+pow*WORLD_CONFIG.combat.beam.widthCharge)*(cfg.beamScale||1);
   const fx=Math.sin(p.heading),fy=Math.cos(p.heading);
-  const dmg=cfg.beamDmg*(.92+pow*2.55)*dmgMul*dt;
+  const dmg=cfg.beamDmg*(WORLD_CONFIG.combat.beam.baseDamageFactor+pow*WORLD_CONFIG.combat.beam.chargeDamageFactor)*dmgMul*dt;
   let endD=range;
   for(const b of buildingsNear(p.x+fx*range/2,p.y+fy*range/2,range/2+170)){
     if(!b.alive)continue;
     const dx=b.x-p.x,dy=b.y-p.y,along=dx*fx+dy*fy;
     if(along<0||along>range)continue;
     if(Math.abs(dx*fy-dy*fx)<width*.62+Math.max(b.w,b.d)*.5){
-      damageBuilding(b,dmg,id);
+      damageBuilding(b,dmg*WORLD_CONFIG.combat.beam.buildingDamageMultiplier,id);
       endD=Math.min(endD,along+70);
     }
   }
@@ -1042,14 +1660,14 @@ function tickBeam(p,id,dt){
     if(u.hp<=0)continue;
     const dx=u.x-p.x,dy=u.y-p.y,along=dx*fx+dy*fy;
     if(along>0&&along<range&&Math.abs(dx*fy-dy*fx)<width*.62+50){
-      damageArmy(u,dmg*1.15,id);endD=Math.min(endD,along+60);
+      damageArmy(u,dmg*(u.kind==='tank'?WORLD_CONFIG.combat.beam.armyDamageMultiplier:WORLD_CONFIG.combat.beam.flyerDamageMultiplier),id);endD=Math.min(endD,along+60);
     }
   }
   for(const q of CS.players.values()){
     if(q.id===id||q.dead)continue;
     const dx=q.x-p.x,dy=q.y-p.y,along=dx*fx+dy*fy;
     if(along>0&&along<range&&Math.abs(dx*fy-dy*fx)<width*.62+75){
-      damagePlayer(q,dmg,id,p.x,p.y);endD=Math.min(endD,along+60);
+      damagePlayer(q,dmg*WORLD_CONFIG.combat.beam.kaijuDamageMultiplier,id,p.x,p.y);endD=Math.min(endD,along+60);
     }
   }
   const ex=p.x+fx*endD,ey=p.y+fy*endD,px=-fy,py=fx;
@@ -1077,12 +1695,13 @@ function hostAction(id,action){
   if(!CS||CS.role!=='host'||!action)return;
   const p=CS.players.get(id);
   if(!p||p.dead||p.stunT>0||p.liftT>0)return;
-  const cfg=KAIJU[p.profile.species];
+  const cfg=speciesDef(p.profile.species);
+  const sp=cfg.config.special||{};
   const dmgMul=dmgMulForLevel(levelFromDP(p.dpLive));
   if(action.k==='stomp'&&p.cds.stomp<=0&&p.spinT<=0&&!p.charging){
     /* STOMP: full damage to buildings/landmarks + tanks, only ~15%
        of stomp damage to kaiju, cannot reach flying jets/helis. */
-    p.cds.stomp=STOMP_CD;p.stompT=p.profile.species==='gamera'?.45:.32;
+    p.cds.stomp=cooldownFor(p.profile.species,'stomp');p.stompT=p.profile.species==='gamera'?.45:.32;
     CS.events.push({k:'stomp',x:p.x,y:p.y,big:p.profile.species==='gamera'});
     stompImpact({x:p.x,y:p.y,kind:p.profile.species},p.profile.species==='gamera'?1.28:1);
     shakeNear(p.x,p.y,9);
@@ -1091,14 +1710,14 @@ function hostAction(id,action){
         damageBuilding(b,cfg.stompDmg*dmgMul,id);
     for(const u of CS.army)
       if(u.hp>0&&u.kind==='tank'&&dist2(u.x,u.y,p.x,p.y)<cfg.stompR*cfg.stompR)
-        damageArmy(u,90*dmgMul,id);
+        damageArmy(u,WORLD_CONFIG.combat.stomp.tankDamage*dmgMul,id);
     for(const q of CS.players.values()){
       if(q.id===id||q.dead)continue;
       const d=Math.hypot(q.x-p.x,q.y-p.y);
       if(d<cfg.stompR+55){
-        damagePlayer(q,cfg.stompDmg*.15*dmgMul,id,p.x,p.y);
+        damagePlayer(q,cfg.stompDmg*WORLD_CONFIG.combat.stomp.kaijuDamageMultiplier*dmgMul,id,p.x,p.y);
         const inv=1/Math.max(1,d);
-        q.kx=(q.kx||0)+(q.x-p.x)*inv*300;q.ky=(q.ky||0)+(q.y-p.y)*inv*300;
+        q.kx=(q.kx||0)+(q.x-p.x)*inv*WORLD_CONFIG.combat.stomp.knockback;q.ky=(q.ky||0)+(q.y-p.y)*inv*WORLD_CONFIG.combat.stomp.knockback;
       }
     }
   }else if(action.k==='hit'&&p.cds.hit<=0&&p.spinT<=0){
@@ -1114,26 +1733,27 @@ function hostAction(id,action){
       spawnRing(p.x,4,p.y,520,'#dff4ff',false,.27);
       floater(p.x,290,p.y,'ROAAAR! 📣','#8fd0ff',30);
       for(const u of CS.army)
-        if(u.hp>0&&dist2(u.x,u.y,p.x,p.y)<360*360){u.stunT=2.6;damageArmy(u,26*dmgMul,id);}
-      for(const b of buildingsNear(p.x,p.y,270))
-        if(b.alive&&dist2(b.x,b.y,p.x,p.y)<260*260)damageBuilding(b,20*dmgMul,id);
+        if(u.hp>0&&dist2(u.x,u.y,p.x,p.y)<(sp.armyRadius||360)*(sp.armyRadius||360)){u.stunT=sp.armyStunSec||2.6;damageArmy(u,(sp.armyDamage||26)*dmgMul,id);}
+      for(const b of buildingsNear(p.x,p.y,(sp.buildingRadius||260)+10))
+        if(b.alive&&dist2(b.x,b.y,p.x,p.y)<(sp.buildingRadius||260)*(sp.buildingRadius||260))damageBuilding(b,(sp.buildingDamage||20)*dmgMul,id);
       for(const q of CS.players.values()){
         if(q.id===id||q.dead)continue;
         const d=Math.hypot(q.x-p.x,q.y-p.y);
-        if(d<395){
-          damagePlayer(q,55*dmgMul,id,p.x,p.y);
-          q.stunT=Math.max(q.stunT||0,.9);
+        if(d<(sp.kaijuRadius||sp.radius||395)){
+          damagePlayer(q,(sp.kaijuDamage||55)*dmgMul,id,p.x,p.y);
+          q.stunT=Math.max(q.stunT||0,sp.kaijuStunSec||.9);
           const inv=1/Math.max(1,d);
-          q.kx=(q.kx||0)+(q.x-p.x)*inv*380;q.ky=(q.ky||0)+(q.y-p.y)*inv*380;
+          q.kx=(q.kx||0)+(q.x-p.x)*inv*(sp.knockback||380);q.ky=(q.ky||0)+(q.y-p.y)*inv*(sp.knockback||380);
         }
       }
     }else if(p.profile.species==='ghidorah'){
-      const victims=CS.army.filter(u=>u.hp>0&&u.liftT<=0&&dist2(u.x,u.y,p.x,p.y)<500*500);
+      const liftR=sp.radius||500;
+      const victims=CS.army.filter(u=>u.hp>0&&u.liftT<=0&&dist2(u.x,u.y,p.x,p.y)<liftR*liftR);
       let kaijuVictim=null,kd=1e12;
       for(const q of CS.players.values()){
         if(q.id===id||q.dead||q.liftT>0)continue;
         const d=dist2(q.x,q.y,p.x,p.y);
-        if(d<500*500&&d<kd){kd=d;kaijuVictim=q;}
+        if(d<liftR*liftR&&d<kd){kd=d;kaijuVictim=q;}
       }
       if(!victims.length&&!kaijuVictim){
         if(id===KW.profile.id){floater(p.x,300,p.y,'No enemies in range! 🌀','#ffd54f',22);
@@ -1144,11 +1764,11 @@ function hostAction(id,action){
       CS.events.push({k:'roar',x:p.x,y:p.y,species:'ghidorah'});
       try{SFX.antigrav();}catch(e){}
       shakeNear(p.x,p.y,8);
-      spawnRing(p.x,150,p.y,500,'#ffd54f',true);
-      spawnRing(p.x,4,p.y,500,'#c88cff',false);
+      spawnRing(p.x,150,p.y,liftR,'#ffd54f',true);
+      spawnRing(p.x,4,p.y,liftR,'#c88cff',false);
       floater(p.x,330,p.y,'ANTI-GRAVITY! 🌀','#ffd54f',32);
-      for(const u of victims){u.liftT=1.38;u.liftBy=id;u.stunT=Math.max(u.stunT||0,2.4);}
-      if(kaijuVictim){kaijuVictim.liftT=1.38;kaijuVictim.liftBy=id;
+      for(const u of victims){u.liftT=sp.durationSec||1.38;u.liftBy=id;u.liftBySpecies=p.profile.species;u.stunT=Math.max(u.stunT||0,sp.armyStunSec||2.4);}
+      if(kaijuVictim){kaijuVictim.liftT=sp.durationSec||1.38;kaijuVictim.liftBy=id;kaijuVictim.liftBySpecies=p.profile.species;
         cancelCharge(kaijuVictim,true);
         floater(kaijuVictim.x,360,kaijuVictim.y,'🌀 LIFTED!','#7fdcff',28);}
     }else if(p.profile.species==='mecha'){
@@ -1163,35 +1783,57 @@ function hostAction(id,action){
         .sort((a,b)=>dist2(a.x,a.y,p.x,p.y)-dist2(b.x,b.y,p.x,p.y));
       const bT=buildingsNear(p.x,p.y,1600).filter(b=>b.alive)
         .sort((a,b)=>dist2(a.x,a.y,p.x,p.y)-dist2(b.x,b.y,p.x,p.y));
-      for(let i=0;i<8;i++){
+      for(let i=0;i<(sp.missileCount||8);i++){
         const side=i%2?1:-1;
         CS.projs.push({kind:'missile',friendly:true,owner:id,t:0,delay:i*.09,
           x:p.x+px*62*side+fx*18,y:p.y+py*62*side+fy*18,h:158,
           vx:px*120*side+fx*70,vy:py*120*side+fy*70,vh:360,
-          dmg:78*dmgMul,id:'pr'+(++CS.armySeq),
+          dmg:(sp.missileDamage||78)*dmgMul,buildingDmg:(sp.buildingDamage||58)*dmgMul,kaijuDmg:(sp.kaijuDamage||30)*dmgMul,id:'pr'+(++CS.armySeq),
           targetId:kaijuT.length?kaijuT[i%kaijuT.length].id:null,
           targetArmyId:(!kaijuT.length&&armyT.length)?armyT[i%armyT.length].id:null,
           targetBId:(!kaijuT.length&&!armyT.length&&bT.length)?bT[i%bT.length].id:null});
       }
       CS.events.push({k:'beamSfx',species:'mecha',pow:.4});
     }else if(p.profile.species==='gamera'){
-      p.cds.special=cfg.specialCd;p.spinT=3;p.jetHitCd=0;
+      p.cds.special=cfg.specialCd;p.spinT=sp.durationSec||3;p.jetHitCd=0;
       cancelCharge(p,false);
       CS.events.push({k:'roar',x:p.x,y:p.y,species:'gamera'});
       try{SFX.roar('gamera',.9);SFX.jetSpin();}catch(e){}
       shakeNear(p.x,p.y,9);
       floater(p.x,340,p.y,'🌀 JET SPIN!','#ffb74d',32);
       spawnRing(p.x,4,p.y,240,'#ff8a3c',false);
+    }else{
+      /* config-only species special: a clean shockwave */
+      p.cds.special=cfg.specialCd;p.roarT=.8;
+      CS.events.push({k:'roar',x:p.x,y:p.y,species:p.profile.species});
+      try{SFX.roar(p.profile.species,1);}catch(e){}
+      shakeNear(p.x,p.y,10);
+      const radius=sp.radius||380;
+      spawnRing(p.x,120,p.y,radius,cfg.color,true,0);
+      spawnRing(p.x,4,p.y,radius*1.18,'#ffffff',false,.12);
+      floater(p.x,310,p.y,(sp.name||cfg.specialName||'SPECIAL')+'! '+cfg.specialIcon,cfg.color,29);
+      aoeDamage(p.x,p.y,radius,(sp.damage||90)*dmgMul,id,{
+        buildingMul:(sp.buildingDamage||35)/(sp.damage||90),
+        armyMul:(sp.armyDamage||70)/(sp.damage||90),
+        playerMul:1,knock:sp.knockback||360});
+      for(const q of CS.players.values()){
+        if(q.id===id||q.dead)continue;
+        if(Math.hypot(q.x-p.x,q.y-p.y)<radius+70)
+          q.stunT=Math.max(q.stunT||0,sp.stunSec||.7);
+      }
     }
   }
 }
-/* Army exactly as Kaiju Rampage: tanks keep their distance and shell you,
-   helis orbit and fire homing missiles, jets make straight bombing passes
-   at 580 u/s and leave. Enemy HP/damage are Rampage values. */
+/* Army behaviour as Kaiju Rampage: tanks shell you, helis orbit and
+   fire homing missiles, jets make straight bombing passes and leave.
+   HP/damage/speed/spawn values come from config (defaults = Rampage). */
+function armyCfg(kind){return WORLD_CONFIG.combat.army[kind]||WORLD_CONFIG.combat.army.tank;}
+function armyStrength(){return cityDef(CS.key).config.armyStrengthMultiplier||1;}
 function spawnArmyUnit(kind,x,y,hp){
-  const maxhp=kind==='jet'?45:kind==='heli'?60:70;
+  const ac=armyCfg(kind);
+  const maxhp=Math.max(1,Math.round(ac.hp*armyStrength()));
   const u={id:'a'+(++CS.armySeq),kind,x,y,tx:x,ty:y,heading:0,dirX:1,dirY:0,vx:0,
-    hp:hp==null?maxhp:hp,maxhp,alt:kind==='tank'?0:kind==='heli'?205:285,
+    hp:hp==null?maxhp:hp,maxhp,alt:ac.altitude||0,
     fireT:rnd(.8,2),stunT:0,liftT:0,liftH:0,orbit:rnd(0,6.28),seed:rnd(0,9),
     dropped:0,model:null};
   u.model=buildEnemy(kind);
@@ -1209,7 +1851,7 @@ function randomAlivePlayer(){
 }
 function spawnTank(tgt){
   tgt=tgt||randomAlivePlayer();if(!tgt)return;
-  const city=CITIES[CS.key];
+  const city=cityDef(CS.key);
   let x=tgt.x+700,y=tgt.y;
   for(let i=0;i<14;i++){
     const ang=rnd(0,Math.PI*2),d=rnd(640,840);
@@ -1217,7 +1859,7 @@ function spawnTank(tgt){
     y=clamp(tgt.y+Math.sin(ang)*d,120,WORLD.h-60);
     if(typeof inLand!=='function'||inLand(city,x,y))break;
   }
-  const u=spawnArmyUnit('tank',x,y);u.fireT=rnd(.8,2);
+  const u=spawnArmyUnit('tank',x,y);u.fireT=rnd(armyCfg('tank').fireIntervalMinSec,armyCfg('tank').fireIntervalMaxSec);
 }
 function spawnHeli(tgt){
   tgt=tgt||randomAlivePlayer();if(!tgt)return;
@@ -1225,14 +1867,15 @@ function spawnHeli(tgt){
   const u=spawnArmyUnit('heli',
     clamp(tgt.x+Math.cos(ang)*720,80,WORLD.w-80),
     clamp(tgt.y+Math.sin(ang)*520,140,WORLD.h-80));
-  u.fireT=rnd(1,2.4);
+  u.fireT=rnd(armyCfg('heli').fireIntervalMinSec,armyCfg('heli').fireIntervalMaxSec);
 }
 function spawnJet(tgt){
   tgt=tgt||randomAlivePlayer();if(!tgt)return;
   const fromLeft=Math.random()<.5;
   const y=clamp(tgt.y+rnd(-280,280),150,WORLD.h-120);
   const u=spawnArmyUnit('jet',fromLeft?tgt.x-980:tgt.x+980,y);
-  u.vx=fromLeft?580:-580;u.dirX=fromLeft?1:-1;u.dirY=0;u.fireT=.5;u.dropped=0;
+  const jetSpeed=armyCfg('jet').speed||580;
+  u.vx=fromLeft?jetSpeed:-jetSpeed;u.dirX=fromLeft?1:-1;u.dirY=0;u.fireT=armyCfg('jet').fireIntervalSec;u.dropped=0;
   try{SFX.jet();}catch(e){}
   if(tgt.id===KW.profile.id)floater(tgt.x,330,tgt.y,'✈️ Jet incoming!','#ff8a80',20);
 }
@@ -1270,7 +1913,8 @@ function hostSim(dtReal){
     }
     if(p.liftT>0){
       p.liftT-=dt;
-      const u=clamp(1-p.liftT/1.38,0,1);
+      const liftTotal=cfgN('species.'+(p.liftBySpecies||'ghidorah')+'.special.durationSec',1.38,.1,10);
+      const u=clamp(1-p.liftT/liftTotal,0,1);
       p.liftH=u<.72?270*(1-Math.pow(1-u/.72,3)):270*(1-(u-.72)/.28);
       p.moving=false;cancelCharge(p,false);
       if(p.liftT<=0){
@@ -1281,10 +1925,12 @@ function hostSim(dtReal){
         shakeNear(p.x,p.y,16);
         try{SFX.slam();SFX.boom(false);}catch(e){}
         floater(p.x,320,p.y,'SMASH! 💥','#7fdcff',30);
+        const liftSp=cfgN('species.'+(p.liftBySpecies||'ghidorah')+'.special.buildingDamage',75,0,100000);
         for(const b of buildingsNear(p.x,p.y,215))
           if(b.alive&&dist2(b.x,b.y,p.x,p.y)<205*205)
-            damageBuilding(b,75,p.liftBy);
-        damagePlayer(p,120*dmgMulForLevel(levelFromDP((CS.players.get(p.liftBy)||p).dpLive)),
+            damageBuilding(b,liftSp,p.liftBy);
+        damagePlayer(p,cfgN('species.'+(p.liftBySpecies||'ghidorah')+'.special.damage',120,0,100000)*
+          dmgMulForLevel(levelFromDP((CS.players.get(p.liftBy)||p).dpLive)),
           p.liftBy,p.x,p.y);
       }
       continue;
@@ -1305,11 +1951,11 @@ function hostSim(dtReal){
     if(p.spinT>0&&mv.mag<=.1) /* jet spin keeps flying forward */
       mv={vx:Math.sin(p.heading),vz:Math.cos(p.heading),mag:1};
     p.moving=mv.mag>.1&&p.stunT<=0;
-    const cfg=KAIJU[p.profile.species];
+    const cfg=speciesDef(p.profile.species);
     if(p.moving){
       const targetHeading=Math.atan2(mv.vx,mv.vz);
       p.heading=angLerp(p.heading,targetHeading,dt*(p.spinT>0?4.2:8));
-      const sp=(p.spinT>0?465:cfg.speed)*(p.charging?.38:(p.blastT>0?.5:1))*Math.min(1,mv.mag);
+      const sp=(p.spinT>0?cfgN('species.'+p.profile.species+'.special.speed',465,0,3000):cfg.speed)*(p.charging?.38:(p.blastT>0?.5:1))*Math.min(1,mv.mag);
       p.x=clamp(p.x+mv.vx*sp*dt,60,WORLD.w-60);
       p.y=clamp(p.y+mv.vz*sp*dt,80,WORLD.h-50);
       p.walk+=dt*7.4;
@@ -1329,8 +1975,8 @@ function hostSim(dtReal){
         if(!b.alive)continue;
         b.crushCd=(b.crushCd||0)-dt;
         if(Math.abs(b.x-p.x)<b.w*.55+38&&Math.abs(b.y-p.y)<b.d*.6+34&&b.crushCd<=0){
-          b.crushCd=.28;
-          damageBuilding(b,36,p.id);
+          b.crushCd=WORLD_CONFIG.combat.building.crushCooldownSec;
+          damageBuilding(b,WORLD_CONFIG.combat.building.crushDamage,p.id);
           if(p.id===KW.profile.id){addShake(3.5);try{SFX.crumble();}catch(e){}}
           dust(b.x,b.y,4,false,14);
         }
@@ -1343,19 +1989,19 @@ function hostSim(dtReal){
         p.jetHitCd=.2;
         const dmgMul=dmgMulForLevel(levelFromDP(p.dpLive));
         for(const b of buildingsNear(p.x,p.y,160))
-          if(b.alive&&dist2(b.x,b.y,p.x,p.y)<150*150)damageBuilding(b,44*dmgMul,p.id);
+          if(b.alive&&dist2(b.x,b.y,p.x,p.y)<150*150)damageBuilding(b,cfgN('species.'+p.profile.species+'.special.buildingDamage',44,0,100000)*dmgMul,p.id);
         for(const u of CS.army)
-          if(u.hp>0&&dist2(u.x,u.y,p.x,p.y)<145*145)damageArmy(u,74*dmgMul,p.id);
+          if(u.hp>0&&dist2(u.x,u.y,p.x,p.y)<145*145)damageArmy(u,cfgN('species.'+p.profile.species+'.special.armyDamage',74,0,100000)*dmgMul,p.id);
         for(const q of players){
           if(q.id===p.id||q.dead)continue;
           if(dist2(q.x,q.y,p.x,p.y)<150*150){
-            damagePlayer(q,66*dmgMul,p.id,p.x,p.y);
+            damagePlayer(q,cfgN('species.'+p.profile.species+'.special.damage',66,0,100000)*dmgMul,p.id,p.x,p.y);
             const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1;
             q.kx=(q.kx||0)+dx/d*340;q.ky=(q.ky||0)+dy/d*340;
           }
         }
       }
-      if(p.spinT<=0){p.spinT=0;p.stunT=Math.max(p.stunT,.95);p.roarT=.5;
+      if(p.spinT<=0){p.spinT=0;p.stunT=Math.max(p.stunT,cfgN('species.'+p.profile.species+'.special.dizzyStunSec',.95,0,10));p.roarT=.5;
         floater(p.x,320,p.y,'💫 dizzy…','#ffe082',24);}
     }
     /* charged beam: hold to charge, release to fire (Rampage) */
@@ -1393,7 +2039,7 @@ function hostSim(dtReal){
       if(p.blastT<=0){p.blastT=0;p.beamOn=false;p.beams=[];p.blastPow=0;}
     }else{p.beamOn=false;p.beams=[];}
     if(!p.charging&&p.blastT<=0&&p.enDelay<=0)
-      p.energy=Math.min(100,p.energy+15*dt); /* ~7s refill, as Rampage */
+      p.energy=Math.min(energyMax(),p.energy+WORLD_CONFIG.combat.beam.energyRegenPerSec*dt);
   }
   /* kaiju bump into each other, not through each other */
   for(let i=0;i<players.length;i++)for(let j=i+1;j<players.length;j++){
@@ -1408,19 +2054,21 @@ function hostSim(dtReal){
   }
   /* army spawning: steady pressure, jets on a timer (Rampage) */
   CS.armyT-=dt;
-  const want={tank:3+CS.players.size,heli:2+Math.ceil(CS.players.size/2)};
+  const acfg=WORLD_CONFIG.combat.army;
+  const want={tank:acfg.tank.spawnBase+CS.players.size*acfg.tank.spawnPerPlayer,
+    heli:acfg.heli.spawnBase+Math.ceil(CS.players.size/2)*acfg.heli.spawnPerTwoPlayers};
   if(CS.armyT<=0){
-    CS.armyT=2.2;
+    CS.armyT=acfg.spawnIntervalSec;
     for(const kind of['tank','heli']){
       const n=CS.army.filter(u=>u.kind===kind&&u.hp>0).length;
       if(n<want[kind]){if(kind==='tank')spawnTank();else spawnHeli();}
     }
   }
-  CS.jetT=(CS.jetT==null?5:CS.jetT)-dt;
+  CS.jetT=(CS.jetT==null?acfg.jetInitialDelaySec:CS.jetT)-dt;
   if(CS.jetT<=0){
-    CS.jetT=rnd(8,13);
+    CS.jetT=rnd(acfg.jetIntervalMinSec,acfg.jetIntervalMaxSec);
     spawnJet();
-    if(CS.players.size>=3&&Math.random()<.5)spawnJet();
+    if(CS.players.size>=acfg.extraJetPlayerThreshold&&Math.random()<acfg.extraJetChance)spawnJet();
   }
   /* army behaviour: each hunts the nearest living kaiju */
   for(let i=CS.army.length-1;i>=0;i--){
@@ -1428,7 +2076,8 @@ function hostSim(dtReal){
     if(u.hp<=0){removeArmyModel(u);CS.army.splice(i,1);continue;}
     if(u.liftT>0){
       u.liftT-=dt;
-      const t=clamp(1-u.liftT/1.38,0,1);
+      const liftTotal=cfgN('species.'+(u.liftBySpecies||'ghidorah')+'.special.durationSec',1.38,.1,10);
+      const t=clamp(1-u.liftT/liftTotal,0,1);
       const peak=Math.min(440,(u.kind==='tank'?0:u.alt)+320);
       u.liftH=t<.72?peak*(1-Math.pow(1-t/.72,3)):peak*(1-(t-.72)/.28);
       if(u.liftT<=0){
@@ -1440,8 +2089,8 @@ function hostSim(dtReal){
         try{SFX.slam();SFX.boom(false);}catch(e){}
         floater(u.x,150,u.y,'SMASH! 💥','#ffd54f',24);
         for(const b of buildingsNear(u.x,u.y,205))
-          if(b.alive&&dist2(b.x,b.y,u.x,u.y)<195*195)damageBuilding(b,82,u.liftBy);
-        damageArmy(u,92,u.liftBy);
+          if(b.alive&&dist2(b.x,b.y,u.x,u.y)<195*195)damageBuilding(b,cfgN('species.'+(u.liftBySpecies||'ghidorah')+'.special.buildingDamage',82,0,100000),u.liftBy);
+        damageArmy(u,cfgN('species.'+(u.liftBySpecies||'ghidorah')+'.special.armyDamage',92,0,100000),u.liftBy);
       }
       continue;
     }
@@ -1456,33 +2105,36 @@ function hostSim(dtReal){
     if(!target)continue;
     const dx=target.x-u.x,dy=target.y-u.y,d=Math.hypot(dx,dy)||1;
     if(u.kind==='tank'){
+      const ac=armyCfg('tank');
       u.dirX=dx/d;u.dirY=dy/d;
-      if(u.stunT<=0&&d>310){u.x+=dx/d*76*dt;u.y+=dy/d*76*dt;}
-      else if(u.stunT<=0&&d<215){u.x-=dx/d*42*dt;u.y-=dy/d*42*dt;}
+      if(u.stunT<=0&&d>ac.preferredRange){u.x+=dx/d*ac.speed*dt;u.y+=dy/d*ac.speed*dt;}
+      else if(u.stunT<=0&&d<ac.retreatRange){u.x-=dx/d*ac.retreatSpeed*dt;u.y-=dy/d*ac.retreatSpeed*dt;}
       u.fireT-=dt;
-      if(u.fireT<=0&&u.stunT<=0&&d<580){
-        u.fireT=rnd(1.7,2.7);
+      if(u.fireT<=0&&u.stunT<=0&&d<ac.range){
+        u.fireT=rnd(ac.fireIntervalMinSec,ac.fireIntervalMaxSec);
         CS.projs.push({kind:'shell',friendly:false,owner:null,targetId:target.id,
-          x:u.x+dx/d*44,y:u.y+dy/d*44,h:52,vx:dx/d*460,vy:dy/d*460,vh:64,
-          dmg:11,t:0,id:'pr'+(++CS.armySeq)});
+          x:u.x+dx/d*44,y:u.y+dy/d*44,h:52,vx:dx/d*ac.projectileSpeed,vy:dy/d*ac.projectileSpeed,vh:64,
+          dmg:ac.damage*armyStrength(),t:0,id:'pr'+(++CS.armySeq)});
         try{SFX.shoot();}catch(e){}
         burst(u.x+dx/d*44,52,u.y+dy/d*44,4,['#ffd54f','#ffffff'],130,.3,60);
       }
     }else if(u.kind==='heli'){
-      u.orbit+=dt*.55;
+      const ac=armyCfg('heli');
+      u.orbit+=dt*ac.orbitSpeed;
       u.dirX=dx/d;u.dirY=dy/d;
       if(u.stunT<=0){
-        const tx=target.x+Math.cos(u.orbit)*340,ty=target.y+Math.sin(u.orbit)*250;
+        const tx=target.x+Math.cos(u.orbit)*ac.orbitRadiusX,ty=target.y+Math.sin(u.orbit)*ac.orbitRadiusY;
         u.x+=(tx-u.x)*Math.min(1,dt*1.4);
         u.y+=(ty-u.y)*Math.min(1,dt*1.4);
-        u.alt=205+Math.sin(CS.time*2.4+u.seed)*14;
+        u.alt=ac.altitude+Math.sin(CS.time*2.4+u.seed)*14;
       }else u.alt=Math.max(120,u.alt-40*dt);
       u.fireT-=dt;
-      if(u.fireT<=0&&u.stunT<=0&&d<640){
-        u.fireT=rnd(2.2,3.4);
+      if(u.fireT<=0&&u.stunT<=0&&d<ac.range){
+        u.fireT=rnd(ac.fireIntervalMinSec,ac.fireIntervalMaxSec);
         CS.projs.push({kind:'missile',friendly:false,owner:null,home:true,
           targetId:target.id,x:u.x,y:u.y,h:u.alt-16,
-          vx:dx/d*260,vy:dy/d*260,vh:-30,dmg:15,t:0,id:'pr'+(++CS.armySeq)});
+          vx:dx/d*ac.projectileSpeed,vy:dy/d*ac.projectileSpeed,vh:-30,
+          dmg:ac.damage*armyStrength(),t:0,id:'pr'+(++CS.armySeq)});
         try{SFX.missile();}catch(e){}
       }
     }else if(u.kind==='jet'){
@@ -1491,11 +2143,12 @@ function hostSim(dtReal){
       if(u.stunT>0){u.alt-=130*dt;
         if(u.alt<26){damageArmy(u,999,null);continue;}}
       u.dirX=u.vx>0?1:-1;u.dirY=0;
+      const ac=armyCfg('jet');
       u.fireT-=dt;
-      if(u.fireT<=0&&Math.abs(u.x-target.x)<310&&u.dropped<2&&u.stunT<=0){
-        u.fireT=.45;u.dropped++;
+      if(u.fireT<=0&&Math.abs(u.x-target.x)<ac.bombRange&&u.dropped<ac.bombsPerPass&&u.stunT<=0){
+        u.fireT=ac.fireIntervalSec;u.dropped++;
         CS.projs.push({kind:'bomb',friendly:false,owner:null,targetId:target.id,
-          x:u.x,y:u.y,h:u.alt-18,vx:u.vx*.34,vy:0,vh:-10,dmg:20,t:0,
+          x:u.x,y:u.y,h:u.alt-18,vx:u.vx*.34,vy:0,vh:-10,dmg:ac.damage*armyStrength(),t:0,
           id:'pr'+(++CS.armySeq)});
         try{SFX.missile();}catch(e){}
       }
@@ -1533,10 +2186,10 @@ function hostSim(dtReal){
             damageBuilding(b,pr.dmg*(1-Math.hypot(b.x-pr.x,b.y-pr.y)/R*.45),pr.owner);
         for(const u of CS.army)
           if(u.hp>0&&dist2(u.x,u.y,pr.x,pr.y)<R*R&&Math.abs((u.alt||30)-pr.h)<190)
-            damageArmy(u,pr.dmg*.9,pr.owner);
+            damageArmy(u,pr.dmg*WORLD_CONFIG.combat.beam.armyDamageMultiplier,pr.owner);
         for(const q of players)
           if(q.id!==pr.owner&&!q.dead&&dist2(q.x,q.y,pr.x,pr.y)<(R+18)*(R+18))
-            damagePlayer(q,pr.dmg*.62,pr.owner,pr.x,pr.y);
+            damagePlayer(q,pr.dmg*WORLD_CONFIG.combat.beam.kaijuDamageMultiplier,pr.owner,pr.x,pr.y);
         CS.projs.splice(i,1);
       }
     }else if(pr.kind==='missile'&&pr.friendly){
@@ -1567,10 +2220,10 @@ function hostSim(dtReal){
           if(u.hp>0&&dist2(u.x,u.y,pr.x,pr.y)<128*128&&Math.abs((u.alt||36)-pr.h)<150)
             damageArmy(u,pr.dmg,pr.owner);
         for(const b of buildingsNear(pr.x,pr.y,148))
-          if(b.alive&&dist2(b.x,b.y,pr.x,pr.y)<138*138)damageBuilding(b,58,pr.owner);
+          if(b.alive&&dist2(b.x,b.y,pr.x,pr.y)<138*138)damageBuilding(b,pr.buildingDmg==null?58:pr.buildingDmg,pr.owner);
         for(const q of players)
           if(q.id!==pr.owner&&!q.dead&&dist2(q.x,q.y,pr.x,pr.y)<142*142)
-            damagePlayer(q,30,pr.owner,pr.x,pr.y);
+            damagePlayer(q,pr.kaijuDmg==null?30:pr.kaijuDmg,pr.owner,pr.x,pr.y);
         CS.projs.splice(i,1);
       }else if(pr.t>4.5)CS.projs.splice(i,1);
     }else if(pr.kind==='missile'&&pr.home){
@@ -1632,7 +2285,7 @@ function hostSim(dtReal){
   if(CS.snapT<=0){
     CS.snapT=.1;
     const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
-    /* dead diff only: guests already applied earlier deaths (v1.0.3) */
+    /* dead diff only: guests already applied earlier deaths  */
     const deadDiff=[];
     for(const b of CS.buildings)if(!b.alive&&!CS.deadBroadcast.has(b.id)){
       CS.deadBroadcast.add(b.id);deadDiff.push(b.id);}
@@ -1659,8 +2312,9 @@ function hostSim(dtReal){
   CS.standbyT-=dt;
   if(CS.standbyT<=0){
     CS.standbyT=3;
-    const successor=CS.joinOrder[1];
-    if(successor)CityLink.sendTo(successor,{t:'standby',state:standbyState(),
+    /* standby state to EVERY guest : whoever ends up next in
+       line — even if the successor also vanishes — can take over */
+    if(CS.players.size>1)CityLink.broadcast({t:'standby',state:standbyState(),
       joinOrder:CS.joinOrder.slice()});
   }
   CS.reportT-=dt;
@@ -1668,6 +2322,20 @@ function hostSim(dtReal){
     CS.reportT=6;
     reportCityState(CS.players.size,KW.profile.name,false);
     updateHudSub();
+    /* sweep kaiju whose player vanished without a connection
+       (crashed before/during a migration) so they do not haunt
+       the city or hold a slot forever */
+    CS.noConnSince=CS.noConnSince||{};
+    for(const p of[...CS.players.values()]){
+      if(p.id===KW.profile.id||CityLink.conns.has(p.id)){
+        delete CS.noConnSince[p.id];continue;
+      }
+      if(!CS.noConnSince[p.id])CS.noConnSince[p.id]=Date.now();
+      else if(Date.now()-CS.noConnSince[p.id]>20000){
+        delete CS.noConnSince[p.id];
+        hostRemovePlayer(p.id,'gone');
+      }
+    }
   }
 }
 
@@ -1701,6 +2369,20 @@ function renderCity(dt,t){
         u.y=lerp(u.y,u.ty,Math.min(1,dt*8));
       }
     }
+    /* During a host handover my kaiju keeps walking locally (and the
+       camera still drags) instead of freezing; the new host's first
+       snapshot gently pulls me to the authoritative position. */
+    if(CS.migrating&&!me.dead){
+      const mv=moveVector(localInput.x,localInput.y,CS.camYaw);
+      me.moving=mv.mag>.1;
+      if(me.moving){
+        me.heading=angLerp(me.heading,Math.atan2(mv.vx,mv.vz),dt*8);
+        const sp=speciesDef(me.profile.species).speed*Math.min(1,mv.mag);
+        me.x=clamp(me.x+mv.vx*sp*dt,60,WORLD.w-60);
+        me.y=clamp(me.y+mv.vz*sp*dt,80,WORLD.h-50);
+        me.tx=me.x;me.ty=me.y;me.walk+=dt*7.4;
+      }
+    }
     /* camera yaw follows my heading, as on the host */
     if(me.moving&&!me.dead)CS.camYaw=angLerp(CS.camYaw,me.heading,dt*(REDUCED?.5:1.05));
     /* stream my input vector + beam-held to the host (~15x/sec, Rampage) */
@@ -1716,12 +2398,12 @@ function renderCity(dt,t){
       if(!CS.guestCharging){CS.guestCharging=true;CS.guestChargeT=0;
         CS.guestChargeEn=me.energy;}
       CS.guestChargeT+=dt;
-      me.charge=clamp(Math.min(CS.guestChargeT/CHARGE_TIME,CS.guestChargeEn/100),0,1);
+      me.charge=clamp(Math.min(CS.guestChargeT/CHARGE_TIME,CS.guestChargeEn/energyMax()),0,1);
       if(Math.random()<dt*30){
         const ang=rnd(0,Math.PI*2),rr=rnd(105,165);
         spawnP(me.x+Math.cos(ang)*rr,rnd(50,190),me.y+Math.sin(ang)*rr,
           -Math.cos(ang)*230,rnd(-16,42),-Math.sin(ang)*230,rnd(.32,.55),
-          [KAIJU[me.profile.species].beamColor,'#ffffff','#ffd54f'][irnd(0,2)],-40,false);
+          [speciesDef(me.profile.species).beamColor,'#ffffff','#ffd54f'][irnd(0,2)],-40,false);
       }
     }else{CS.guestCharging=false;if(!me.beamOn)me.charge=0;}
   }
@@ -1730,7 +2412,7 @@ function renderCity(dt,t){
     ensurePlayerModel(p);
     const g=p.model.group;
     const lvl=levelFromDP(p.dpLive);
-    g.scale.setScalar(KAIJU[p.profile.species].scale*sizeScaleForLevel(lvl));
+    g.scale.setScalar(speciesDef(p.profile.species).scale*sizeScaleForLevel(lvl));
     g.position.set(p.x-WORLD.w/2,(p.liftH||0),p.y-WORLD.h/2);
     g.rotation.y=p.heading+((p.liftT>0||(p.liftH||0)>4)?t*6.5:0);
     if(p.dead){
@@ -1741,9 +2423,9 @@ function renderCity(dt,t){
       g.rotation.x=(p.liftH||0)>4?Math.sin(t*9)*.22:0;g.rotation.z=0;
       animateKaiju(p.model,t,p.moving,p.walk,{
         charge:p.charge||0,roarT:p.roarT||0,stompT:p.stompT||0,
-        hitT:p.hitT||0,hitDur:HIT_DUR,hitSide:p.hitSide||1,
+        hitT:p.hitT||0,hitDur:WORLD_CONFIG.combat.hit.durationSec,hitSide:p.hitSide||1,
         beamOn:!!p.beamOn||(p.charge||0)>0,
-        tuck:p.spinT>0?clamp(p.spinT/.35,0,1)*clamp((3-p.spinT)/.35,0,1):0,
+        tuck:p.spinT>0?clamp(p.spinT/.35,0,1)*clamp(((cfgN('species.'+p.profile.species+'.special.durationSec',3,.1,30))-p.spinT)/.35,0,1):0,
         spinAngle:t*11,dizzy:(p.stunT||0)>.4});
     }
     if(p.hpBar){
@@ -1803,7 +2485,7 @@ function renderCity(dt,t){
       holder.mesh.rotation.y=Math.atan2(pr.vx,pr.vy);
     if(pr.kind==='fireball')fireP(pr.x,pr.h,pr.y,2);
   });
-  /* buildings: distance culling (3x city) + shake + landmark labels.
+  /* buildings: distance culling (2x city) + shake + landmark labels.
      Far building groups are hidden so the renderer skips them whole;
      landmarks always stay visible. Radius sits inside the fog. */
   const CULL2=2500*2500;
@@ -1821,7 +2503,7 @@ function renderCity(dt,t){
       if(!b.group.matrixAutoUpdate)b.group.updateMatrix(); /* frozen static matrix */
     }
     if(b.landmark&&b.label){
-      const near=b.alive&&Math.hypot(b.x-me.x,b.y-me.y)<900;
+      const near=b.alive&&Math.hypot(b.x-me.x,b.y-me.y)<1150; /* landmark labels read from further */
       b.label.visible=near;
       if(b.hpBar){
         b.hpBar.visible=near&&b.hp<b.maxhp;
@@ -1867,16 +2549,18 @@ function updateCityHud(t){
     ' / '+me.maxhp.toLocaleString();
   /* beam energy: blue = ready, striped gold = reserved by charge */
   const charging=CS.role==='host'?me.charging:!!CS.guestCharging;
-  const pow=charging?(me.charge||0):0,reserved=pow*100;
+  const pow=charging?(me.charge||0):0,reserved=pow*energyMax();
+  const energyPct=clamp(me.energy/energyMax()*100,0,100);
+  const reservedPct=clamp(reserved/energyMax()*100,0,100);
   const enfill=$('enfill');
-  enfill.style.width=Math.max(0,me.energy-reserved)+'%';
-  enfill.classList.toggle('full',me.energy>=99.5&&!charging);
+  enfill.style.width=Math.max(0,energyPct-reservedPct)+'%';
+  enfill.classList.toggle('full',me.energy>=energyMax()-.5&&!charging);
   const cf=$('chargefill');
-  cf.style.left=Math.max(0,me.energy-reserved)+'%';
-  cf.style.width=reserved+'%';
+  cf.style.left=Math.max(0,energyPct-reservedPct)+'%';
+  cf.style.width=reservedPct+'%';
   $('chargeLabel').textContent=charging
     ?('⚡ '+TIER_LABEL[chargeTier(pow)])
-    :(me.energy<BEAM_MIN_COST?'charging…':me.energy>=99.5?'FULL!':'');
+    :(me.energy<BEAM_MIN_COST?'charging…':me.energy>=energyMax()-.5?'FULL!':'');
   const bb=$('btnBeam');
   bb.classList.toggle('charging',charging);
   bb.classList.toggle('empty',!charging&&me.energy<BEAM_MIN_COST);
@@ -1886,16 +2570,16 @@ function updateCityHud(t){
     if(CS.role==='host')return clamp((me.cds[key]||0)/total*100,0,100);
     return clamp(((CS.localCds[key]||0)-now)/total*100,0,100);
   };
-  document.querySelector('#btnStomp .cd').style.height=cdOf('stomp',STOMP_CD)+'%';
-  document.querySelector('#btnHit .cd').style.height=cdOf('hit',HIT_CD)+'%';
+  document.querySelector('#btnStomp .cd').style.height=cdOf('stomp',cooldownFor(KW.profile.species,'stomp'))+'%';
+  document.querySelector('#btnHit .cd').style.height=cdOf('hit',cooldownFor(KW.profile.species,'hit'))+'%';
   document.querySelector('#btnRoar .cd').style.height=
-    cdOf('special',KAIJU[KW.profile.species].specialCd)+'%';
+    cdOf('special',speciesDef(KW.profile.species).specialCd)+'%';
   document.querySelector('#btnBeam .cd').style.height=
-    (100-Math.max(0,me.energy-reserved))+'%';
+    (100-Math.max(0,energyPct-reservedPct))+'%';
   if(CS.hintUntil&&performance.now()>CS.hintUntil){
     $('chargeHint').classList.add('gone');CS.hintUntil=0;
   }
-  /* edge-leave state + compass to nearest edge (v1.0.3) */
+  /* edge-leave state + compass to nearest edge  */
   CS.hudTick=(CS.hudTick||0)+1;
   if(CS.hudTick%5===0){
     const atEdge=atCityEdge(me.x,me.y);
@@ -1945,17 +2629,17 @@ function doAction(action){
   if(CS.role!=='host'){
     const now=performance.now()/1000,me=CS.me;
     if(action.k==='hit'&&(CS.localCds.hit||0)<=now){
-      CS.localCds.hit=now+HIT_CD;
-      me.hitT=HIT_DUR;me.hitSide=-(me.hitSide||1);
+      CS.localCds.hit=now+cooldownFor(me.profile.species,'hit');
+      me.hitT=WORLD_CONFIG.combat.hit.durationSec;me.hitSide=-(me.hitSide||1);
       slashFx(me.x,me.y,me.heading,me.profile.species,false);
       try{SFX.melee(me.profile.species,false);}catch(e){}
     }else if(action.k==='stomp'&&(CS.localCds.stomp||0)<=now){
-      CS.localCds.stomp=now+STOMP_CD;
+      CS.localCds.stomp=now+cooldownFor(me.profile.species,'stomp');
       me.stompT=me.profile.species==='gamera'?.45:.32;
       stompImpact({x:me.x,y:me.y,kind:me.profile.species},
         me.profile.species==='gamera'?1.28:1);
     }else if(action.k==='special'){
-      CS.localCds.special=now+KAIJU[KW.profile.species].specialCd;
+      CS.localCds.special=now+speciesDef(KW.profile.species).specialCd;
       me.roarT=.85;
     }
   }
@@ -2044,11 +2728,24 @@ function bindInput(){
   mapBox.addEventListener('pointerup',globeDragEnd);
   mapBox.addEventListener('pointercancel',globeDragEnd);
   mapBox.addEventListener('contextmenu',e=>e.preventDefault());
+  const netRetry=$('btn-net-retry');
+  if(netRetry){
+    netRetry.addEventListener('pointerdown',e=>e.stopPropagation());
+    netRetry.addEventListener('click',e=>{
+      e.stopPropagation();initAudio();Presence.retryNow();syncWorld();
+      try{SFX.tick();}catch(err){}
+    });
+  }
   $('btn-enter').addEventListener('click',()=>{
     initAudio();
     if(KW.selectedCity)enterCity(KW.selectedCity);
   });
   $('btn-leave').addEventListener('click',()=>leaveCity(false));
+  const migHome=$('btn-migration-home');
+  if(migHome)migHome.addEventListener('click',()=>{
+    const f=$('migration-fail');if(f)f.hidden=true;
+    leaveCity(true); /* bypass the edge rule: the city is unreachable */
+  });
   bindHold('btnStomp',()=>doAction({k:'stomp'}));
   bindHold('btnHit',()=>doAction({k:'hit'}));
   bindHold('btnRoar',()=>doAction({k:'special'}));
@@ -2058,6 +2755,8 @@ function bindInput(){
   },()=>{beamHeld=false;});
   addEventListener('keydown',e=>{
     if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))return;
+    /* let arrow/space keys scroll the expanded explanation box */
+    if(e.target&&e.target.closest&&e.target.closest('.about-body'))return;
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))
       e.preventDefault();
     keys[e.key.toLowerCase()]=true;
@@ -2119,15 +2818,19 @@ function loop(now){
     renderWorldGlobe($('map-box'),dt,t);
     projectPins();
     worldTickT-=dt;
-    if(worldTickT<=0){worldTickT=1;refreshPinsAndCities();}
+    if(worldTickT<=0){worldTickT=1;refreshPinsAndCities();refreshMyHp();}
     presencePosT-=dt;
     if(presencePosT<=0){presencePosT=4;Presence.update();}
   }else if(KW.screen==='city'&&CS){
     renderCity(dt,t);
+  }else if(KW.screen==='start'){
+    worldTickT-=dt;
+    if(worldTickT<=0){worldTickT=5;renderKaijuList();} /* HP regen tick */
   }
 }
 buildStartup();
 bindInput();
+loadWorldConfig();
 requestAnimationFrame(loop);
 /* service worker: only in the flat GitHub package layout (sw.js beside index) */
 if('serviceWorker' in navigator&&document.querySelector('link[href^="style.css"]')){
@@ -2149,8 +2852,22 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   getCS:()=>CS,enterCity,leaveCity,addDP,hostAction,hostHit,moveVector,
   spawnTank,spawnHeli,spawnJet,maxHpFor,localInput,atCityEdge,nearestEdge,
   buildingsNear,WORLD,EDGE_BAND,KAIJU,CITIES,buildWorldData,citySeed,
-  setBeamHeld:v=>{beamHeld=!!v;},HIT_DMG,HIT_CD,HIT_BUILD_DMG,KW_VERSION,
-  MAX_CITY_PLAYERS,Globe,globeFaceCity,cityOccupants,projectPins,selectCity,
+  setBeamHeld:v=>{beamHeld=!!v;},
+  get HIT_DMG(){return WORLD_CONFIG.combat.hit.damage;},
+  get HIT_CD(){return WORLD_CONFIG.combat.hit.cooldownSec;},
+  get HIT_BUILD_DMG(){return WORLD_CONFIG.combat.hit.buildingDamage;},
+  KW_VERSION,
+  get MAX_CITY_PLAYERS(){return MAX_CITY_PLAYERS;},
+  Globe,globeFaceCity,cityOccupants,projectPins,selectCity,
   continueFromTitle,miniKaijuIcon,refreshPinsAndCities,refreshRoster,hostAddGuest,
-  alertCityFull,CITY_LATLON,
-  setRosterForTest:r=>{KW.roster=r;refreshRoster();refreshPinsAndCities();}};
+  alertCityFull,CITY_LATLON,CITY_SCALE,standbyState,becomeCityHost,guestRejoined,hostRemovePlayer,
+  setRosterForTest:r=>{KW.roster=r;refreshRoster();refreshPinsAndCities();},
+  WorldAPI,loadKaijuList,renderKaijuList,syncSelection,backToSelection,hpPctNow,setHpPct,hpHintText,refreshMyHp,
+  applyServerWorld,updateNetStatus,ledgerDP,flushProgress,loadDevice,
+  get MAX_KAIJU(){return MAX_KAIJU;},
+  applyWorldConfig,loadWorldConfig,refreshConfigUI,refreshLiveopsBanner,
+  speciesDef,cityDef,colourById,getConfig:()=>WORLD_CONFIG,
+  getConfigMeta:()=>CONFIG_META,featureEnabled,liveopsBlockReason,
+  get SPECIES_ORDER(){return SPECIES_ORDER;},
+  get CITY_KEYS_LIVE(){return CITY_KEYS;},
+  get COLOUR_ORDER(){return COLOUR_ORDER;}};

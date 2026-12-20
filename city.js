@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.3 — city.js: city textures + labels */
+/* Kaiju World v1.2.0 — city.js: city textures + labels */
 "use strict";
 /* ============ CITY SCENE ============ */
 let worldGroup=null,sceneAnims=[],kaijuModel=null,previewPos=null,sceneCityKey=null;
@@ -35,14 +35,14 @@ function facadeTexture(color){
   tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
   facadeCache[color]=tex;return tex;
 }
-/* one shared material per facade colour (v1.0.3: ~2000 buildings) */
+/* one shared material per facade colour (v1.1.1: ~600-1000 buildings) */
 function facadeMaterial(color){
   if(!facadeMatCache[color])
     facadeMatCache[color]=new THREE.MeshStandardMaterial({map:facadeTexture(color),roughness:.78});
   return facadeMatCache[color];
 }
 function groundTexture(cityKey){
-  const city=CITIES[cityKey],S=.34; /* v1.0.3: 3x map, canvas stays ~2650px */
+  const city=cityDef(cityKey),S=.5; /* v1.1.1: 2x map, canvas stays ~2600px */
   const c=document.createElement('canvas');c.width=WORLD.w*S;c.height=WORLD.h*S;
   const g=c.getContext('2d');g.scale(S,S);
   g.lineJoin='round';g.lineCap='round';
@@ -160,11 +160,11 @@ function labelSprite(text){
   g.fillStyle='rgba(20,12,44,.82)';
   g.beginPath();g.roundRect(6,14,500,68,34);g.fill();
   g.strokeStyle='#ffd23f';g.lineWidth=5;g.beginPath();g.roundRect(6,14,500,68,34);g.stroke();
-  g.font='900 40px sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.font='900 42px sans-serif';g.textAlign='center';g.textBaseline='middle';
   g.fillStyle='#ffe082';g.fillText('⭐ '+text,256,50);
   const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));
-  sp.scale.set(300,56,1);return sp;
+  sp.scale.set(352,66,1);return sp; /* v1.1.1: bigger landmark name labels */
 }
 /* Floating HP bar as ONE billboarded group (v1.6.2 fix).
    The old bar was two separate Sprites: the black backing sat at the
@@ -230,7 +230,7 @@ function restoreBuildingVisual(b){
   if(b.timerSp)b.timerSp.visible=false;
 }
 
-/* v1.0.3: EXIT signs on the city edge band — kaiju can only leave
+/* v1.1.1: EXIT signs on the city edge band — kaiju can only leave
    the city from the edge of the map. */
 function exitSprite(){
   const c=document.createElement('canvas');c.width=512;c.height=112;

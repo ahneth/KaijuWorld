@@ -9,8 +9,8 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"/>
 <link rel="apple-touch-icon" href="apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.0.3"/>
-<link rel="stylesheet" href="style.css?v=1.0.3"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.2.0"/>
+<link rel="stylesheet" href="style.css?v=1.2.0"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
@@ -20,27 +20,30 @@
   <div class="title-head">
     <h1 class="logo title-logo">KAIJU <span>WORLD</span></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍🦖</p>
-    <div class="ver">v1.0.3</div>
+    <div class="ver">v1.2.0</div>
   </div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
-<!-- ============ STARTUP: create / continue ============ -->
+<!-- ============ KAIJU SELECTION (config-driven species/colours) ============ -->
 <section id="screen-start" class="screen" hidden>
   <div class="start-wrap">
     <h1 class="logo">KAIJU <span>WORLD</span></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍🦖</p>
-    <div id="continue-box" class="continue-box" hidden>
-      <div class="continue-info">
-        <div id="continue-emoji" class="continue-emoji">🦖</div>
-        <div>
-          <div id="continue-name" class="continue-name">Kaiju</div>
-          <div id="continue-meta" class="continue-meta">Level 1 · 0 DP</div>
-        </div>
-      </div>
-      <button id="btn-continue" class="big-btn primary" type="button">▶ CONTINUE</button>
+    <div id="select-status" class="select-status">Finding world… 🌍</div>
+    <div id="liveops-banner" class="liveops-banner" hidden></div>
+    <div class="select-head">
+      <span id="select-title">Choose your kaiju</span>
+      <span id="select-count" class="select-count"></span>
     </div>
-    <div class="create-box">
+    <div id="kaiju-list" class="kaiju-list" role="list" aria-label="Your kaiju on this phone"></div>
+    <div id="kaiju-empty" class="kaiju-empty" hidden>
+      <div class="kaiju-empty-egg">🥚</div>
+      <div class="kaiju-empty-title">No kaiju on this phone yet!</div>
+      <div class="kaiju-empty-sub">Create your first kaiju below. It lives on this phone — look after it!</div>
+    </div>
+    <button id="btn-new-kaiju" class="big-btn create" type="button">🥚 CREATE NEW KAIJU</button>
+    <div id="create-box" class="create-box" hidden>
       <div class="create-title" id="create-title">✨ Create your kaiju</div>
       <label class="field-label" for="input-name">Kaiju name</label>
       <input id="input-name" type="text" maxlength="16" placeholder="e.g. GODZZZ" autocomplete="off"/>
@@ -49,11 +52,26 @@
       <div class="field-label">Pick a colour <span id="colour-name" class="colour-name"></span></div>
       <div id="colour-grid" class="colour-grid" role="radiogroup" aria-label="Kaiju colour"></div>
       <button id="btn-create" class="big-btn create" type="button">🥚 CREATE &amp; PLAY</button>
-      <p id="create-warn" class="create-warn" hidden>⚠️ Creating a new kaiju replaces your saved kaiju and its DP!</p>
+      <button id="btn-create-cancel" class="ghost-btn" type="button">Cancel</button>
+      <p id="create-warn" class="create-warn" hidden></p>
     </div>
-    <div class="ver">v1.0.3</div>
+    <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
+    📱 = this phone only. Species, colours and limits come from the world's flexible
+    JSON config — new kaiju and cities can appear without a Worker code change.</p>
+    <div class="ver">v1.2.0</div>
   </div>
 </section>
+
+<!-- delete confirmation -->
+<div id="delete-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="delete-title">
+  <div class="modal-box">
+    <div id="delete-emoji" class="modal-emoji">🦖</div>
+    <div id="delete-title" class="modal-title">Delete this kaiju?</div>
+    <p id="delete-sub" class="modal-sub"></p>
+    <button id="btn-delete-yes" class="big-btn danger" type="button">🗑️ YES, DELETE FOREVER</button>
+    <button id="btn-delete-no" class="ghost-btn" type="button">Keep my kaiju</button>
+  </div>
+</div>
 
 <!-- ============ WORLD GLOBE ============ -->
 <section id="screen-world" class="screen" hidden>
@@ -62,6 +80,7 @@
       <div id="map-box" class="map-box" aria-label="3D globe — drag to spin, tap a city pin">
         <div id="pin-layer"></div>
         <div id="net-status" class="net-status">Connecting…</div>
+        <button id="btn-net-retry" class="net-retry" type="button" hidden>↻ RETRY JOIN</button>
         <div id="spin-hint" class="spin-hint">↔ Drag to spin</div>
       </div>
       <div id="city-card" class="city-card">
@@ -84,7 +103,9 @@
         <div class="my-info">
           <div class="my-name-row"><span id="my-name">Kaiju</span><span id="my-level" class="level-badge">Lv 1</span></div>
           <div class="dp-bar"><div id="my-dp-fill" class="dp-fill"></div><span id="my-dp-text" class="dp-text">0 DP</span></div>
+          <div class="hp-row"><div class="hp-bar"><div id="my-hp-fill" class="hp-fill"></div></div><span id="my-hp-text" class="hp-text">❤️ 100% HP</span></div>
         </div>
+        <button id="btn-switch-kaiju" class="switch-btn" type="button" aria-label="Back to kaiju selection">⇄ Kaiju</button>
         <button id="btn-sound" class="icon-btn" type="button" aria-label="Sound on or off">🔊</button>
       </div>
       <div class="tabs" role="tablist">
@@ -97,26 +118,62 @@
       <div id="tab-players" class="tab-page" hidden></div>
       <details class="about">
         <summary>How Kaiju World works</summary>
+        <div class="about-body" tabindex="0" aria-label="How Kaiju World works — scroll for more">
         <p>Smash buildings, landmarks and army units to earn <b>Destruction Points (DP)</b>.
         DP levels your kaiju up — each level needs much more DP than the last. Your kaiju grows
         <b>0.5% bigger per level</b>, up to <b>Level 200 MAX</b> (about double size!).</p>
-        <p>If another kaiju kills you, you lose <b>20% of your DP</b> and the killer gains it. You might even drop levels!</p>
+        <p>If another kaiju kills you, you lose <b>20% of your DP</b> and the killer gains it. You might even drop levels!
+        A defeated kaiju revives on the globe at <b>50% HP</b>. HP is <b>kept when you leave a city</b> —
+        leave at 37%, arrive on the globe at 37% — and regenerates on the globe at
+        <b>+10% per minute</b> (50% → 100% in 5 minutes, even while the app is closed).
+        Entering a city before you are full means starting at your current HP, so rest up or risk it!</p>
         <p>In a city: <b>👣 STOMP</b> crushes buildings and landmarks but only tickles kaiju.
         <b>👊 HIT</b> is the opposite — big damage to kaiju, and it can swat jets and helicopters out of the sky,
         but barely scratches buildings. Tap <b>🔥 BEAM</b> for a quick blast, hold to charge.
         Buttons sit in a tilted diamond: <b>BEAM top, HIT left, ROAR right, STOMP bottom</b>.</p>
-        <p>Cities are <b>huge</b> now and buildings and landmarks are much tougher — a normal building
+        <p>Cities are <b>2× wider and 2× longer</b> than the original map (we tried 3× — too big, hehe)
+        and buildings and landmarks are much tougher — a normal building
         takes <b>2 stomps</b>, and a landmark is a big project worth <b>300 DP</b>. You can only
         <b>leave a city at its glowing green edge</b> — follow the edge compass at the top of the screen.</p>
         <p><b>Drag the globe</b> to spin it and tap a city pin. Mini kaiju icons on a pin show
         <b>who is inside that city</b> right now — their species and colour! Each city holds
         <b>max 4 kaiju</b> for now.</p>
-        <p>The first player into a city is its <b>host</b>. If the host leaves, the next player becomes host.
+        <p><b>The permanent world:</b> a tiny Cloudflare server remembers kaiju, DP, city damage
+        and the <b>all-time leaderboard</b>, so the world keeps living even when everybody goes
+        offline — cities keep rebuilding while nobody watches. Watch the status pill:
+        <b>“🌍 Permanent world”</b> means you are in it. If the server cannot be reached, the pill
+        says <b>“Offline world (peer mode)”</b> and the game still works player-to-player with
+        built-in defaults.</p>
+        <p><b>Flexible world config (new in v1.2.0):</b> species, cities, colours, DP,
+        combat, army, recovery, announcements, maintenance and feature switches live in one
+        nested <b>JSON document</b> in the database — like markup, not fixed columns. Adding a
+        species or city later only edits that document; the Worker code does not change.
+        A brand-new species gets a generic winged model in your colour, and a brand-new city
+        gets a generated layout with landmarks, until custom art is added. Announcements and
+        maintenance messages appear on the selection screen and globe.</p>
+        <p><b>Version note:</b> v1.2.0 can still meet v1.1.x players for the original
+        species/cities. Before switching on a config-only species or city for everyone, the
+        world owner should raise <b>minimumGameVersion</b> to <b>1.2.0</b> in the config so
+        older games are asked to update instead of meeting a kaiju they cannot draw.</p>
+        <p><b>Your kaiju live on this phone</b> (config limit, 6 by default). Tap the title to reach the
+        <b>kaiju selection screen</b>: tap a card to play, <b>CREATE NEW</b> for another kaiju,
+        🗑️ to delete one forever (it also leaves the leaderboard). On the globe,
+        <b>⇄ Kaiju</b> takes you back to selection. Lose the phone = lose the kaiju, so look
+        after them! The permanent world started <b>fresh</b>: cities at 100%, leaderboard empty,
+        old DP did not carry over.</p>
+        <p><b>Landmarks tower over the city</b> now, with a golden ring at their base and a
+        ⭐ name label — skyscraper landmarks are taller than every normal tower. Smash one for
+        <b>300 DP</b>!</p>
+        <p>The first player into a city is its <b>host</b>. If the host leaves, dies or disconnects,
+        the next player becomes host automatically — you will see a
+        <b>“Host left — reconnecting…”</b> pill for a few seconds while the crown passes over,
+        then a <b>👑 new host</b> message and you can keep stomping.
         Cities only rebuild while <b>empty</b>: full repairs take 30 minutes. The green bar shows how much of the city is standing.</p>
-        <p>Your kaiju is saved on this device. The leaderboard shows players who are online now.
-        If nobody is online, the world starts fresh next time (your device remembers city damage).
-        A forever leaderboard would need a small server one day — v1.0.3 has no server at all, players connect directly to each other.</p>
-        <p class="ver-line">Kaiju World v1.0.3</p>
+        <p>Anyone with the game link can join — no account, no password. City fighting itself
+        still travels directly between players' phones; the server is only the world's memory
+        and phone book (who is online, who hosts each city).</p>
+        <p class="ver-line">Kaiju World v1.2.0</p>
+        </div>
       </details>
     </aside>
   </div>
@@ -141,6 +198,12 @@
   <div id="hud-players" class="hud-players"></div>
   <div id="edge-compass" class="edge-compass" hidden></div>
   <div id="toast" class="toast" hidden></div>
+  <div id="migrating-pill" class="migrating-pill" hidden>👑 Host left — reconnecting…</div>
+  <div id="migration-fail" class="migration-fail" hidden>
+    <div class="migration-fail-title">😖 Lost the city host</div>
+    <div class="migration-fail-sub">Nobody could take over the city. Your DP is safe.</div>
+    <button id="btn-migration-home" class="big-btn primary" type="button">🌍 RETURN TO GLOBE</button>
+  </div>
   <div id="big-banner" class="big-banner" hidden></div>
   <div id="chargeHint" class="gone">👉 Tap BEAM = quick blast · HOLD = charge Lv3!</div>
   <div id="stick"><div id="nub"></div></div>
@@ -154,20 +217,21 @@
 
 <div id="loading" class="loading" hidden><div class="loading-box"><div class="loading-emoji">🦖</div><div id="loading-text">Loading…</div></div></div>
 
-<script src="three.min.js?v=1.0.3"></script>
-<script src="peerjs.min.js?v=1.0.3"></script>
-<script src="utils.js?v=1.0.3"></script>
-<script src="data.js?v=1.0.3"></script>
-<script src="profile.js?v=1.0.3"></script>
-<script src="scene-setup.js?v=1.0.3"></script>
-<script src="city.js?v=1.0.3"></script>
-<script src="landmarks.js?v=1.0.3"></script>
-<script src="kaiju.js?v=1.0.3"></script>
-<script src="army.js?v=1.0.3"></script>
-<script src="effects.js?v=1.0.3"></script>
-<script src="audio.js?v=1.0.3"></script>
-<script src="world.js?v=1.0.3"></script>
-<script src="net.js?v=1.0.3"></script>
-<script src="app.js?v=1.0.3"></script>
+<script src="three.min.js?v=1.2.0"></script>
+<script src="peerjs.min.js?v=1.2.0"></script>
+<script src="utils.js?v=1.2.0"></script>
+<script src="data.js?v=1.2.0"></script>
+<script src="profile.js?v=1.2.0"></script>
+<script src="scene-setup.js?v=1.2.0"></script>
+<script src="city.js?v=1.2.0"></script>
+<script src="landmarks.js?v=1.2.0"></script>
+<script src="kaiju.js?v=1.2.0"></script>
+<script src="army.js?v=1.2.0"></script>
+<script src="effects.js?v=1.2.0"></script>
+<script src="audio.js?v=1.2.0"></script>
+<script src="world.js?v=1.2.0"></script>
+<script src="world-config.js?v=1.2.0"></script>
+<script src="net.js?v=1.2.0"></script>
+<script src="app.js?v=1.2.0"></script>
 </body>
 </html>

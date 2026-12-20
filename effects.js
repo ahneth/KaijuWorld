@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.3 — effects.js: particles, beams, explosions */
+/* Kaiju World v1.2.0 — effects.js: particles, beams, explosions */
 "use strict";
 /* ============ PARTICLES / FLOATERS / BEAMS ============ */
 const PMAX=2800;
@@ -117,7 +117,7 @@ function renderBeams(beams,t){
   let idx=0;
   const flick=.78+Math.random()*.45;
   for(const bm of beams){
-    const cfg=KAIJU[bm.kind||selKaiju];
+    const cfg=speciesDef(bm.kind||selKaiju);
     const pow=bm.pow||0;
     if(bm.kind==='ghidorah'){
       // jagged lightning chain, thicker when charged
@@ -141,7 +141,7 @@ function renderBeams(beams,t){
   for(let i=idx;i<beamMeshes.length;i++)beamMeshes[i].visible=false;
   if(beams.length){
     const b0=beams.find(b=>b.main&&b.kind===selKaiju)||beams.find(b=>b.main)||beams[0];
-    const cfg0=KAIJU[b0.kind||selKaiju];
+    const cfg0=speciesDef(b0.kind||selKaiju);
     impactGlow.visible=true;
     impactGlow.position.set(b0.x2-WORLD.w/2,b0.h2,b0.z2-WORLD.h/2);
     const s=150*(cfg0.beamScale||1)*(1+(b0.pow||0)*1.3)*flick;impactGlow.scale.set(s,s,1);
@@ -305,7 +305,7 @@ function clearStompFx(){
    local kaiju; Gamera's belly-flop is the biggest. */
 function stompImpact(a,scale){
   if(!a)return;
-  const cfg=KAIJU[a.kind]||{stompR:150};
+  const cfg=speciesDef(a.kind);
   const big=a.kind==='gamera',s=scale||1;
   const R=(cfg.stompR+(big?98:58))*s;
   spawnRing(a.x,4,a.y,R,big?'#ff8a3c':'#ffb450',false);

@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.3 — landmarks.js: landmark models */
+/* Kaiju World v1.2.0 — landmarks.js: landmark models */
 "use strict";
 function beacon(parent,x,y,z,color){
   const m=sph(parent,color,x,y,z,7);
@@ -582,6 +582,66 @@ function buildLandmarkTop(g,b){
       cyl(g,'#b0bec5',-72,112,34,17,17,20,0,0,0,16,.55,.3);    /* water tower */
       cone(g,'#78909c',-72,128,34,19,14,0,0,0,16,.6);
       break;}
+    default:{ /* generic landmark for config-created cities */
+      const accent=b.color||'#ffd23f';
+      box(g,'#8d99ae',0,10,0,124,20,104);
+      if(b.type==='genericWheel'){
+        const wheel=new THREE.Group();wheel.position.set(0,168,0);g.add(wheel);
+        const rim=add(wheel,new THREE.TorusGeometry(118,7,10,44),mat(accent,.45,.25),0,0,0);
+        rim.castShadow=false;
+        for(let i=0;i<8;i++){
+          const a=i/8*Math.PI*2;
+          beam(wheel,'#eceff1',0,0,0,Math.cos(a)*112,Math.sin(a)*112,0,3.4,.45,.3);
+          const cab=sph(wheel,i%2?'#ffffff':accent,Math.cos(a)*118,Math.sin(a)*118,8,17,14,14,.4);
+          cab.castShadow=false;
+        }
+        sph(wheel,'#37474f',0,0,8,18,18,14,.45);
+        beam(g,'#78909c',-58,18,0,0,168,0,7,.5,.3);
+        beam(g,'#78909c',58,18,0,0,168,0,7,.5,.3);
+        sceneAnims.push(t=>{wheel.rotation.z=t*.16;});
+      }else if(b.type==='genericCastle'){
+        box(g,'#d8cfb8',0,82,0,118,144,92);
+        for(const sx of[-1,1])for(const sz of[-1,1]){
+          cyl(g,'#cbbfa5',sx*52,112,sz*40,24,28,204,0,0,0,14,.65);
+          cone(g,accent,sx*52,242,sz*40,34,62,0,0,0,14,.55);
+        }
+        box(g,'#5d4037',0,48,48,38,76,6);
+        for(const dx of[-34,0,34])box(g,'#fff59d',dx,112,48,17,24,5);
+        cone(g,accent,0,196,0,58,82,0,Math.PI/4,0,4,.55);
+        beacon(g,0,246,0,'#ffd54f');
+      }else if(b.type==='genericPyramid'){
+        const pyr=cone(g,'#e8dcc0',0,132,0,128,244,0,Math.PI/4,0,4,.72);
+        pyr.scale.z=.82;
+        box(g,accent,0,18,58,52,36,18);
+        beacon(g,0,266,0,'#ffd54f');
+      }else if(b.type==='genericStadium'){
+        const bowl=cyl(g,'#eceff1',0,62,0,104,82,104,0,0,0,28,.55);
+        bowl.scale.z=.76;
+        const roof=add(g,new THREE.TorusGeometry(98,10,10,40),mat(accent,.5),0,118,0,Math.PI/2,0,0);
+        roof.scale.y=.76;
+        const field=cyl(g,'#57a773',0,112,0,78,78,8,0,0,0,28,.8);
+        field.scale.z=.72;
+        for(const sx of[-1,1]){
+          cyl(g,'#78909c',sx*92,150,-42,5,7,150,0,0,0,10,.5,.3);
+          box(g,'#fff59d',sx*92,232,-42,42,24,8);
+        }
+      }else if(b.type==='genericMonument'){
+        cyl(g,'#ece5d8',0,18,0,58,72,36,0,0,0,20,.65);
+        cyl(g,accent,0,154,0,17,34,238,0,0,0,18,.5);
+        const orb=sph(g,'#fff59d',0,292,0,30,30,30,.35);
+        orb.material=mat('#fff59d',.35,0,{emissive:new THREE.Color('#ffd54f'),
+          emissiveIntensity:1.4});
+        sceneAnims.push(t=>{orb.material.emissiveIntensity=1+Math.abs(Math.sin(t*2.2))*.9;});
+      }else{ /* genericTower and any future landmark type */
+        const tower=add(g,BOX,facadeMaterial(accent),0,150,0,0,0,0,92,280,78);
+        tower.castShadow=true;
+        box(g,shadeHex(accent,1.2),0,296,0,104,14,90);
+        cyl(g,'#eceff1',0,330,0,3,7,62,0,0,0,10,.4,.4);
+        beacon(g,0,366,0,'#ff5252');
+        sph(g,'#ffffff',-24,238,42,10,10,5,.4);
+        sph(g,'#ffffff',24,238,42,10,10,5,.4);
+      }
+      break;}
   }
 }
 /* Landmark heights: baseH is the reference height each landmark model is
@@ -590,10 +650,13 @@ function buildLandmarkTop(g,b){
    landmark model is a full body from the ground up, so putting a base tower
    under it swallows the model and leaves it looking stuck in the ground.
    Skytree's model is built around its full height, so baseH must not be 0. */
-const LM_TOP={liberty:112,empire:112,chrysler:112,wtc:143,icc:143,ifc:112,boc:112,tower:150,skytree:245};
+/* Skyscraper landmarks raised so every one towers over the
+   tallest normal building (capped at 248): Empire 358, Chrysler 339,
+   WTC 369, Tokyo Tower 326, Skytree 369, IFC 315, BOC 325, ICC 335. */
+const LM_TOP={liberty:112,empire:190,chrysler:205,wtc:205,icc:255,ifc:235,boc:215,tower:250,skytree:285};
 /* new-city models are full bodies from the ground: baseH stays 0 for them */
-const LM_LABEL_Y={liberty:212,empire:308,chrysler:276,wtc:338,icc:254,ifc:222,boc:252,tower:258,
-  skytree:362,torii:176,castle:224,fuji:224,peak:248,buddha:242,bridge:206,ferry:198,times:198,shibuya:198,
+const LM_LABEL_Y={liberty:212,empire:390,chrysler:371,wtc:401,icc:367,ifc:347,boc:357,tower:358,
+  skytree:401,torii:176,castle:224,fuji:224,peak:248,buddha:242,bridge:206,ferry:198,times:198,shibuya:198,
   eiffel:352,arc:208,notredame:244,louvre:196,sacre:306,pantheon:286,
   bigben:342,towerbridge:262,londoneye:312,stpauls:308,buckingham:222,shard:352,towerlondon:246,
   goldengate:258,transamerica:352,coit:252,painted:184,lombard:176,ferrybldg:282,salesforce:346,alcatraz:206};
@@ -633,7 +696,7 @@ function buildBuildingMesh(b){
   // rubble (shown on collapse)
   const rubble=new THREE.Group();rubble.visible=false;
   const cols=['#9e9e9e','#757575',shadeHex(b.color,.72),'#bcaaa4'];
-  for(let i=0;i<6;i++){ /* v1.0.3: fewer rubble rocks, ~2000 buildings */
+  for(let i=0;i<6;i++){ /* Fewer rubble rocks, ~600-1000 buildings */
     const a=b.seed+i*2.4;
     const rs=rnd(11,22);
     const rock=add(rubble,RUBBLE_GEO,mat(cols[i%4],.9),
@@ -642,19 +705,32 @@ function buildBuildingMesh(b){
   }
   g.add(rubble);b.rubble=rubble;b.group=g;
   if(b.landmark){
+    /* Pulsing golden ring at the base — landmarks read as
+       special targets from far away (hidden with the model on collapse) */
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(98,4.5,8,44),
+      new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.75,depthWrite:false}));
+    ring.rotation.x=Math.PI/2;ring.position.y=7;ring.renderOrder=3;g.add(ring);
+    const glowDisc=new THREE.Mesh(new THREE.CircleGeometry(98,36),
+      new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.10,depthWrite:false}));
+    glowDisc.rotation.x=-Math.PI/2;glowDisc.position.y=5;glowDisc.renderOrder=2;g.add(glowDisc);
+    sceneAnims.push(t=>{
+      const u=.62+Math.sin(t*2.8+(b.seed||0))*.22;
+      ring.material.opacity=u;glowDisc.material.opacity=.07+Math.sin(t*2.8+(b.seed||0))*.035;
+      const rs=1+Math.sin(t*2.8+(b.seed||0))*.035;ring.scale.set(rs,rs,1);
+    });
     const sp=labelSprite(b.name);
     const ly=LM_LABEL_Y[b.type]||b.h+86;
     sp.position.set(0,ly,0);sp.visible=false;g.add(sp);b.label=sp;
     /* floating HP bar (battle modes) under the name label: one
        billboarded group, fill coplanar with the black backing */
-    const barG=makeHpBar(170,17,164,11,.78);
-    barG.position.y=ly-42;barG.visible=false;
+    const barG=makeHpBar(196,19,189,12,.82);
+    barG.position.y=ly-46;barG.visible=false;
     const starC=document.createElement('canvas');starC.width=starC.height=96;
     const sg2=starC.getContext('2d');sg2.font='72px sans-serif';sg2.textAlign='center';sg2.fillText('⭐',48,74);
     const starTex=new THREE.CanvasTexture(starC);starTex.colorSpace=THREE.SRGBColorSpace;
     const star=new THREE.Mesh(new THREE.PlaneGeometry(34,34),
       new THREE.MeshBasicMaterial({map:starTex,transparent:true,depthWrite:false}));
-    star.position.set(-104,0,.7);star.renderOrder=21;barG.add(star);
+    star.position.set(-120,0,.7);star.renderOrder=21;barG.add(star);
     g.add(barG);b.hpBar=barG;b.hpBarFg=barG.userData.fg;
     /* respawn countdown shown over the rubble in battle modes */
     const tc=document.createElement('canvas');tc.width=320;tc.height=96;

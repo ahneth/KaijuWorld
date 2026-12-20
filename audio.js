@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.3 — audio.js: synthesized kaiju roars, SFX + theme BGM */
+/* Kaiju World v1.2.0 — audio.js: synthesized kaiju roars, SFX + theme BGM */
 "use strict";
 /* ============ AUDIO: rich synthesized roars, SFX + theme BGM ============
    No recordings and no 8-bit beeps: every voice is layered WebAudio
@@ -46,7 +46,7 @@ function initAudio(){
   menuBGM();
 }
 /* Theme music plays from the title tap onwards (audio unlocks on that
-   first tap), following the picked kaiju's theme. v1.0.3: Kaiju World
+   first tap), following the picked kaiju's theme. v1.1.1: Kaiju World
    has no #menu element, so just start the theme once audio exists. */
 function menuBGM(){
   if(!AC)return;

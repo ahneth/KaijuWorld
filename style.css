@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.3 — style.css */
+/* Kaiju World v1.2.0 — style.css */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1b1040;
   font-family:"Baloo 2","Comic Sans MS","Chalkboard SE",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -101,6 +101,12 @@ button{font-family:inherit;cursor:pointer}
 .pin-paris .pin-name,.pin-paris .pin-icons{transform:translateX(22px)}
 .pin-hk .pin-name,.pin-hk .pin-icons{transform:translateX(-9px)}
 .pin-tokyo .pin-name,.pin-tokyo .pin-icons{transform:translateX(11px)}
+.net-retry{position:absolute;left:8px;bottom:94px;z-index:5;
+  font:inherit;font-size:13px;font-weight:900;letter-spacing:.04em;
+  color:#2a1600;background:linear-gradient(180deg,#ffe082,#ffb300);
+  border:2px solid #fff3c4;border-radius:12px;padding:8px 14px;
+  cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.net-retry:active{transform:scale(.96)}
 .net-status{position:absolute;left:8px;bottom:8px;z-index:4;max-width:64%;
   font-size:11.5px;font-weight:800;color:#e6deff;line-height:1.3;
   background:rgba(15,8,40,.72);border-radius:10px;padding:5px 9px;pointer-events:none}
@@ -178,8 +184,36 @@ button{font-family:inherit;cursor:pointer}
 .cr-icons .mini-kaiju{width:15px;height:15px}
 .cr-icons .mini-kaiju svg{width:12px;height:12px}
 #tab-cities .cr-pct{font-size:12px}
-.about{background:rgba(255,255,255,.06);border-radius:12px;padding:6px 12px;font-size:13px;line-height:1.5;color:#e6deff}
-.about summary{font-weight:900;cursor:pointer;padding:6px 0;min-height:36px}
+/* explanation: header stays put, body is its own bounded scroll area
+   (v1.1.1: expanded text used to run off the bottom with no way to
+   scroll it — body touch-action is none for the game controls) */
+.about{position:relative;flex:0 1 auto;min-height:0;overflow:hidden;background:rgba(255,255,255,.06);
+  border-radius:12px;padding:6px 12px;font-size:13px;line-height:1.5;color:#e6deff}
+.about[open]{display:flex;flex-direction:column}
+/* Chrome wraps details content in ::details-content: it must be the
+   shrinking flex column too, or the scroll box keeps its max-height
+   and spills past the bottom of the screen */
+.about::details-content{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+.about summary{flex:none;font-weight:900;cursor:pointer;padding:6px 0;min-height:36px}
+.about[open] summary::after{content:"↕ scroll";float:right;font-size:11px;font-weight:800;
+  color:#ffd23f;background:rgba(255,210,63,.14);border:1px solid rgba(255,210,63,.45);
+  border-radius:99px;padding:1px 8px;margin-top:1px}
+.about-body{flex:1 1 auto;min-height:0;max-height:34dvh;overflow-y:auto;touch-action:pan-y;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  padding:0 8px 22px 0;scrollbar-width:thin;
+  scrollbar-color:rgba(255,210,63,.75) rgba(255,255,255,.08)}
+.about-body::-webkit-scrollbar{width:6px}
+.about-body::-webkit-scrollbar-track{background:rgba(255,255,255,.08);border-radius:99px}
+.about-body::-webkit-scrollbar-thumb{background:rgba(255,210,63,.75);border-radius:99px}
+.about-body:focus-visible{outline:2px solid #ffd23f;outline-offset:-2px;border-radius:8px}
+/* fade at the bottom edge so it is obvious more text is below;
+   the body's bottom padding lets the last line scroll clear of it */
+.about[open]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:28px;
+  border-radius:0 0 12px 12px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(36,20,87,0),rgba(36,20,87,.92))}
+/* with the explanation open, the cities/board list gives up space
+   first (it scrolls itself) so the explanation gets a usable height */
+.side-pane:has(.about[open]) .tab-page{flex-shrink:2;min-height:56px}
 .about p{margin:6px 0}
 .ver-line{color:#8f84c9;font-weight:800}
 
@@ -227,6 +261,18 @@ button{font-family:inherit;cursor:pointer}
 .toast{position:absolute;left:50%;top:19%;transform:translateX(-50%);max-width:92vw;text-align:center;
   background:rgba(15,8,40,.88);border:2px solid #ffd23f;border-radius:16px;padding:11px 18px;
   font-size:16px;font-weight:900;z-index:8}
+.migrating-pill{position:absolute;left:50%;transform:translateX(-50%);
+  top:calc(168px + env(safe-area-inset-top,0px));max-width:94vw;text-align:center;
+  background:rgba(60,38,0,.88);border:2px solid #ffd23f;color:#ffe9a8;
+  font-size:13.5px;font-weight:900;padding:6px 16px;border-radius:999px;
+  white-space:nowrap;pointer-events:none;z-index:7;animation:migPulse 1s ease-in-out infinite alternate}
+@keyframes migPulse{from{opacity:.75}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.migrating-pill{animation:none}}
+.migration-fail{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);
+  width:min(92vw,360px);text-align:center;z-index:9;
+  background:rgba(15,8,40,.94);border:2px solid #ff5252;border-radius:20px;padding:20px 18px}
+.migration-fail-title{font-size:22px;font-weight:900;color:#fff;margin-bottom:8px}
+.migration-fail-sub{font-size:14px;font-weight:700;color:#cfc4ff;margin-bottom:16px;line-height:1.4}
 .big-banner{position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);max-width:94vw;text-align:center;
   font-size:clamp(30px,9vw,54px);font-weight:900;color:#ffd23f;z-index:8;line-height:1.12;
   text-shadow:0 4px 0 #b25f00,0 8px 26px rgba(0,0,0,.7);white-space:pre-line}
@@ -236,7 +282,7 @@ button{font-family:inherit;cursor:pointer}
   padding:7px 16px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .4s}
 #chargeHint.gone{opacity:0}
 /* touch controls: Rampage stick bottom-left; action buttons in a
-   PlayStation-style tilted diamond bottom-right (v1.0.3):
+   PlayStation-style tilted diamond bottom-right (v1.1.1):
    BEAM top, HIT left, ROAR right, STOMP bottom. The whole cluster
    tilts -8deg like a joypad; labels counter-rotate to stay readable. */
 #stick{position:absolute;left:18px;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
@@ -318,4 +364,76 @@ button{font-family:inherit;cursor:pointer}
 }
 @media(prefers-reduced-motion:reduce){
   .loading-emoji,#title-tap{animation:none}
+}
+
+/* ---------- kaiju selection (v1.2.0 config-driven) ---------- */
+.select-status{text-align:center;font-size:13.5px;font-weight:900;color:#b9f6ca;
+  background:rgba(15,8,40,.66);border:1.5px solid rgba(105,240,174,.4);
+  border-radius:99px;padding:6px 12px}
+.select-status.offline{color:#ffe082;border-color:rgba(255,210,63,.5)}
+.select-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#select-title{font-size:20px;font-weight:900;color:#fff}
+.select-count{font-size:13px;font-weight:800;color:#cfc6ff}
+.kaiju-list{display:flex;flex-direction:column;gap:8px;overflow-y:auto;touch-action:pan-y;
+  min-height:0;padding:2px}
+.kaiju-card{display:flex;align-items:center;gap:11px;width:100%;text-align:left;
+  background:rgba(255,255,255,.09);border:2.5px solid rgba(140,120,255,.45);
+  border-radius:16px;padding:10px 12px;color:#fff}
+.kaiju-card:active{transform:scale(.985)}
+.kaiju-card .kc-icon{width:54px;height:54px;flex:none;border-radius:50%;
+  background:rgba(0,0,0,.32);display:grid;place-items:center}
+.kaiju-card .kc-icon .mini-kaiju{width:44px;height:44px;border-width:2px}
+.kaiju-card .kc-icon .mini-kaiju svg{width:36px;height:36px}
+.kc-main{flex:1;min-width:0}
+.kc-name{font-size:19px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kc-meta{font-size:13px;font-weight:800;color:#ffe082}
+.kc-where{font-size:11.5px;font-weight:800;color:#cfc6ff}
+.kc-play{flex:none;font-size:22px;color:#69f0ae;font-weight:900}
+.kc-delete{flex:none;background:rgba(183,28,28,.28);border:2px solid rgba(255,138,128,.55);
+  border-radius:12px;width:44px;height:44px;font-size:19px;color:#fff}
+.kaiju-empty{text-align:center;background:rgba(10,6,30,.55);
+  border:2px dashed rgba(140,120,255,.55);border-radius:18px;padding:18px 14px}
+.kaiju-empty-egg{font-size:52px;animation:bob 1.6s ease-in-out infinite alternate}
+.kaiju-empty-title{font-size:19px;font-weight:900;margin-top:4px}
+.kaiju-empty-sub{font-size:13.5px;font-weight:700;color:#cfc6ff;margin-top:3px}
+.select-note{margin:0;text-align:center;font-size:12.5px;font-weight:700;color:#b9aef0;line-height:1.45}
+.ghost-btn{background:rgba(255,255,255,.1);border:2px solid rgba(140,120,255,.45);
+  border-radius:14px;padding:11px;font-size:16px;font-weight:900;color:#e6deff;width:100%}
+.big-btn.danger{background:linear-gradient(180deg,#e53935,#8e0000)}
+.big-btn:disabled{opacity:.45}
+.switch-btn{flex:none;background:rgba(255,210,63,.16);border:2px solid rgba(255,210,63,.6);
+  border-radius:12px;height:44px;padding:0 10px;font-size:14px;font-weight:900;color:#ffe082}
+.modal{position:fixed;inset:0;z-index:40;background:rgba(8,4,24,.72);
+  display:grid;place-items:center;padding:18px}
+.modal-box{width:min(400px,100%);background:#241457;border:2.5px solid rgba(255,138,128,.65);
+  border-radius:20px;padding:18px 16px;display:flex;flex-direction:column;gap:10px;text-align:center}
+.modal-emoji{font-size:52px}
+.modal-title{font-size:22px;font-weight:900}
+.modal-sub{margin:0;font-size:14.5px;font-weight:700;color:#e6deff;line-height:1.5}
+.board-note{text-align:center;font-size:12px;font-weight:900;color:#ffd23f;padding:2px 0 7px}
+.hp-row{display:flex;align-items:center;gap:7px;margin-top:4px}
+.hp-bar{flex:1;height:11px;border-radius:99px;background:rgba(0,0,0,.5);overflow:hidden}
+.hp-fill{height:100%;width:100%;background:linear-gradient(90deg,#69f0ae,#00c853);transition:width .4s}
+.hp-fill.low{background:linear-gradient(90deg,#ff8a80,#e53935)}
+.hp-text{font-size:11px;font-weight:900;color:#b9f6ca;white-space:nowrap}
+.kc-hp{display:flex;align-items:center;gap:7px;margin-top:5px}
+.kc-hp .hp-bar{height:9px}
+.kc-hp .hp-text{font-size:11px}
+
+/* live-ops announcement / maintenance banner (v1.2.0) */
+.liveops-banner{margin:10px 0 2px;padding:10px 14px;border-radius:14px;
+  background:linear-gradient(135deg,rgba(255,210,63,.22),rgba(255,138,60,.18));
+  border:1.5px solid rgba(255,210,63,.65);color:#ffe9a8;
+  font-size:14px;font-weight:800;line-height:1.35;text-align:center;
+  overflow-wrap:anywhere}
+.liveops-banner.maintenance{background:linear-gradient(135deg,rgba(255,82,82,.24),rgba(255,138,60,.18));
+  border-color:rgba(255,120,120,.75);color:#ffd7d7}
+.species-row{grid-auto-rows:1fr}
+.species-card{min-width:0}
+.colour-grid{grid-template-columns:repeat(auto-fit,minmax(34px,1fr))}
+@media (max-width:520px){
+  .liveops-banner{font-size:13px;padding:9px 11px}
+  .species-card{padding:9px 4px}
+  .sp-name{font-size:12px}
+  .sp-tag{font-size:10px}
 }

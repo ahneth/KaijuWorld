@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.3 — data.js: kaiju + city map data */
+/* Kaiju World v1.2.0 — data.js: kaiju + city map data */
 "use strict";
 /* ============ DATA ============ */
 const KAIJU={
@@ -39,13 +39,15 @@ const KAIJU={
     color:'#66bb3a',hp:1200,speed:162,beamDmg:120,beamColor:'#ff7043',beamCore:'#ffe082',beamScale:1.15,stompR:182,stompDmg:259,scale:1.1,
     specialName:'JET SPIN',specialIcon:'🌀',specialCd:11}
 };
-/* v1.0.3: city map is 3x wider and 3x longer (9x area). City layouts
-   below are still authored in the old 2600x1750 design space and are
-   scaled up x3 by scaleCityData() after the data: landmark/building
-   SIZE stays the same, so many more buildings fill the bigger map. */
-const CITY_SCALE=3;
+/* City map is 2x wider and 2x longer than the original
+   (4x area; toned down from the 3x/9x map, which felt too big).
+   City layouts below are still authored in the old 2600x1750 design
+   space and are scaled up x2 by scaleCityData() after the data:
+   landmark/building SIZE stays the same, so more buildings fill
+   the bigger map. */
+const CITY_SCALE=2;
 const WORLD={w:2600*CITY_SCALE,h:1750*CITY_SCALE};
-const EDGE_BAND=300; /* v1.0.3: kaiju can only leave a city inside this edge band */
+const EDGE_BAND=300; /* kaiju can only leave a city inside this edge band */
 const CITIES={
   /* Map layout follows the real city: coastlines, rivers, districts,
      named roads and landmarks sit in their true relative places. */
@@ -292,8 +294,8 @@ const CITIES={
     landmarks:[
       {type:'eiffel',name:'Eiffel Tower',x:620,y:1180},
       {type:'arc',name:'Arc de Triomphe',x:600,y:600},
-      {type:'notredame',name:'Notre-Dame',x:1870,y:960,scale:.72},
-      {type:'louvre',name:'Louvre Pyramid',x:1600,y:738,scale:.85},
+      {type:'notredame',name:'Notre-Dame',x:1870,y:960,scale:.9},
+      {type:'louvre',name:'Louvre Pyramid',x:1600,y:738,scale:1},
       {type:'sacre',name:'Sacré-Cœur',x:1760,y:295},
       {type:'pantheon',name:'Panthéon',x:1950,y:1300}],
     spawn:{x:1180,y:660}},
@@ -436,11 +438,11 @@ const BATTLE_SPAWNS={
   london:[{x:300,y:260},{x:2320,y:1500},{x:2320,y:300},{x:320,y:1520}],
   sf:[{x:320,y:180},{x:2470,y:1480},{x:2480,y:260},{x:320,y:1480}]
 };
-/* Scale the authored 2600x1750 layouts to the 3x city map. Only
+/* Scale the authored 2600x1750 layouts to the 2x city map. Only
    POSITIONS and extents scale: road/river widths, label sizes, grid
    spacing (building pitch) and landmark sizes stay as authored, so
-   buildings and landmarks keep their size and far more of them fill
-   the 9x area. Runs once at load; every player scales identically. */
+   buildings and landmarks keep their size and more of them fill
+   the 4x area. Runs once at load; every player scales identically. */
 function scaleCityData(){
   const S=CITY_SCALE,pt=q=>[q[0]*S,q[1]*S],line=pts=>pts.map(pt);
   for(const key of Object.keys(CITIES)){
@@ -502,11 +504,18 @@ function blockedSpot(city,x,y,pad){
   return false;
 }
 function buildWorldData(cityKey){
-  const city=CITIES[cityKey],buildings=[];
+  const city=cityDef(cityKey),buildings=[];
+  const bcfg=(typeof WORLD_CONFIG!=='undefined'&&WORLD_CONFIG.combat.building)||{};
+  const awards=(typeof WORLD_CONFIG!=='undefined'&&
+    WORLD_CONFIG.progression.dpAwards)||{};
+  const density=city.buildingDensity==null?1:city.buildingDensity;
+  const baseSkip=city.skip==null?(bcfg.densitySkip==null?.05:bcfg.densitySkip):city.skip;
+  const skip=clamp(1-(1-baseSkip)*density,0,.98);
+  const twinChance=clamp((bcfg.twinChance==null?.4:bcfg.twinChance)*density,0,.95);
   for(let gx=165;gx<WORLD.w-80;gx+=128){
     for(let gy=140;gy<WORLD.h-80;gy+=128){
-      if(srand()<(city.skip==null?.05:city.skip))continue;
-      const n=srand()<.4?2:1;
+      if(srand()<skip)continue;
+      const n=srand()<twinChance?2:1;
       for(let i=0;i<n;i++){
         const x=gx+(n===2?(i?40:-40):rnd(-18,18)),y=gy+(n===2?rnd(-32,32):rnd(-18,18));
         if(blockedSpot(city,x,y,18))continue;
@@ -518,9 +527,17 @@ function buildWorldData(cityKey){
           const d=Math.hypot(x-z.x,y-z.y);
           if(d<z.r)zf=Math.max(zf,z.tall*(1-d/z.r));
         }
-        const hgt=Math.min(265,rnd(56,112)+zf*rnd(75,155));
-        const hp=Math.round(126+hgt*1.82); /* v1.0.3: much tougher; normal bldg = 2 stomps */
-        buildings.push({x,y,w:rnd(64,92),d:rnd(52,72),h:hgt,hp,maxhp:hp,
+        const rawH=Math.min(bcfg.rawHeightCap||265,rnd(56,112)+zf*rnd(75,155));
+        /* Config height cap (default 248) keeps landmark skyscrapers
+           towering over normal towers. HP still uses rawH. */
+        const hgt=Math.min(city.heightCap||bcfg.heightCap||248,rawH);
+        const hp=Math.round((bcfg.hpBase==null?126:bcfg.hpBase)+
+          rawH*(bcfg.hpPerHeight==null?1.82:bcfg.hpPerHeight));
+        const dpAward=Math.round(clamp((awards.buildingBase==null?8:awards.buildingBase)+
+          hgt/(awards.buildingPerHeightDivisor||10),
+          awards.buildingMin==null?8:awards.buildingMin,
+          awards.buildingMax==null?34:awards.buildingMax));
+        buildings.push({x,y,w:rnd(64,92),d:rnd(52,72),h:hgt,hp,maxhp:hp,dpAward,
           color:city.palette[irnd(0,city.palette.length-1)],type:'block',
           seed:srand()*100,alive:true,fire:0,tilt:0,crushCd:0,deadT:0,shakeT:0,burnT:0});
       }
@@ -533,14 +550,36 @@ function buildWorldData(cityKey){
     bigben:'#d9c49a',towerbridge:'#7fb6d9',londoneye:'#eceff1',stpauls:'#e8e0cc',buckingham:'#e6dcc4',
     shard:'#7fb6e8',towerlondon:'#d8cfb8',goldengate:'#e64a19',transamerica:'#ece5d8',coit:'#e8e0cc',
     painted:'#f4a7b9',lombard:'#e57373',ferrybldg:'#e8dcc0',salesforce:'#8fb8d8',alcatraz:'#a89a86'};
-  const LM_H={eiffel:320,bigben:300,shard:300,salesforce:300,transamerica:290,londoneye:275,
-    goldengate:230,towerbridge:215,stpauls:230,sacre:215,coit:200,ferrybldg:220};
+  /* v1.1.1 landmark prominence: LM_H is each landmark's visual top.
+     Every skyscraper landmark (empire/chrysler/wtc/tower/skytree/
+     ifc/boc/icc/eiffel/bigben/shard/transamerica/salesforce) is
+     325-375 tall — clearly above the 248 normal-tower cap. Other
+     landmarks get a modest scale-up so they read as special targets.
+     Collision footprint (w/d), HP and DP are unchanged. */
+  const LM_H={liberty:230,empire:358,chrysler:339,wtc:369,bridge:196,times:160,
+    tower:326,skytree:369,torii:168,fuji:230,shibuya:160,castle:214,
+    ifc:315,boc:325,icc:335,peak:254,ferry:160,buddha:240,
+    eiffel:378,arc:216,notredame:190,louvre:170,sacre:308,pantheon:283,
+    bigben:345,towerbridge:262,londoneye:297,stpauls:311,buckingham:196,
+    shard:356,towerlondon:230,goldengate:242,transamerica:356,coit:252,
+    painted:167,lombard:157,ferrybldg:278,salesforce:350,alcatraz:193};
+  const LM_SCALE={liberty:1.15,bridge:1.12,times:1.15,torii:1.2,fuji:1.15,
+    shibuya:1.15,castle:1.15,peak:1.15,ferry:1.15,buddha:1.15,eiffel:1.18,
+    arc:1.18,sacre:1.12,pantheon:1.12,bigben:1.12,towerbridge:1.12,
+    londoneye:1.1,stpauls:1.12,buckingham:1.12,shard:1.12,towerlondon:1.12,
+    goldengate:1.1,transamerica:1.12,coit:1.15,painted:1.12,lombard:1.12,
+    ferrybldg:1.12,salesforce:1.12,alcatraz:1.15};
   for(const lm of city.landmarks){
     const isNature=['fuji','peak','buddha','torii','bridge','ferry','goldengate','towerbridge',
       'lombard','painted','alcatraz','londoneye'].includes(lm.type);
-    buildings.push({x:lm.x,y:lm.y,w:112,d:86,rot:lm.rot||0,scale:lm.scale||1,
-      h:LM_H[lm.type]||(lm.type==='skytree'||lm.type==='wtc'||lm.type==='icc'?275:215),
-      hp:isNature?2100:3100,maxhp:isNature?2100:3100,baseMaxhp:isNature?2100:3100,color:LM_COLOR[lm.type]||'#f1fa8c',type:lm.type,name:lm.name,
+    buildings.push({x:lm.x,y:lm.y,w:112,d:86,rot:lm.rot||0,
+      scale:(lm.scale||1)*(LM_SCALE[lm.type]||1),
+      h:LM_H[lm.type]||215,
+      hp:isNature?(bcfg.natureLandmarkHp||2100):(city.landmarkHp||bcfg.landmarkHp||3100),
+      maxhp:isNature?(bcfg.natureLandmarkHp||2100):(city.landmarkHp||bcfg.landmarkHp||3100),
+      baseMaxhp:isNature?(bcfg.natureLandmarkHp||2100):(city.landmarkHp||bcfg.landmarkHp||3100),
+      dpAward:city.landmarkDp==null?(awards.landmark==null?300:awards.landmark):city.landmarkDp,
+      color:LM_COLOR[lm.type]||city.accent||'#f1fa8c',type:lm.type,name:lm.name,
       seed:srand()*100,alive:true,fire:0,tilt:0,crushCd:0,landmark:true,deadT:0,shakeT:0,burnT:0});
   }
   const trees=[];

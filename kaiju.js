@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.3 — kaiju.js: SD kaiju models */
+/* Kaiju World v1.2.0 — kaiju.js: SD kaiju models */
 "use strict";
 /* ============ SD KAIJU MODELS ============ */
 function addEyes(p,y,z,spread,s,eyeCol,glow){
@@ -208,7 +208,7 @@ function buildKaiju(kind,colourHex){
     R.base={head:head.position.clone(),armL:R.armL.position.clone(),armR:R.armR.position.clone(),
       legL:R.legL.position.clone(),legR:R.legR.position.clone(),tail:R.tail.position.clone()};
   }
-  else{ // MECHA
+  else if(kind==='mecha'){ // MECHA
     const steel=sh('#d3dbe0',1.05),darkSteel=sh('#a7b4bc',.8),darker=sh('#7e8d96',.58);
     R.tail=tailChain(body,darkSteel,5,22,140,22);R.tail.position.set(0,54,-40);
     for(let i=0;i<4;i++)add(R.tail,new THREE.TorusGeometry(19-i*2.6,2.6,8,20),mat(darker,.45,.6),
@@ -268,6 +268,58 @@ function buildKaiju(kind,colourHex){
     R.mouth=addMouth(head,0,-30,52,.9);
     R.chargeGlow=addChargeGlow(body,0,104,72,'#cfe8ff');
     R.mouthY=142;
+  }
+  else{ // GENERIC config species: cute winged kaiju, tinted by colour
+    const skin=sh('#8e6cc8',1),dark=sh('#684a9e',.72),light=sh('#b79ae0',1.25);
+    const accent=(typeof speciesDef==='function'?speciesDef(kind).color:'#ffd23f');
+    R.tail=tailChain(body,dark,4,20,132,34);R.tail.position.set(0,50,-40);
+    R.legL=limb(body,dark,-27,54,4,54,20,'#4c3575');
+    R.legR=limb(body,dark,27,54,4,54,20,'#4c3575');
+    sph(body,skin,0,88,0,53,60,49,.58);
+    sph(body,'#fff3d6',0,72,30,34,45,26,.66);
+    for(let i=0;i<3;i++){
+      const ring=add(body,new THREE.TorusGeometry(25-i*2,2.2,8,24,Math.PI*.85),
+        mat('#d9c69a',.7),0,94-i*19,52,0,0,Math.PI*1.08);
+      ring.castShadow=false;
+    }
+    for(const sx of[-1,1]){ /* big friendly wings */
+      const wing=new THREE.Group();wing.position.set(sx*36,122,-18);body.add(wing);
+      const shape=new THREE.Shape();
+      shape.moveTo(0,0);shape.quadraticCurveTo(sx*92,78,sx*148,42);
+      shape.quadraticCurveTo(sx*112,12,sx*122,-28);
+      shape.quadraticCurveTo(sx*72,-8,sx*64,-48);
+      shape.quadraticCurveTo(sx*30,-20,0,-34);shape.closePath();
+      const mem=add(wing,new THREE.ExtrudeGeometry(shape,{depth:4,bevelEnabled:false}),
+        mat(accent,.55,0,{side:THREE.DoubleSide,transparent:true,opacity:.92}),0,0,-2);
+      mem.castShadow=false;
+      cyl(wing,dark,sx*58,30,0,5,7,132,0,0,sx*1.08,10);
+      sph(wing,'#ffffff',sx*96,34,4,13,9,3,.5);
+      sph(wing,'#ffffff',sx*70,2,4,9,7,3,.5);
+      wing.rotation.z=sx*.16;
+      R.wings.push({g:wing,sx});
+    }
+    R.armL=limb(body,skin,-50,112,12,44,14,dark);
+    R.armR=limb(body,skin,50,112,12,44,14,dark);
+    R.armL.rotation.z=.5;R.armR.rotation.z=-.5;
+    for(let i=0;i<4;i++){
+      const fin=cone(body,accent,0,150-i*27,-48-i*8,13-i*1.5,34-i*4,-.35,0,0,8,.5);
+      fin.scale.z=.45;
+    }
+    const head=new THREE.Group();head.position.set(0,164,10);body.add(head);R.heads.push(head);
+    sph(head,skin,0,0,0,49,45,45,.58);
+    sph(head,light,0,-14,31,35,27,30,.58);
+    sph(head,'#2b2140',-13,1,57,4.6,3.6,3);sph(head,'#2b2140',13,1,57,4.6,3.6,3);
+    for(const sx of[-1,1]){ /* antennae with glowing tips */
+      cyl(head,dark,sx*22,48,-4,3.2,4.2,54,0,0,-sx*.42,8,.55);
+      const tip=sph(head,accent,sx*34,76,-4,9,9,9,.35);
+      tip.material=mat(accent,.35,0,{emissive:new THREE.Color(accent),
+        emissiveIntensity:1.5});
+      cone(head,'#fff8e1',sx*28,34,-16,7,30,.35,0,-sx*.5,8,.5);
+    }
+    addEyes(head,7,42,19,1.08);
+    R.mouth=addMouth(head,0,-25,53,1.05);
+    R.chargeGlow=addChargeGlow(head,0,-23,62,accent);
+    R.mouthY=140;
   }
   return R;
 }
@@ -372,7 +424,7 @@ function animateKaiju(R,t,moving,walk,opts){
   /* ===== HIT animation (opts.hitT counts down from hitDur) ===== */
   if(hitU>=0&&collapse<=0){
     const a=hitA,env=hitEnv,side=opts.hitSide||1;
-    if(R.kind==='godzilla'||R.kind==='mecha'){
+    if(R.kind==='godzilla'||R.kind==='mecha'||!['ghidorah','gamera'].includes(R.kind)){
       /* big arm swipe across the body with a torso twist */
       const arm=side>0?R.armR:R.armL,other=side>0?R.armL:R.armR;
       const base=R.kind==='mecha'?.22:.5,baseOut=-side*base;

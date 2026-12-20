@@ -1,4 +1,4 @@
-/* Kaiju World v1.0.3 — world.js: 3D globe + title poster + city scene */
+/* Kaiju World v1.2.0 — world.js: 3D globe + title poster + city scene */
 "use strict";
 function buildBoat(x,y,s,hull,sail){
   const g=new THREE.Group();
@@ -28,9 +28,9 @@ function buildScene(cityKey,kaijuKey,seed,opts){
     });
   }
   facadeCache={};facadeMatCache={};sceneAnims=[];sceneCityKey=cityKey;
-  const city=CITIES[cityKey];
+  const city=cityDef(cityKey);
   scene.background=new THREE.Color(city.sky);
-  scene.fog=new THREE.Fog(city.fog,2100,5600); /* v1.0.3: 3x city, fog hides pop-in */
+  scene.fog=new THREE.Fog(city.fog,2100,5600); /* v1.1.1: 2x city, fog hides pop-in */
   sun.color.set(city.sun);rim.color.set(city.sun);
   worldGroup=new THREE.Group();scene.add(worldGroup);
   worldGroup.matrixAutoUpdate=false; /* static root: no per-frame matrix cascade */
@@ -116,7 +116,7 @@ function buildScene(cityKey,kaijuKey,seed,opts){
     for(const b of data.buildings)if(dead.has(b.id)){b.alive=false;b.hp=0;}
   }
   for(const b of data.buildings){worldGroup.add(buildBuildingMesh(b));if(!b.alive)collapseBuildingVisual(b,true);}
-  /* v1.0.3 perf: the 3x city has ~9x buildings. Freeze static building
+  /* Perf: the 2x city has ~4x buildings. Freeze static building
      matrices (shake re-updates its own group) and let renderCity hide
      far-away building groups so the renderer only walks nearby ones.
      Landmarks keep live matrices (animated parts). */
@@ -271,7 +271,7 @@ function buildScene(cityKey,kaijuKey,seed,opts){
   }
   // kaiju
   kaijuModel=buildKaiju(kaijuKey,opts.colour);
-  kaijuModel.group.scale.setScalar(KAIJU[kaijuKey].scale*(opts.sizeScale||1));
+  kaijuModel.group.scale.setScalar(speciesDef(kaijuKey).scale*(opts.sizeScale||1));
   if(opts.hidePreviewKaiju)kaijuModel.group.visible=false;
   worldGroup.add(kaijuModel.group);
   previewPos={x:city.spawn.x,y:city.spawn.y};
@@ -281,7 +281,7 @@ function buildScene(cityKey,kaijuKey,seed,opts){
 }
 
 /* ================================================================
-   v1.0.3 — 3D GLOBE world map + TITLE poster.
+   3D GLOBE world map + TITLE poster.
    The globe and the title scene share one extra scene (globeScene)
    rendered with the main renderer: full-screen for the title,
    scissored into the map pane for the world screen. Continents are
@@ -529,7 +529,7 @@ function renderWorldGlobe(boxEl,dt,t){
 }
 
 /* ================================================================
-   TITLE POSTER (v1.0.3): a composed static design that breathes a
+   TITLE POSTER: a composed static design that breathes a
    little — the top curve of a big globe fills the lower screen,
    the four kaiju posed fighting on top of it among little city
    silhouettes. Minor animation only: gentle kaiju bob/breathing,
@@ -596,7 +596,7 @@ function buildTitleScene(){
   titleCast={kaiju:[],beam:null,dust:[],ball};
   for(const c of cast){
     const model=buildKaiju(c.kind);
-    const s=KAIJU[c.kind].scale*.40;
+    const s=speciesDef(c.kind).scale*.40;
     model.group.scale.setScalar(s);
     const baseY=titleSurfaceY(c.x,c.z)-7+(c.hover||0);
     model.group.position.set(c.x,baseY,c.z);
