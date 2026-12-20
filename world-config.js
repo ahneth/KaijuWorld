@@ -1,4 +1,4 @@
-/* Kaiju World — permanent world addresses (v1.11.1).
+/* Kaiju World — permanent world addresses (v1.11.2).
    THREE workers, ONE shared D1 database:
    - KAIJU_WORLD_API: original kaiju-world-api worker (kaiju, DP,
      cities, presence, hosts, leaderboard, JSON config).

@@ -1,3 +1,30 @@
+KAIJU WORLD v1.11.2 — SHORT DP NUMBERS (K / M) + ROAMER NAMES
+====================================================================
+Upload this package root + images/ to GitHub as usual, commit.
+No worker paste. All three workers stay untouched. No SQL.
+
+1. SHORT DP DISPLAY (K = thousands, M = millions): DP now
+   displays shortened everywhere — kaiju selection, your card
+   on the globe, Players, the leaderboard, the city HUD,
+   floating gains and death transfers.
+     82,629 DP  ->  82.6K DP
+     91,023 DP  ->  91K DP
+     1,421 to next level  ->  1.4K
+     1,980,050 (Lv 200 total)  ->  1.98M
+   Under 1,000 DP still shows the exact number. Display only —
+   real DP, levels and the 20% death transfer are unchanged.
+
+2. ROAMER NAMES IN PLAYERS: CPU roamer rows now show each
+   roamer's FULL name (wrapping instead of cutting off with
+   ...) and no longer show HP% — just the species icon,
+   CPU badge, city or travel destination and short DP.
+   The K-format DP gives the space back.
+
+RETEST: open the globe Players tab — roamer rows should show
+full names, no HP%, and DP like 91K / 72.1K; your card should
+read e.g. 82.6K DP. Title/selection version should read
+v1.11.2.
+
 KAIJU WORLD v1.11.1 — 30-SECOND COOLDOWN FOR ALL + PULSING PILL
 ====================================================================
 Upload this package root + images/ to GitHub as usual, commit.

@@ -1,4 +1,4 @@
-/* Kaiju World v1.11.1 — utils.js: helpers */
+/* Kaiju World v1.11.2 — utils.js: helpers */
 "use strict";
 addEventListener('error',e=>{const d=document.getElementById('err');d.style.display='block';d.textContent='⚠️ '+(e.message||'error');});
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t;
@@ -9,4 +9,15 @@ const rnd=(a,b)=>a+srand()*(b-a), irnd=(a,b)=>Math.floor(rnd(a,b+1));
 const dist2=(x1,y1,x2,y2)=>{const dx=x2-x1,dy=y2-y1;return dx*dx+dy*dy;};
 function angLerp(a,b,t){let d=(b-a)%(Math.PI*2);if(d>Math.PI)d-=Math.PI*2;if(d<-Math.PI)d+=Math.PI*2;return a+d*clamp(t,0,1);}
 const escHtml=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* v1.11.2 short DP display: exact under 1,000, then K (thousands,
+   1 decimal) / M (millions, 2 decimals), trailing .0 trimmed —
+   82,629 -> 82.6K, 91,023 -> 91K, 1,421 -> 1.4K,
+   1,980,050 -> 1.98M. Display only; real DP never changes. */
+function fmtDP(n){
+  n=Math.round(Number(n)||0);
+  const a=Math.abs(n),trim=v=>v.replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
+  if(a<1000)return String(n);
+  if(a<999950)return trim((n/1000).toFixed(1))+'K';
+  return trim((n/1000000).toFixed(2))+'M';
+}
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;

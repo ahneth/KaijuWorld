@@ -9,20 +9,20 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.11.1"/>
-<link rel="stylesheet" href="style.css?v=1.11.1"/>
-<link rel="preload" as="image" href="images/title-poster.jpg?v=1.11.1"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.11.2"/>
+<link rel="stylesheet" href="style.css?v=1.11.2"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.11.2"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="images/title-poster.jpg?v=1.11.1" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.11.2" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
   <button id="btn-help-title" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
-  <div class="title-ver">v1.11.1</div>
+  <div class="title-ver">v1.11.2</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -30,7 +30,7 @@
 <section id="screen-start" class="screen" hidden>
   <button id="btn-help-select" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.11.1" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.11.2" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
@@ -62,7 +62,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.11.1</div>
+    <div class="ver">v1.11.2</div>
   </div>
 </section>
 
@@ -423,7 +423,22 @@
       change; the package README has one optional SQL snippet that
       stores 30 in the live config (only needed if the v1.11.0
       optional SQL stored 60 there).</p>
-      <p class="ver-line">Kaiju World v1.11.1</p>
+      <p><b>🔢 v1.11.2 short DP numbers:</b> DP now displays with
+      <b>K</b> for thousands and <b>M</b> for millions everywhere —
+      kaiju selection, your card on the globe, Players, the
+      leaderboard, the city HUD, floating gains and death
+      transfers. So <b>82,629 DP</b> reads <b>82.6K DP</b>,
+      <b>91,023</b> reads <b>91K</b>, <b>1,421 to next level</b>
+      reads <b>1.4K</b>, and the Lv 200 total
+      <b>1,980,050</b> reads <b>1.98M</b>. Under 1,000 DP still
+      shows the exact number. Display only — your real DP,
+      levels and the 20% death transfer are unchanged.
+      In the Players tab, CPU roamer rows now show each
+      roamer's <b>full name</b> (wrapping instead of cutting off
+      with …) and no longer show HP% — just the species icon,
+      🤖 CPU badge, city or travel destination and short DP.
+      No Worker change, no SQL.</p>
+      <p class="ver-line">Kaiju World v1.11.2</p>
       
     </div>
     <button id="btn-help-done" class="ghost-btn" type="button">Got it! 🦖</button>
@@ -535,21 +550,21 @@
   <div id="loading-text">Loading…</div>
 </div></div>
 
-<script src="three.min.js?v=1.11.1"></script>
-<script src="peerjs.min.js?v=1.11.1"></script>
-<script src="utils.js?v=1.11.1"></script>
-<script src="data.js?v=1.11.1"></script>
-<script src="profile.js?v=1.11.1"></script>
-<script src="scene-setup.js?v=1.11.1"></script>
-<script src="city.js?v=1.11.1"></script>
-<script src="landmarks.js?v=1.11.1"></script>
-<script src="kaiju.js?v=1.11.1"></script>
-<script src="army.js?v=1.11.1"></script>
-<script src="effects.js?v=1.11.1"></script>
-<script src="audio.js?v=1.11.1"></script>
-<script src="world.js?v=1.11.1"></script>
-<script src="world-config.js?v=1.11.1"></script>
-<script src="net.js?v=1.11.1"></script>
-<script src="app.js?v=1.11.1"></script>
+<script src="three.min.js?v=1.11.2"></script>
+<script src="peerjs.min.js?v=1.11.2"></script>
+<script src="utils.js?v=1.11.2"></script>
+<script src="data.js?v=1.11.2"></script>
+<script src="profile.js?v=1.11.2"></script>
+<script src="scene-setup.js?v=1.11.2"></script>
+<script src="city.js?v=1.11.2"></script>
+<script src="landmarks.js?v=1.11.2"></script>
+<script src="kaiju.js?v=1.11.2"></script>
+<script src="army.js?v=1.11.2"></script>
+<script src="effects.js?v=1.11.2"></script>
+<script src="audio.js?v=1.11.2"></script>
+<script src="world.js?v=1.11.2"></script>
+<script src="world-config.js?v=1.11.2"></script>
+<script src="net.js?v=1.11.2"></script>
+<script src="app.js?v=1.11.2"></script>
 </body>
 </html>

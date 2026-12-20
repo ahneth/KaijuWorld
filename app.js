@@ -1,4 +1,4 @@
-/* Kaiju World v1.11.1 — app.js: title poster, globe, city game
+/* Kaiju World v1.11.2 — app.js: title poster, globe, city game
    (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
@@ -33,8 +33,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.11.1':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.11.1':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.11.2':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.11.2':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -89,7 +89,7 @@ function addDP(amount,reason,x,y){
   KW.profile.dp=Math.max(0,KW.profile.dp+amount);
   saveProfile(KW.profile);
   const after=myLevel();
-  if(x!=null)floater(x,240,y,(amount>0?'+':'')+amount+' DP',amount>0?'#ffd23f':'#ff8a80',26);
+  if(x!=null)floater(x,240,y,(amount>0?'+':'')+fmtDP(amount)+' DP',amount>0?'#ffd23f':'#ff8a80',26);
   if(after>before){
     showBanner('⭐ LEVEL '+after+'! ⭐\nYou grew bigger!');
     try{SFX.level();SFX.roar(KW.profile.species,1);}catch(e){}
@@ -111,7 +111,7 @@ function refreshMyCard(){
   $('my-name').textContent=p.name;
   $('my-level').textContent=prog.max?'Lv '+LEVEL_CAP+' MAX':'Lv '+prog.level;
   $('my-dp-fill').style.width=(prog.frac*100)+'%';
-  $('my-dp-text').textContent=p.dp.toLocaleString()+' DP · '+(prog.max?'MAX LEVEL! ⭐':(prog.need-prog.into).toLocaleString()+' to Lv '+(prog.level+1));
+  $('my-dp-text').textContent=fmtDP(p.dp)+' DP · '+(prog.max?'MAX LEVEL! ⭐':fmtDP(prog.need-prog.into)+' to Lv '+(prog.level+1));
   refreshMyHp();
 }
 function refreshMyHp(){
@@ -125,7 +125,7 @@ function refreshHudDp(){
   if(!KW.profile)return;
   const lv=myLevel();
   $('hud-level').textContent=lv>=LEVEL_CAP?'Lv '+LEVEL_CAP+' MAX':'Lv '+lv;
-  $('hud-dp').textContent=KW.profile.dp.toLocaleString()+' DP';
+  $('hud-dp').textContent=fmtDP(KW.profile.dp)+' DP';
 }
 let toastTimer=null,bannerTimer=null;
 function showToast(txt,ms){
@@ -407,7 +407,7 @@ function renderKaijuList(){
     const meta=document.createElement('div');meta.className='kc-meta';
     meta.textContent=speciesDef(k.species).name+' · '+
       colourById(k.colour).name+' · Lv '+lv+(lv>=LEVEL_CAP?' MAX':'')+
-      ' · '+k.dp.toLocaleString()+' DP';
+      ' · '+fmtDP(k.dp)+' DP';
     const where=document.createElement('div');where.className='kc-where';
     where.textContent=k.server&&!k.pendingSync?'🌍 Permanent world'
       :k.pendingSync?'📱 This phone only · ⏳ unsynced'
@@ -467,7 +467,7 @@ function openDeleteModal(k){
   $('delete-emoji').style.boxShadow='0 0 0 5px '+colourById(k.colour).hex+',0 0 0 7px rgba(255,255,255,.9),0 0 20px '+colourById(k.colour).hex+',0 8px 22px rgba(0,0,0,.4)';
   $('delete-title').textContent='Delete '+k.name+'?';
   $('delete-sub').textContent=k.name+' (Lv '+levelFromDP(k.dp)+', '+
-    k.dp.toLocaleString()+' DP) will be deleted FOREVER'+
+    fmtDP(k.dp)+' DP) will be deleted FOREVER'+
     (k.server?' and removed from the all-time leaderboard':'')+
     '. There is no undo!';
   $('delete-modal').hidden=false;
@@ -1793,7 +1793,7 @@ function refreshRoster(){
     const nm=document.createElement('span');nm.className='b-name';
     nm.textContent=r.name+' · Lv '+(r.level||levelFromDP(r.dp||0));
     const dp=document.createElement('span');dp.className='b-dp';
-    dp.textContent=(r.dp||0).toLocaleString()+' DP';
+    dp.textContent=fmtDP(r.dp||0)+' DP';
     row.append(rank,chip,nm,dp);board.appendChild(row);
   });
   if(!sorted.length){const e=document.createElement('div');e.className='empty-note';
@@ -1836,11 +1836,11 @@ function refreshRoster(){
         loc.textContent='💀 reborn in ~'+mins+' min';
       }else if(r.state==='travel'){
         loc.textContent=travelEmoji(r.species)+' → '+(r.toSlug?cityDef(r.toSlug).name:'…')+
-          ' · '+r.dp.toLocaleString()+' DP · ❤️'+Math.floor(r.hpPct)+'%';
+          ' · '+fmtDP(r.dp)+' DP';
       }else{
         if(cityIconSrc(r.citySlug))loc.appendChild(cityIconEl(r.citySlug,'p-city-icon'));
         const t=document.createElement('span');
-        t.textContent=cityDef(r.citySlug).name+' · '+r.dp.toLocaleString()+' DP · ❤️'+Math.floor(r.hpPct)+'%';
+        t.textContent=cityDef(r.citySlug).name+' · '+fmtDP(r.dp)+' DP';
         loc.appendChild(t);
       }
       row.append(chip,nm,loc);page.appendChild(row);
@@ -2909,11 +2909,11 @@ function guestEvent(msg){
   else if(msg.t==='dpLoss'){
     setHpPct(KW.profile,HP_REVIVE_PCT);
     addDP(-msg.amt,'death');
-    showBanner('💀 You were killed by '+msg.killerName+'!\n-'+msg.amt+' DP',3600);
+    showBanner('💀 You were killed by '+msg.killerName+'!\n-'+fmtDP(msg.amt)+' DP',3600);
     scheduleDeathExit();
   }else if(msg.t==='dpGain'){
     addDP(msg.amt,'kill',CS.me?CS.me.x:null,CS.me?CS.me.y:null);
-    showToast('🏆 You killed '+msg.victimName+'! +'+msg.amt+' DP',4200);
+    showToast('🏆 You killed '+msg.victimName+'! +'+fmtDP(msg.amt)+' DP',4200);
   }else if(msg.t==='toast'){showToast(msg.txt);}
   else if(msg.t==='eject'){ejectDestroyedCity();}
 }
@@ -3038,7 +3038,7 @@ function awardDP(p,amount,x,y,reason){
   ledgerDP(p.id,amount);
   if(p.id===KW.profile.id)addDP(amount,reason,x,y);
   else if(!p.isCpu)CityLink.sendTo(p.id,{t:'dp',amt:amount,x,y,reason});
-  CS.events.push({k:'floater',x,y,txt:'+'+amount+' DP',col:'#ffd23f'});
+  CS.events.push({k:'floater',x,y,txt:'+'+fmtDP(amount)+' DP',col:'#ffd23f'});
 }
 function damageBuilding(b,dmg,attackerId){
   if(!b.alive)return;
@@ -3091,11 +3091,11 @@ function killPlayer(victim,attackerId){
   ledgerDP(victim.id,-loss);
   CS.events.push({k:'roar',x:victim.x,y:victim.y,species:victim.profile.species});
   CS.events.push({k:'toast',txt:'💀 '+(victim.isCpu?'🤖 ':'')+victim.profile.name+' was killed'+
-    (killer?' by '+(killer.isCpu?'🤖 ':'')+killer.profile.name:' by the army')+'! (-'+loss+' DP)'});
+    (killer?' by '+(killer.isCpu?'🤖 ':'')+killer.profile.name:' by the army')+'! (-'+fmtDP(loss)+' DP)'});
   if(victim.id===KW.profile.id){
     setHpPct(KW.profile,HP_REVIVE_PCT);
     addDP(-loss,'death');
-    showBanner('💀 You were killed'+(killer?' by '+(killer.isCpu?'🤖 ':'')+killer.profile.name:'')+'!\n-'+loss+' DP',3600);
+    showBanner('💀 You were killed'+(killer?' by '+(killer.isCpu?'🤖 ':'')+killer.profile.name:'')+'!\n-'+fmtDP(loss)+' DP',3600);
     scheduleDeathExit();
   }else if(!victim.isCpu){
     CityLink.sendTo(victim.id,{t:'dpLoss',amt:loss,killerName:killer?(killer.isCpu?'🤖 ':'')+killer.profile.name:'the army'});
@@ -3107,7 +3107,7 @@ function killPlayer(victim,attackerId){
       ledgerDP(killer.id,gain);
       if(killer.id===KW.profile.id){
         addDP(gain,'kill',killer.x,killer.y);
-        showToast('🏆 You killed '+(victim.isCpu?'🤖 ':'')+victim.profile.name+'! +'+gain+' DP',4200);
+        showToast('🏆 You killed '+(victim.isCpu?'🤖 ':'')+victim.profile.name+'! +'+fmtDP(gain)+' DP',4200);
       }else if(!killer.isCpu)CityLink.sendTo(killer.id,{t:'dpGain',amt:gain,victimName:(victim.isCpu?'🤖 ':'')+victim.profile.name});
     }
   }
