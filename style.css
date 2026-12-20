@@ -1,4 +1,4 @@
-/* Kaiju World v1.10.0 — style.css */
+/* Kaiju World v1.11.1 — style.css */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1b1040;
   font-family:"Baloo 2","Comic Sans MS","Chalkboard SE",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -61,7 +61,7 @@ button{font-family:inherit;cursor:pointer}
    space layout (assets/) and the flat package (beside style.css). */
 #screen-title{background:#150a36;cursor:pointer;overflow:hidden;z-index:6}
 #screen-title::before{content:"";position:absolute;inset:-28px;pointer-events:none;
-  background:url(images/title-poster.jpg?v=1.10.0) center/cover no-repeat;
+  background:url(images/title-poster.jpg?v=1.11.1) center/cover no-repeat;
   filter:blur(24px) brightness(.52) saturate(1.2);transform:scale(1.1)}
 .title-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
   object-position:center;pointer-events:none;will-change:transform;
@@ -1154,3 +1154,59 @@ button.kc-play:active{transform:scale(.92)}
   #screen-city:has(#destroyed-timer:not([hidden])) .city-sound-btn{
     top:calc(100px + env(safe-area-inset-top,0px))}
 }
+
+/* ===== v1.11.0 city cooldown (30s globe wait since v1.11.1) ===== */
+.city-pin.cooldown .pin-name{background:rgba(74,44,140,.92);color:#e6deff}
+.city-pin.cooldown .pin-dot{filter:none;opacity:.85;
+  background:radial-gradient(circle at 35% 30%,#e6deff,#9575cd 60%,#4527a0)}
+.city-pin.cooldown.sel .pin-name{background:linear-gradient(135deg,#b39ddb,#7e57c2);color:#fff}
+.enter-btn.cooldown:disabled{background:linear-gradient(135deg,rgba(126,87,194,.55),rgba(69,39,160,.55));
+  color:#e6deff;box-shadow:none;font-variant-numeric:tabular-nums}
+.city-row.cooldown .cr-sub{color:#c5b3ff}
+.city-row.cooldown .cr-pct{color:#b39ddb}
+
+/* v1.11.1 big pulsing cooldown pill: centre-bottom over the globe.
+   pointer-events:none — spinning, pins, tabs and scroll pass
+   straight through; it only ever floats above the map box. */
+.cooldown-pill{position:absolute;left:50%;bottom:58px;z-index:8; /* above #pin-layer (7) */
+  transform:translateX(-50%);pointer-events:none;
+  display:flex;align-items:center;gap:12px;width:min(92%,360px);
+  padding:10px 20px 12px;border-radius:999px;color:#fff;
+  background:linear-gradient(135deg,rgba(74,44,140,.94),rgba(49,27,146,.94));
+  border:2px solid rgba(179,157,219,.85);
+  box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 0 rgba(149,117,205,.55);
+  animation:cooldownPillPulse 1s ease-in-out infinite}
+.cooldown-pill .cd-icon{font-size:34px;line-height:1;flex:none;
+  filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
+.cooldown-pill .cd-main{display:flex;flex-direction:column;align-items:center;flex:1;min-width:0}
+.cooldown-pill .cd-time{font-size:40px;font-weight:900;line-height:1.02;
+  letter-spacing:.02em;font-variant-numeric:tabular-nums;
+  text-shadow:0 2px 8px rgba(0,0,0,.55)}
+.cooldown-pill .cd-time.tick{animation:cooldownTick .45s ease-out}
+.cooldown-pill .cd-label{font-size:11px;font-weight:900;letter-spacing:.08em;text-align:center;
+  color:#d1c4e9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cooldown-pill .cd-bar{display:block;width:100%;height:6px;margin-top:6px;
+  border-radius:99px;background:rgba(0,0,0,.45);overflow:hidden}
+.cooldown-pill .cd-bar i{display:block;height:100%;width:0;border-radius:99px;
+  background:linear-gradient(90deg,#b39ddb,#7e57c2);transition:width .9s linear}
+.cooldown-pill.ready{background:linear-gradient(135deg,rgba(46,125,50,.96),rgba(27,94,32,.96));
+  border-color:rgba(165,214,167,.95);
+  animation:cooldownReadyFlash .45s ease-in-out 4}
+.cooldown-pill.ready .cd-label{color:#c8e6c9}
+.cooldown-pill.ready .cd-bar i{background:linear-gradient(90deg,#a5d6a7,#43a047)}
+@keyframes cooldownPillPulse{
+  0%,100%{transform:translateX(-50%) scale(1);
+    box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 0 rgba(149,117,205,.55)}
+  50%{transform:translateX(-50%) scale(1.055);
+    box-shadow:0 12px 34px rgba(0,0,0,.6),0 0 0 14px rgba(149,117,205,0)}}
+@keyframes cooldownTick{0%{transform:scale(1.22)}100%{transform:scale(1)}}
+@keyframes cooldownReadyFlash{
+  0%,100%{transform:translateX(-50%) scale(1);opacity:1}
+  50%{transform:translateX(-50%) scale(1.09);opacity:.82}}
+@media(prefers-reduced-motion:reduce){
+  .cooldown-pill,.cooldown-pill.ready,.cooldown-pill .cd-time.tick{animation:none}}
+@media(max-width:420px){
+  .cooldown-pill{bottom:54px;padding:8px 16px 10px;gap:9px}
+  .cooldown-pill .cd-icon{font-size:27px}
+  .cooldown-pill .cd-time{font-size:32px}
+  .cooldown-pill .cd-label{font-size:9.5px}}

@@ -1,4 +1,4 @@
-/* Kaiju World v1.10.0 — net.js: PeerJS presence (world lobby) + city host links.
+/* Kaiju World v1.11.1 — net.js: PeerJS presence (world lobby) + city host links.
    GitHub static hosting, no own server: PeerJS Cloud is only the phone book
    (signaling); all game data travels peer-to-peer over WebRTC.
    The shared meeting point is a deterministic PeerJS ID: the first player
@@ -137,6 +137,7 @@ const Presence={
     return{id:p.id,name:p.name,species:p.species,colour:p.colour,dp:p.dp,
       level:levelFromDP(p.dp),location:p.location||'world',
       hpPct:Math.round(hpPctNow(p)*10)/10,hpUpdatedAt:Date.now(),
+      cooldownMs:(typeof cityCooldownMsFor==='function')?cityCooldownMsFor(p.id):0,
       server:!!p.server,worldPos:p.worldPos||null,v:GAME_VERSION};
   },
   async start(profile,handlers){

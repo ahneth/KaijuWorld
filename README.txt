@@ -1,3 +1,125 @@
+KAIJU WORLD v1.11.1 — 30-SECOND COOLDOWN FOR ALL + PULSING PILL
+====================================================================
+Upload this package root + images/ to GitHub as usual, commit.
+No worker paste. All three workers stay untouched.
+(Travel time between cities is still NOT added — cooldown only,
+as decided. Entering is instant once the cooldown ends.)
+
+1. 30 SECONDS FOR ALL (ch): leaving a city, dying, or being
+   ejected from a destroyed city now starts a 30-SECOND cooldown
+   (it was 60 seconds in v1.11.0 — too momentum-cooling).
+   Same length for all three. Everything else is unchanged:
+   wait in the world/globe view, ENTER disabled for ANY city
+   until the timer ends, per PHONE and per KAIJU (switching
+   kaiju does not bypass it), saved as a timestamp (reload, app
+   switch, phone restart keep the deadline; time away counts
+   down), closing/killing the app inside a city counts as
+   leaving, and the permanent world remembers it in attrs.
+
+2. BIG PULSING COUNTDOWN PILL: a large pill sits centre-bottom
+   over the globe showing the seconds counting down, pulsing
+   every second with a progress bar underneath. At zero it
+   flashes READY! and disappears. It is tap-through
+   (pointer-events: none): spinning the globe, tapping pins,
+   switching tabs and scrolling all keep working underneath it.
+   The countdown also still shows on the ENTER button, the
+   selected-city card, the Cities list, every pin and the
+   status pill.
+
+3. COOLDOWN ALREADY RUNNING WHEN YOU UPDATE: a 60-second
+   deadline from v1.11.0 is cut to 30 seconds measured from
+   when it STARTED — e.g. 50s left becomes 20s left, and if you
+   already waited 40s you are ready straight away. New cooldown
+   records remember their start time (phone storage + the
+   kaiju's permanent-world attrs) so the cap stays exact even
+   after cleared storage.
+
+4. CONFIG + SQL: the default is now rules.cityCooldownSeconds
+   = 30 (0 switches it off, max 3600). If you never ran the
+   OPTIONAL v1.11.0 SQL, the live config document has no stored
+   value and 30 applies automatically — NO SQL NEEDED.
+   ONLY if that optional SQL was run (a stored 60 overrides the
+   new default), run this once to store 30 instead
+   (pure SQL, D1 console, copy all and run):
+
+UPDATE config
+SET document = json_set(document,
+    '$.rules.cityCooldownSeconds', 30,
+    '$.liveops.minimumGameVersion', '1.11.1'),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+SELECT json_extract(document,'$.rules.cityCooldownSeconds') AS cooldown_seconds, json_extract(document,'$.liveops.minimumGameVersion') AS min_version FROM config WHERE key = 'world';
+
+   Check should show cooldown_seconds 30, min_version 1.11.1.
+   ("This query returned no data" for the UPDATE is normal.)
+   Raising the minimum version also asks v1.11.0 players to
+   update, so nobody keeps the old 60-second wait.
+
+RETEST: enter a city, leave at the edge — the big pill over the
+globe should pulse from 0:30, ENTER stays disabled on every
+city, switching kaiju and reloading keep the countdown, and at
+zero the pill flashes READY! and ENTER works again. Same after
+dying. Title/selection version should read v1.11.1.
+
+KAIJU WORLD v1.11.0 — 1-MINUTE CITY COOLDOWN (NO CITY-HOPPING)
+====================================================================
+Upload this package root + images/ to GitHub as usual, commit.
+No worker paste. All three workers stay untouched. No SQL.
+(Travel time between cities is NOT in this release — still
+deciding. Entering is instant once the cooldown ends.)
+
+1. THE RULE (ch): leaving a city, dying, or being ejected from
+   a destroyed city starts a 60-SECOND COOLDOWN. You must wait
+   in the world/globe view — ENTER is disabled for ANY city
+   until the timer ends. No leaving and rejoining non-stop.
+   The countdown (mm:ss) shows on the ENTER button, the
+   selected-city card, the Cities list, every globe pin and
+   the status pill, ticking every second.
+
+2. CANNOT BE SKIPPED:
+   - Per PHONE and per KAIJU: switching kaiju (or creating a
+     new one) does not bypass it.
+   - Saved as a timestamp: reload, app switch and phone
+     restart keep the same deadline. Time away still counts
+     down, so returning after a minute = enter straight away.
+   - Closing/killing the app INSIDE a city counts as leaving
+     (in-city heartbeat marker; cooldown runs from when you
+     actually left, not from when you reopen).
+   - Mirrored into the kaiju's permanent-world attrs through
+     the existing presence call, so the server remembers it
+     even if local storage is cleared. No worker change needed
+     (attrs is already generic JSON).
+   - A city host also rejects a joining guest who reports an
+     active cooldown. Migration rejoin inside the same city is
+     NOT blocked (you never left).
+   - Failed entry (full / rebuilding / unreachable / version)
+     does NOT start a cooldown — you never got in.
+
+3. CONFIG: rules.cityCooldownSeconds = 60 in the default
+   config document (0 switches it off, max 3600). Server
+   documents without the key inherit 60 automatically, so no
+   SQL is required. Optional, only if you want it stored in
+   the live document / minimum version raised:
+   (pure SQL, D1 console, copy all and run)
+
+UPDATE config
+SET document = json_set(document,
+    '$.rules.cityCooldownSeconds', 60,
+    '$.liveops.minimumGameVersion', '1.11.0'),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+SELECT json_extract(document,'$.rules.cityCooldownSeconds') AS cooldown_seconds, json_extract(document,'$.liveops.minimumGameVersion') AS min_version FROM config WHERE key = 'world';
+
+   Check should show cooldown_seconds 60, min_version 1.11.0.
+   ("This query returned no data" for the UPDATE is normal.)
+
+RETEST: enter a city, leave at the edge — ENTER should read
+a 1:00 countdown and stay disabled on every city; switch
+kaiju and reload the app, countdown should still be there;
+after it hits 0:00, ENTER works again. Same after dying.
+
 KAIJU WORLD v1.10.0 — BRIGHT LAVA BANNER + ROAMER BIRTH DP
 ====================================================================
 Upload this package root + images/ to GitHub as usual, commit.

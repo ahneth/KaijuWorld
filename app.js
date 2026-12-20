@@ -1,4 +1,4 @@
-/* Kaiju World v1.10.0 — app.js: title poster, globe, city game
+/* Kaiju World v1.11.1 — app.js: title poster, globe, city game
    (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
@@ -33,8 +33,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.10.0':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.10.0':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.11.1':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.11.1':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -1390,6 +1390,112 @@ function fmtCountdown(ms){
   const sec=Math.max(0,Math.ceil(ms/1000));
   return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
 }
+/* ---- v1.11.0 city cooldown UI (30s since v1.11.1) ----
+   After leaving / dying / being ejected: rules.cityCooldownSeconds
+   (default 30, same for leave / death / ejection) on the globe
+   before ANY city can be entered again.
+   Per phone + per kaiju (profile.js), so switching kaiju, reloading
+   or switching apps cannot bypass it. Countdown shows on the ENTER
+   button, the selected-city card, the city list and every pin. */
+const cityCooldownMs=()=>KW.profile?cityCooldownMsFor(KW.profile.id):0;
+const cityCooldownActive=()=>cityCooldownMs()>0;
+function cityCooldownText(ms){
+  const reason=cityCooldownReason();
+  const why=reason==='death'?'after dying'
+    :reason==='ejected'?'after being ejected':'after leaving';
+  return '⏳ City cooldown '+fmtCountdown(ms)+' — wait on the globe '+why+'!';
+}
+/* mirror the deadline into server attrs (presence carries attrs),
+   so the permanent world remembers it even if local storage goes */
+function syncCooldownAttrs(){
+  if(!KW.profile)return;
+  KW.profile.attrs=KW.profile.attrs||{};
+  const until=cityCooldownUntilFor(KW.profile.id);
+  if(until>Date.now()){
+    KW.profile.attrs.cityCooldownUntil=until;
+    KW.profile.attrs.cityCooldownReason=cityCooldownReason();
+    /* v1.11.1: remember the start too, so a deadline adopted on
+       another phone / after cleared storage can be capped to the
+       current length measured from its start, exactly */
+    const startedAt=cityCooldownStartedAt();
+    if(startedAt)KW.profile.attrs.cityCooldownStartedAt=startedAt;
+    else delete KW.profile.attrs.cityCooldownStartedAt;
+  }else{
+    delete KW.profile.attrs.cityCooldownUntil;
+    delete KW.profile.attrs.cityCooldownReason;
+    delete KW.profile.attrs.cityCooldownStartedAt;
+  }
+  saveProfile(KW.profile);
+}
+function beginCityCooldown(reason,cityKey){
+  if(!KW.profile)return 0;
+  const until=startCityCooldown(KW.profile.id,reason,cityKey);
+  syncCooldownAttrs();
+  refreshCooldownPill();
+  return until;
+}
+/* ---- v1.11.1 big pulsing cooldown pill over the globe ----
+   Centre-bottom of the map box, pointer-events:none in CSS, so
+   globe spinning, pins, tabs and scrolling are never blocked.
+   The pill pulses every second (CSS) and the number pops on each
+   second change; at zero it flashes READY! then disappears.
+   Driven by the existing 1s world tick (refreshPinsAndCities),
+   plus one timer aimed at the exact deadline so the ready flash
+   lands on time instead of up to a second late. */
+let cdPillPrevMs=0,cdPillLastSec=-1,cdPillReadyTimer=null,
+  cdPillZeroTimer=null,cdPillZeroFor=0;
+function refreshCooldownPill(){
+  const pill=$('cooldown-pill');if(!pill||KW.screen!=='world')return;
+  const ms=cityCooldownMs();
+  const timeEl=$('cooldown-pill-time'),labelEl=$('cooldown-pill-label'),
+    fillEl=$('cooldown-pill-fill');
+  if(ms>0){
+    if(cdPillReadyTimer){clearTimeout(cdPillReadyTimer);cdPillReadyTimer=null;}
+    pill.hidden=false;pill.classList.remove('ready');
+    const sec=Math.ceil(ms/1000);
+    if(timeEl)timeEl.textContent=fmtCountdown(ms);
+    if(labelEl){
+      const reason=cityCooldownReason();
+      labelEl.textContent='CITY COOLDOWN · '+
+        (reason==='death'?'AFTER DYING'
+          :reason==='ejected'?'AFTER EJECTION':'AFTER LEAVING');
+    }
+    if(fillEl){
+      const until=cityCooldownUntilFor(KW.profile.id);
+      const startedAt=cityCooldownStartedAt();
+      const total=(startedAt&&until>startedAt)?until-startedAt
+        :cityCooldownSeconds()*1000;
+      fillEl.style.width=(total>0
+        ?clamp(100*(1-ms/total),0,100):0).toFixed(1)+'%';
+    }
+    if(sec!==cdPillLastSec){
+      cdPillLastSec=sec;
+      if(timeEl){timeEl.classList.remove('tick');
+        void timeEl.offsetWidth;timeEl.classList.add('tick');}
+    }
+    const until=cityCooldownUntilFor(KW.profile.id);
+    if(until&&until!==cdPillZeroFor){
+      cdPillZeroFor=until;
+      if(cdPillZeroTimer)clearTimeout(cdPillZeroTimer);
+      cdPillZeroTimer=setTimeout(()=>{cdPillZeroTimer=null;
+        if(KW.screen==='world'){refreshPinsAndCities();updateNetStatus();}
+      },ms+40);
+    }
+  }else if(cdPillPrevMs>0){
+    /* just hit zero while watching the globe: ready flash */
+    cdPillLastSec=-1;cdPillZeroFor=0;
+    pill.hidden=false;pill.classList.add('ready');
+    if(timeEl)timeEl.textContent='READY!';
+    if(labelEl)labelEl.textContent='✅ You can enter a city now';
+    if(fillEl)fillEl.style.width='100%';
+    if(cdPillReadyTimer)clearTimeout(cdPillReadyTimer);
+    cdPillReadyTimer=setTimeout(()=>{cdPillReadyTimer=null;
+      pill.hidden=true;pill.classList.remove('ready');},1800);
+  }else if(!pill.classList.contains('ready')){
+    pill.hidden=true;
+  }
+  cdPillPrevMs=ms;
+}
 function destroyedInMs(){
   return CS&&CS.destroyedDeadline?Math.max(0,CS.destroyedDeadline-Date.now()):null;
 }
@@ -1492,6 +1598,7 @@ function fillOccupantIcons(el,occ){
     el.appendChild(miniKaijuIcon(r.species,r.colour,r.name,r.cpu));
 }
 function refreshPinsAndCities(){
+  refreshCooldownPill();
   document.querySelectorAll('.city-pin').forEach(btn=>{
     const key=btn.dataset.city,rec=Math.round(cityRecovery(key));
     const occ=cityOccupants(key);
@@ -1499,8 +1606,12 @@ function refreshPinsAndCities(){
     btn.classList.toggle('sel',key===KW.selectedCity);
     btn.classList.toggle('full',occ.length>=MAX_CITY_PLAYERS);
     btn.classList.toggle('locked',gate.blocked);
+    const cdMs=cityCooldownMs();
+    btn.classList.toggle('cooldown',cdMs>0);
     btn.querySelector('.pin-fill').style.width=rec+'%';
-    btn.querySelector('.pin-name').textContent=(gate.blocked?'🔒 ':'')+
+    btn.querySelector('.pin-name').textContent=cdMs>0
+      ?(CITY_SHORT[key]||cityDef(key).name)+' ⏳'+fmtCountdown(cdMs)
+      :(gate.blocked?'🔒 ':'')+
       (CITY_SHORT[key]||cityDef(key).name)+' '+rec+'%'+
       (occ.length?' · '+occ.length+'/'+MAX_CITY_PLAYERS:'');
     fillOccupantIcons(btn.querySelector('.pin-icons'),occ);
@@ -1516,7 +1627,11 @@ function refreshPinsAndCities(){
     const nm=document.createElement('span');nm.className='cr-name';nm.textContent=key==='sf'?'SAN FRAN':key==='rio'?'RIO':cityDef(key).name;
     const sub=document.createElement('div');sub.className='cr-sub';
     const gate=cityEnterGate(key);
-    sub.textContent=gate.blocked?gateText(gate)
+    const cdMs=cityCooldownMs();
+    row.classList.toggle('cooldown',cdMs>0);
+    sub.textContent=cdMs>0?('⏳ Cooldown '+fmtCountdown(cdMs)+
+        (occ.length?' · '+occ.length+'/'+MAX_CITY_PLAYERS+' inside':''))
+      :gate.blocked?gateText(gate)
       :occ.length>=MAX_CITY_PLAYERS
       ?'FULL '+occ.length+'/'+MAX_CITY_PLAYERS+' kaiju inside'
       :occ.length?('👥 '+occ.length+'/'+MAX_CITY_PLAYERS+' inside: '+
@@ -1527,7 +1642,7 @@ function refreshPinsAndCities(){
     const bar=document.createElement('div');bar.className='cr-bar';
     const fill=document.createElement('div');fill.className='cr-fill';fill.style.width=rec+'%';
     bar.appendChild(fill);
-    main.append(nm,occ.length?icons:sub,bar);
+    main.append(nm,(occ.length&&!cityCooldownActive())?icons:sub,bar);
     const pct=document.createElement('span');pct.className='cr-pct';pct.textContent=rec+'%';
     row.append(em,main,pct);
     row.addEventListener('click',()=>selectCity(key,true));
@@ -1559,10 +1674,16 @@ function refreshCityCard(){
   const enter=$('btn-enter');
   const block=liveopsBlockReason('');
   const gate=cityEnterGate(key);
-  enter.disabled=full||!!block||gate.blocked;
-  enter.textContent=block?'⏸️ PAUSED':gate.blocked?'🔒 '+Math.floor(gate.rec)+'% · NEED '+Math.round(gate.need)+'%'
+  const cdMs=cityCooldownMs();
+  enter.disabled=full||!!block||gate.blocked||cdMs>0;
+  enter.classList.toggle('cooldown',cdMs>0);
+  enter.textContent=block?'⏸️ PAUSED':cdMs>0?'⏳ '+fmtCountdown(cdMs)
+    :gate.blocked?'🔒 '+Math.floor(gate.rec)+'% · NEED '+Math.round(gate.need)+'%'
     :full?'FULL '+MAX_CITY_PLAYERS+'/'+MAX_CITY_PLAYERS:'ENTER ▶';
+  enter.setAttribute('aria-label',cdMs>0
+    ?'City cooldown — enter in '+fmtCountdown(cdMs):'Enter '+cityDef(key).name);
   if(block)$('city-card-sub').textContent=block;
+  else if(cdMs>0)$('city-card-sub').textContent=cityCooldownText(cdMs);
   else if(gate.blocked)$('city-card-sub').textContent=gateText(gate)+' — let it rebuild!';
 }
 function selectCity(key,face){
@@ -1740,6 +1861,12 @@ function updateNetStatus(){
     if(rb)rb.hidden=true;
     return;
   }
+  const cdMs=cityCooldownMs();
+  if(cdMs>0&&KW.screen==='world'){
+    el.textContent=cityCooldownText(cdMs);
+    if(rb)rb.hidden=true;
+    return;
+  }
   if(WorldAPI.online){
     el.textContent='🌍 Permanent world';
     if(rb)rb.hidden=true;
@@ -1795,6 +1922,13 @@ function applyServerWorld(r){
       saveProfile(KW.profile);
       if(KW.screen==='world')refreshMyCard();
     }
+    /* v1.11.0: permanent world remembers the cooldown in attrs —
+       adopt it if it outlasts our local record */
+    const cdAttrs=(myPres&&myPres.attrs)||(mine&&mine.attrs)||null;
+    if(cdAttrs&&cdAttrs.cityCooldownUntil&&
+       adoptCityCooldown(KW.profile.id,cdAttrs.cityCooldownUntil,
+         cdAttrs.cityCooldownReason,
+         cdAttrs.cityCooldownStartedAt))syncCooldownAttrs();
     if(KW.screen==='world'&&myPres&&myPres.hpPct!=null){
       KW.profile.hpPct=myPres.hpPct;KW.profile.hpUpdatedAt=Date.now();
       saveProfile(KW.profile);refreshMyHp();
@@ -1860,6 +1994,13 @@ async function enterWorld(profile){
   }
   KW.profile=profile;selKaiju=profile.species;
   profile.location='world';
+  /* v1.11.0: app killed/reloaded inside a city counts as leaving */
+  recoverInterruptedCity();
+  if(profile.attrs&&profile.attrs.cityCooldownUntil)
+    adoptCityCooldown(profile.id,profile.attrs.cityCooldownUntil,
+      profile.attrs.cityCooldownReason,
+      profile.attrs.cityCooldownStartedAt);
+  syncCooldownAttrs();
   $('screen-title').hidden=true;$('screen-start').hidden=true;
   $('screen-city').hidden=true;$('screen-world').hidden=false;
   KW.screen='world';
@@ -2207,6 +2348,11 @@ function stopHostDuties(session){
 
 async function enterCity(key){
   if(CS)return;
+  if(cityCooldownActive()){
+    KW.selectedCity=key;refreshPinsAndCities();updateNetStatus();
+    try{SFX.pop();}catch(e){}
+    return;
+  }
   await loadWorldConfig();
   const block=liveopsBlockReason('');
   if(block){$('net-status').textContent=block;refreshLiveopsBanner();return;}
@@ -2217,6 +2363,11 @@ async function enterCity(key){
   if(WorldAPI.configured)await syncWorld(); /* registry first: fresh occupants/host */
   if(!WorldAPI.roamersOnline)localRoamerTick();
   if(CS)return;
+  if(cityCooldownActive()){ /* server attrs may have restored it */
+    KW.selectedCity=key;refreshPinsAndCities();updateNetStatus();
+    try{SFX.pop();}catch(e){}
+    return;
+  }
   const occ=cityOccupants(key);
   if(occ.length>=MAX_CITY_PLAYERS&&!occ.some(r=>KW.profile&&r.id===KW.profile.id)){
     alertCityFull(key);return;
@@ -2266,7 +2417,10 @@ async function enterCity(key){
       CityLink.leave(null); /* drop the link, back to the globe, no hang */
       KW.profile.location='world';forceOwnPresence();refreshRoster();
       WorldAPI.presence(KW.profile.id,'world',null);
-      if(msg&&msg.reason==='rebuilding'){
+      if(msg&&msg.reason==='cooldown'){
+        KW.selectedCity=k;refreshPinsAndCities();updateNetStatus();
+        try{SFX.pop();}catch(e){}
+      }else if(msg&&msg.reason==='rebuilding'){
         KW.selectedCity=k;refreshPinsAndCities();
         $('net-status').textContent='🔒 '+cityDef(k).name+
           ' dropped below '+Math.round(minEnterRecoveryPct())+'% rebuilt — entry closed until it recovers!';
@@ -2415,6 +2569,7 @@ function refreshHudName(){
   el.appendChild(t);
 }
 function finishEnterCity(toast){
+  markInCity(KW.profile.id,CS.key); /* v1.11.0 reload = leaving */
   setLoading(null);
   const pill=$('migrating-pill');if(pill)pill.hidden=true;
   const fail=$('migration-fail');if(fail)fail.hidden=true;
@@ -2496,6 +2651,7 @@ function hostAddGuest(profile){
     refreshHudPlayers();updateHudSub();
     return;
   }
+  if((profile.cooldownMs||0)>2000){CityLink.rejectGuest(profile.id,'cooldown');return;}
   if(CS.players.size>=MAX_CITY_PLAYERS){CityLink.rejectGuest(profile.id);return;}
   /* entry gate, live: a city that dropped below the rebuilt %
      while being smashed takes no new kaiju (insiders stay) */
@@ -2862,10 +3018,17 @@ async function leaveCity(fromDeath,opts){
   KW.profile.location='world'; /* v1.9.1: left = on globe, immediately */
   forceOwnPresence();
   await CityLink.leave(state);
+  /* v1.11.0/v1.11.1: 30s city cooldown starts on landing on the globe —
+     leave, death and ejection all count; no city-hopping */
+  beginCityCooldown(fromDeath?'death':ejected?'ejected':'left',leftKey);
   backToWorld(leftKey);
   if(ejected)$('net-status').textContent=
-    '🏚️ City destroyed — everyone out! DP & HP kept. It regrows while empty.';
-  if(fromDeath)showToast('💀 Revived on the globe at '+HP_REVIVE_PCT+'% HP — regenerating +'+HP_REGEN_PER_MIN+'%/min. Take revenge!',4600);
+    '🏚️ City destroyed — everyone out! DP & HP kept. '+
+    (cityCooldownActive()?cityCooldownText(cityCooldownMs())
+      :'It regrows while empty.');
+  else if(cityCooldownActive())updateNetStatus();
+  if(fromDeath)showToast('💀 Revived on the globe at '+HP_REVIVE_PCT+'% HP — regenerating +'+HP_REGEN_PER_MIN+'%/min. '+
+    (cityCooldownActive()?'City cooldown '+fmtCountdown(cityCooldownMs())+' — then take revenge!':'Take revenge!'),4600);
   return true;
 }
 
@@ -4513,7 +4676,7 @@ function keyboardVec(){
 function resetInputsOnBackground(){
   for(const k in keys)keys[k]=false;
   beamHeld=false;localInput.x=localInput.y=0;
-  if(CS)CS.kbMove=false;
+  if(CS){CS.kbMove=false;markInCity(KW.profile.id,CS.key);}
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)resetInputsOnBackground();});
 addEventListener('blur',resetInputsOnBackground);
@@ -4548,12 +4711,14 @@ function loop(now){
     renderWorldGlobe($('map-box'),dt,t);
     projectPins();
     worldTickT-=dt;
-    if(worldTickT<=0){worldTickT=1;refreshPinsAndCities();refreshMyHp();}
+    if(worldTickT<=0){worldTickT=1;refreshPinsAndCities();refreshMyHp();updateNetStatus();}
     presencePosT-=dt;
     if(presencePosT<=0){presencePosT=4;Presence.update();}
   }else if(KW.screen==='city'&&CS){
     renderCity(dt,t);
     tickDestroyedTimer();
+    worldTickT-=dt;
+    if(worldTickT<=0){worldTickT=1;markInCity(KW.profile.id,CS.key);}
   }else if(KW.screen==='start'){
     worldTickT-=dt;
     if(worldTickT<=0){worldTickT=5;renderKaijuList();} /* HP regen tick */
@@ -4581,7 +4746,7 @@ if('serviceWorker' in navigator&&document.querySelector('link[href^="style.css"]
 window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNow,
   sizeScaleForLevel,hpMulForLevel,dmgMulForLevel,LEVEL_CAP,COLOURS,CITY_KEYS,KW,Presence,CityLink,
   getCS:()=>CS,enterCity,leaveCity,addDP,hostAction,hostHit,moveVector,
-  cityEnterGate,maybeStartDestroyedTimer,destroyedStartPct,travelEmoji,TRAVEL_EMOJI,destroyedInMs,tickDestroyedTimer,ejectDestroyedCity,fmtCountdown,
+  cityEnterGate,cityCooldownMs,cityCooldownActive,cityCooldownText,beginCityCooldown,startCityCooldown,cityCooldownMsFor,cityCooldownUntilFor,adoptCityCooldown,recoverInterruptedCity,markInCity,cityCooldownSeconds,cityCooldownStartedAt,refreshCooldownPill,maybeStartDestroyedTimer,destroyedStartPct,travelEmoji,TRAVEL_EMOJI,destroyedInMs,tickDestroyedTimer,ejectDestroyedCity,fmtCountdown,
   spawnTank,spawnHeli,spawnJet,maxHpFor,localInput,atCityEdge,nearestEdge,
   buildingsNear,WORLD,EDGE_BAND,KAIJU,CITIES,buildWorldData,citySeed,
   setBeamHeld:v=>{beamHeld=!!v;},

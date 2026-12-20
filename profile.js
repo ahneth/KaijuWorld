@@ -1,11 +1,11 @@
-/* Kaiju World v1.10.0 — profile.js: flexible config document, colours,
+/* Kaiju World v1.11.1 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.10.0';
+const KW_VERSION='1.11.1';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -653,6 +653,7 @@ const DEFAULT_WORLD_CONFIG={
   },
   "rules": {
     "bannedWords": [],
+    "cityCooldownSeconds": 30,
     "destroyedCityStartPct": 90,
     "destroyedCityTimerMinutes": 5,
     "maxKaijuPerPhone": 6,
@@ -1022,6 +1023,7 @@ function sanitizeClientConfig(input){
      0 disables the countdown / the rebuilding entry gate. Server
      documents without these keys inherit the defaults above
      through the union deep-merge, so no SQL is required. */
+  cfg.rules.cityCooldownSeconds=cfgNum(cfg.rules.cityCooldownSeconds,30,0,3600);
   cfg.rules.destroyedCityStartPct=cfgNum(cfg.rules.destroyedCityStartPct,90,0,100);
   cfg.rules.destroyedCityTimerMinutes=cfgNum(cfg.rules.destroyedCityTimerMinutes,5,0,120);
   cfg.rules.minEnterRecoveryPct=cfgNum(cfg.rules.minEnterRecoveryPct,25,0,100);
@@ -1452,6 +1454,143 @@ function loadDevice(){
   const d={id:'dev-'+randomHex(10),secret:randomHex(32)};
   try{localStorage.setItem(DEVICE_KEY,JSON.stringify(d));}catch(e){}
   return d;
+}
+
+
+/* ---- v1.11.0 city cooldown (anti city-hopping) ----
+   Leaving a city, dying, or being ejected starts a cooldown
+   (rules.cityCooldownSeconds, default 30 since v1.11.1 — the same
+   for leave, death and ejection): no city can be entered until it
+   ends, the player waits on the globe. Stored as an absolute
+   timestamp so reload / app-switch / phone restart keep the same
+   deadline (time away still counts down). Kept BOTH per phone
+   (switching or creating another kaiju cannot bypass it) and per
+   kaiju, and mirrored into the kaiju's server attrs via presence
+   so the permanent world remembers it too. 0 disables.
+   v1.11.1: records carry startedAt/durationSecs. A record without
+   startedAt was written by v1.11.0, whose default was 60s, so a
+   still-running legacy deadline is capped to the current length
+   measured from its start (until - 60s): mid-cooldown players wait
+   30s in total, not 60. The cap is persisted once, on first load. */
+const CITY_COOLDOWN_KEY='kaiju-world-city-cooldown-v1';
+const CITY_SESSION_KEY='kaiju-world-in-city-v1';
+const LEGACY_CITY_COOLDOWN_SECONDS=60; /* v1.11.0 default */
+function cityCooldownSeconds(){
+  const n=Number(WORLD_CONFIG&&WORLD_CONFIG.rules&&
+    WORLD_CONFIG.rules.cityCooldownSeconds);
+  return Number.isFinite(n)?clamp(n,0,3600):30;
+}
+function saveCityCooldown(st){
+  try{localStorage.setItem(CITY_COOLDOWN_KEY,JSON.stringify(st));}catch(e){}
+}
+function loadCityCooldown(){
+  let st=null;
+  try{
+    const d=JSON.parse(localStorage.getItem(CITY_COOLDOWN_KEY)||'null');
+    if(d&&typeof d==='object')st={phoneUntil:+d.phoneUntil||0,
+      byKaiju:(d.byKaiju&&typeof d.byKaiju==='object')?d.byKaiju:{},
+      reason:typeof d.reason==='string'?d.reason:'left',
+      city:typeof d.city==='string'?d.city:null,
+      startedAt:+d.startedAt||0,durationSecs:+d.durationSecs||0};
+  }catch(e){}
+  if(!st)return{phoneUntil:0,byKaiju:{},reason:'left',city:null,
+    startedAt:0,durationSecs:0};
+  const secs=cityCooldownSeconds(),now=Date.now();
+  const latest=Math.max(st.phoneUntil||0,
+    ...Object.values(st.byKaiju).map(v=>+v||0));
+  if(!st.startedAt&&latest>now&&secs<LEGACY_CITY_COOLDOWN_SECONDS){
+    /* legacy v1.11.0 deadline: shorten it by the difference so it
+       ends secs after it started; already-served waits expire */
+    const shift=(LEGACY_CITY_COOLDOWN_SECONDS-secs)*1000;
+    if(st.phoneUntil)st.phoneUntil-=shift;
+    for(const id of Object.keys(st.byKaiju))
+      if(+st.byKaiju[id])st.byKaiju[id]=+st.byKaiju[id]-shift;
+    st.startedAt=latest-LEGACY_CITY_COOLDOWN_SECONDS*1000;
+    st.durationSecs=secs;
+    saveCityCooldown(st);
+  }
+  return st;
+}
+function cityCooldownUntilFor(kaijuId){
+  const st=loadCityCooldown();
+  return Math.max(st.phoneUntil||0,
+    kaijuId?(+st.byKaiju[kaijuId]||0):0);
+}
+function cityCooldownMsFor(kaijuId){
+  return Math.max(0,cityCooldownUntilFor(kaijuId)-Date.now());
+}
+function cityCooldownReason(){return loadCityCooldown().reason||'left';}
+function cityCooldownStartedAt(){return loadCityCooldown().startedAt||0;}
+/* start (or extend, never shorten) the cooldown; untilOverride is
+   used when recovering an interrupted city session so the wait is
+   measured from when the player actually left, not from reopen */
+function startCityCooldown(kaijuId,reason,city,untilOverride,startedAt){
+  const secs=cityCooldownSeconds();
+  clearInCityMarker();
+  if(secs<=0)return 0;
+  const now=Date.now();
+  const until=untilOverride||(now+secs*1000);
+  if(until<=now)return 0;
+  const st=loadCityCooldown();
+  const prevUntil=Math.max(st.phoneUntil||0,
+    kaijuId?(+st.byKaiju[kaijuId]||0):0);
+  st.phoneUntil=Math.max(st.phoneUntil||0,until);
+  if(kaijuId)st.byKaiju[kaijuId]=Math.max(+st.byKaiju[kaijuId]||0,until);
+  /* the start of whichever deadline now governs the wait */
+  if(until>=prevUntil){
+    st.startedAt=startedAt||(untilOverride?until-secs*1000:now);
+    st.durationSecs=secs;
+  }
+  /* prune long-expired per-kaiju entries so the record stays tiny */
+  for(const id of Object.keys(st.byKaiju))
+    if(st.byKaiju[id]<now-3600000)delete st.byKaiju[id];
+  st.reason=reason||'left';st.city=city||null;
+  saveCityCooldown(st);
+  return cityCooldownUntilFor(kaijuId);
+}
+/* adopt a deadline the permanent world remembers (attrs) if it is
+   later than ours — e.g. local storage was cleared mid-cooldown.
+   v1.11.1 cap: with a known start, the deadline ends at most
+   cityCooldownSeconds after it. Without one (v1.11.0 attrs), a
+   remaining wait longer than the current length can only be a
+   legacy 60s deadline, so it is capped to the current length from
+   its start (until - 60s); a shorter remaining wait is left alone
+   because it may be a fresh deadline from a current client. */
+function adoptCityCooldown(kaijuId,until,reason,startedAt){
+  until=+until||0;startedAt=+startedAt||0;
+  if(!kaijuId||until<=Date.now())return 0;
+  const secs=cityCooldownSeconds();
+  if(secs>0&&startedAt)until=Math.min(until,startedAt+secs*1000);
+  else if(secs>0&&secs<LEGACY_CITY_COOLDOWN_SECONDS&&
+          until-Date.now()>secs*1000){
+    startedAt=until-LEGACY_CITY_COOLDOWN_SECONDS*1000;
+    until=startedAt+secs*1000;
+  }
+  if(until<=Date.now())return cityCooldownUntilFor(kaijuId);
+  if(until<=cityCooldownUntilFor(kaijuId))return cityCooldownUntilFor(kaijuId);
+  return startCityCooldown(kaijuId,reason||'left',null,until,
+    startedAt||undefined);
+}
+/* in-city heartbeat marker: if the app is killed / reloaded inside
+   a city, the next globe visit converts the marker into a cooldown
+   ending cooldownSeconds after the last heartbeat, so closing the
+   app is not a hop shortcut (but being away longer than the
+   cooldown means the wait already happened) */
+function markInCity(kaijuId,city){
+  try{localStorage.setItem(CITY_SESSION_KEY,JSON.stringify(
+    {kaijuId:kaijuId||null,city:city||null,at:Date.now()}));}catch(e){}
+}
+function clearInCityMarker(){
+  try{localStorage.removeItem(CITY_SESSION_KEY);}catch(e){}
+}
+function recoverInterruptedCity(){
+  let m=null;
+  try{m=JSON.parse(localStorage.getItem(CITY_SESSION_KEY)||'null');}catch(e){}
+  clearInCityMarker();
+  if(!m||!m.at)return 0;
+  const until=m.at+cityCooldownSeconds()*1000;
+  if(until<=Date.now())return 0;
+  return startCityCooldown(m.kaijuId,'left',m.city,until,m.at);
 }
 
 /* ---- city recovery state ---- */

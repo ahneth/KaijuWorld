@@ -9,20 +9,20 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.10.0"/>
-<link rel="stylesheet" href="style.css?v=1.10.0"/>
-<link rel="preload" as="image" href="images/title-poster.jpg?v=1.10.0"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.11.1"/>
+<link rel="stylesheet" href="style.css?v=1.11.1"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.11.1"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="images/title-poster.jpg?v=1.10.0" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.11.1" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
   <button id="btn-help-title" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
-  <div class="title-ver">v1.10.0</div>
+  <div class="title-ver">v1.11.1</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -30,7 +30,7 @@
 <section id="screen-start" class="screen" hidden>
   <button id="btn-help-select" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.10.0" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.11.1" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
@@ -62,7 +62,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.10.0</div>
+    <div class="ver">v1.11.1</div>
   </div>
 </section>
 
@@ -399,7 +399,31 @@
       DP until they die and are reborn. Needs the updated
       <b>kaiju-roamers-api</b> worker paste (v1.1.0, chunked);
       the other workers stay untouched.</p>
-      <p class="ver-line">Kaiju World v1.10.0</p>
+      <p><b>⏳ City cooldown (30 seconds, v1.11.1):</b> leaving a
+      city, dying, or being ejected from a destroyed city starts a
+      <b>30-second cooldown</b> — the same for all three — and you
+      must wait on the <b>world globe</b> before entering
+      <b>any</b> city again. No more leaving and rejoining
+      non-stop, but short enough to keep the momentum! (It was
+      60 seconds in v1.11.0; a cooldown already running when you
+      update is cut to 30 seconds from when it started.) The
+      countdown pulses in a <b>big pill over the globe</b>
+      (⏳ 0:24) and also shows on the <b>ENTER button</b>, the
+      city card, the Cities list and every globe pin — at zero it
+      flashes <b>READY!</b> and you can dive straight back in. It is kept
+      <b>per phone and per kaiju</b>, so switching kaiju does not
+      skip it, and it is saved by timestamp (and remembered by the
+      permanent world), so reloading or switching apps does not
+      skip it either — closing the app inside a city counts as
+      leaving. Time away still counts down, so coming back after
+      half a minute means you can enter straight away. The length
+      lives in the config (<b>rules.cityCooldownSeconds</b> = 30;
+      0 switches it off). No travel time between cities —
+      entering is still instant once the cooldown ends. No Worker
+      change; the package README has one optional SQL snippet that
+      stores 30 in the live config (only needed if the v1.11.0
+      optional SQL stored 60 there).</p>
+      <p class="ver-line">Kaiju World v1.11.1</p>
       
     </div>
     <button id="btn-help-done" class="ghost-btn" type="button">Got it! 🦖</button>
@@ -416,6 +440,17 @@
         <div id="net-status" class="net-status">Connecting…</div>
         <button id="btn-net-retry" class="net-retry" type="button" hidden>↻ RETRY JOIN</button>
         <div id="spin-hint" class="spin-hint">↔ Drag to spin</div>
+        <!-- v1.11.1: big pulsing cooldown countdown over the globe;
+             pointer-events none, so spinning, pins, tabs and
+             scrolling all keep working underneath it -->
+        <div id="cooldown-pill" class="cooldown-pill" hidden role="timer" aria-live="off" aria-label="City cooldown countdown">
+          <span class="cd-icon" aria-hidden="true">⏳</span>
+          <span class="cd-main">
+            <span id="cooldown-pill-time" class="cd-time">0:30</span>
+            <span id="cooldown-pill-label" class="cd-label">CITY COOLDOWN — wait on the globe</span>
+            <span class="cd-bar" aria-hidden="true"><i id="cooldown-pill-fill"></i></span>
+          </span>
+        </div>
       </div>
       <div id="city-card" class="city-card">
         <div id="city-card-emoji" class="city-card-emoji"></div>
@@ -500,21 +535,21 @@
   <div id="loading-text">Loading…</div>
 </div></div>
 
-<script src="three.min.js?v=1.10.0"></script>
-<script src="peerjs.min.js?v=1.10.0"></script>
-<script src="utils.js?v=1.10.0"></script>
-<script src="data.js?v=1.10.0"></script>
-<script src="profile.js?v=1.10.0"></script>
-<script src="scene-setup.js?v=1.10.0"></script>
-<script src="city.js?v=1.10.0"></script>
-<script src="landmarks.js?v=1.10.0"></script>
-<script src="kaiju.js?v=1.10.0"></script>
-<script src="army.js?v=1.10.0"></script>
-<script src="effects.js?v=1.10.0"></script>
-<script src="audio.js?v=1.10.0"></script>
-<script src="world.js?v=1.10.0"></script>
-<script src="world-config.js?v=1.10.0"></script>
-<script src="net.js?v=1.10.0"></script>
-<script src="app.js?v=1.10.0"></script>
+<script src="three.min.js?v=1.11.1"></script>
+<script src="peerjs.min.js?v=1.11.1"></script>
+<script src="utils.js?v=1.11.1"></script>
+<script src="data.js?v=1.11.1"></script>
+<script src="profile.js?v=1.11.1"></script>
+<script src="scene-setup.js?v=1.11.1"></script>
+<script src="city.js?v=1.11.1"></script>
+<script src="landmarks.js?v=1.11.1"></script>
+<script src="kaiju.js?v=1.11.1"></script>
+<script src="army.js?v=1.11.1"></script>
+<script src="effects.js?v=1.11.1"></script>
+<script src="audio.js?v=1.11.1"></script>
+<script src="world.js?v=1.11.1"></script>
+<script src="world-config.js?v=1.11.1"></script>
+<script src="net.js?v=1.11.1"></script>
+<script src="app.js?v=1.11.1"></script>
 </body>
 </html>
