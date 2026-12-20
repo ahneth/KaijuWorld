@@ -1,11 +1,11 @@
-/* Kaiju World v1.9.5 — profile.js: flexible config document, colours,
+/* Kaiju World v1.9.6 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.9.5';
+const KW_VERSION='1.9.6';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -571,16 +571,19 @@ const DEFAULT_WORLD_CONFIG={
       "landmark": 300,
       "tank": 4
     },
-    "dpBase": 100,
     "dpCaps": {
       "gainPerReport": 5000,
       "lossPerReport": 1000000000,
       "maxEntriesPerReport": 8
     },
-    "dpGrowth": 1.55,
     "hpBonusCapMultiplier": 2.5,
     "hpBonusPctPerLevel": 0.75,
     "levelCap": 200,
+    "levelCurve": {
+      "coefficient": 50,
+      "exponent": 2,
+      "type": "quadratic"
+    },
     "sizeGrowthPctPerLevel": 0.5
   },
   "roamers": {
@@ -1026,8 +1029,16 @@ function sanitizeClientConfig(input){
     .filter(w=>typeof w==='string'&&w.trim()).map(w=>w.trim().slice(0,32)).slice(0,100);
   cfg.progression=isPlainObject(cfg.progression)?cfg.progression:{};
   const p=cfg.progression;
-  p.dpBase=cfgNum(p.dpBase,100,1,1000000);
-  p.dpGrowth=cfgNum(p.dpGrowth,1.55,1.001,10);
+  /* v1.9.6 level curve: total DP for level L is
+     coefficient x (L-1)^exponent = 50 x (L-1)^2, cap 200.
+     The old exponential dpBase/dpGrowth fields are retired —
+     dropped here so a server document that still carries them
+     can never resurrect the old curve. */
+  p.levelCurve=isPlainObject(p.levelCurve)?p.levelCurve:{};
+  p.levelCurve.type='quadratic';
+  p.levelCurve.coefficient=cfgNum(p.levelCurve.coefficient,50,.0001,1000000);
+  p.levelCurve.exponent=cfgNum(p.levelCurve.exponent,2,.1,10);
+  delete p.dpBase;delete p.dpGrowth;
   p.levelCap=cfgInt(p.levelCap,200,1,1000);
   p.sizeGrowthPctPerLevel=cfgNum(p.sizeGrowthPctPerLevel,.5,0,20);
   p.hpBonusPctPerLevel=cfgNum(p.hpBonusPctPerLevel,.75,0,50);
@@ -1220,7 +1231,8 @@ function rebuildProgression(){
   LEVEL_CAP=p.levelCap;
   DP_TABLE=[0,0];
   for(let L=2;L<=LEVEL_CAP+1;L++)
-    DP_TABLE[L]=DP_TABLE[L-1]+Math.round(p.dpBase*Math.pow(p.dpGrowth,L-2));
+    DP_TABLE[L]=Math.round(p.levelCurve.coefficient*
+      Math.pow(L-1,p.levelCurve.exponent));
 }
 function applyWorldConfig(raw,meta){
   const doc=isPlainObject(raw)&&isPlainObject(raw.config)?raw.config:raw;
@@ -1327,8 +1339,8 @@ function liveopsBlockReason(action){
 }
 
 /* ---- DP / levels (all values from config.progression) ---- */
-const dpStep=L=>Math.round(WORLD_CONFIG.progression.dpBase*
-  Math.pow(WORLD_CONFIG.progression.dpGrowth,L-1));
+/* DP needed to go from level L to L+1 on the quadratic curve */
+const dpStep=L=>dpForLevel(L+1)-dpForLevel(L);
 function dpForLevel(L){return DP_TABLE[clamp(L,1,LEVEL_CAP+1)];}
 function levelFromDP(dp){
   let lo=1,hi=LEVEL_CAP;

@@ -1,3 +1,67 @@
+KAIJU WORLD v1.9.6 — MUTE BELOW LEAVE + NEW LEVEL CURVE
+====================================================================
+Upload this package root + images/ to GitHub as usual, commit.
+No worker paste. All three workers stay untouched.
+One pure-SQL snippet below updates the world config document
+(new level curve + minimum version). Run it once in D1.
+
+1. MUTE BUTTON MOVED AGAIN (sorry, wrong spot in v1.9.5! 🫣):
+   the small round 🔊/🔇 button in the city battle screen now
+   sits DIRECTLY BELOW the Leave button in the top-right corner,
+   centred under it. The edge/EXIT pill and the red
+   destroyed-city countdown banner shift left a little and cap
+   their width, so nothing overlaps the mute button and it
+   never covers them. Still synced with the globe mute button.
+
+2. NEW LEVEL CURVE — QUADRATIC, NO MORE EXPONENTIAL:
+   total DP needed for level L is now 50 x (L-1)^2, cap Lv 200.
+     Lv 2 = 50 DP · Lv 10 = 4,050 DP · Lv 25 = 28,800 DP
+     Lv 100 = 490,050 DP · Lv 200 MAX = 1,980,050 DP
+   Nobody's DP changes — levels are simply recalculated from
+   the DP they already have (28,814 DP: Lv 12 -> Lv 25).
+   Everything that reads the level follows automatically:
+   selection cards, globe card + DP bar ("x to Lv n"), city
+   HUD, player lists, leaderboard, kaiju size (+0.5%/level),
+   HP bonus, damage bonus, CPU roamer birth level (born from
+   DP within +/-30% of online players, level from the new
+   curve) and death: losing 20% DP drops levels on the new
+   curve (28,814 -> 23,052 DP = Lv 25 -> Lv 22).
+   Config: progression.levelCurve {coefficient:50, exponent:2,
+   type:"quadratic"} replaces the retired progression.dpBase /
+   progression.dpGrowth. The game ignores and drops the old
+   fields even if the server document still carries them, so
+   the curve is correct before the SQL is run; the SQL below
+   stores the new fields, removes the old ones, and raises
+   minimumGameVersion to 1.9.6 so old-version players (who
+   would compute different levels/HP/damage) are asked to
+   update instead of fighting on the old curve.
+
+PERMANENT-WORLD SQL (pure SQL, copy all, run once)
+--------------------------------------------------------------------
+Cloudflare dashboard -> D1 -> kaiju-world-db -> Console.
+Safe to re-run. The UPDATE answers "This query returned no
+data" — normal. The SELECT must show the levelCurve JSON,
+dpBase NULL and minVersion 1.9.6.
+--------------------------------------------------------------------
+UPDATE config
+SET document = json_remove(
+  json_set(document,
+    '$.progression.levelCurve',
+      json('{"coefficient":50,"exponent":2,"type":"quadratic"}'),
+    '$.progression.levelCap', 200,
+    '$.liveops.minimumGameVersion', '1.9.6'),
+  '$.progression.dpBase', '$.progression.dpGrowth'),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+SELECT json_extract(document,'$.progression.levelCurve')
+         AS levelCurve,
+       json_extract(document,'$.progression.dpBase')
+         AS dpBase_should_be_null,
+       json_extract(document,'$.liveops.minimumGameVersion')
+         AS minVersion
+FROM config WHERE key = 'world';
+
 KAIJU WORLD v1.9.5 — MUTE MOVED, LEAVE TOP-RIGHT, PLAY BUTTON WORKS
 ====================================================================
 Upload this package root + images/ to GitHub as usual, commit.
