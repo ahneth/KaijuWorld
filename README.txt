@@ -1,3 +1,48 @@
+KAIJU WORLD v1.9.4 — CITY MUTE, COUNTDOWN FIT + 90% RULE, NO PLANES
+====================================================================
+Upload this package root + images/ to GitHub as usual, commit.
+No worker paste. All three workers stay untouched.
+One OPTIONAL pure-SQL snippet below stores the new 90% rule in the
+world config document (the game already defaults to 90 without it).
+
+1. MUTE BUTTON IN CITY BATTLE: a 🔊 Sound button now sits in the
+   city top bar beside Leave (same height as the HP / DP / Leave
+   boxes). It is synced with the globe mute button — mute in the
+   city, it stays muted on the globe, and the other way round.
+2. COUNTDOWN FITS PORTRAIT: the red CITY DESTROYED banner is now
+   two centred lines (CITY DESTROYED / EVERYONE OUT IN 1:23),
+   wrapping inside the screen instead of one long line cropped at
+   both edges. The edge compass and player list step down below it.
+3. NEW RULE — 90% DESTROYED STARTS THE COUNTDOWN: no more waiting
+   for 100%. At 90% destroyed (10% or less standing) the 5:00
+   countdown starts; at zero everyone is ejected to the globe,
+   DP/HP kept, exactly as before. Host, guests and shadow host
+   share the same deadline. The threshold is config
+   rules.destroyedCityStartPct (default 90, 0 = countdown off).
+4. KAIJU DO NOT FLY ON PLANES: travelling CPU roamers no longer
+   show ✈️. The Players list and the globe travel label show the
+   emoji most resembling that kaiju: 🦖 Godzilla, 🐉 Ghidorah,
+   🤖 Mecha Godzilla, 🐢 Gamera, 🦋 Mothra, 🦍 King Kong.
+
+OPTIONAL PERMANENT-WORLD SQL (pure SQL, copy all, run once)
+--------------------------------------------------------------------
+The game defaults rules.destroyedCityStartPct to 90 by itself, so
+this is only to store the value explicitly in the D1 config
+document for future editing. Cloudflare dashboard -> D1 ->
+kaiju-world-db -> Console. Safe to re-run. The UPDATE answers
+"This query returned no data" — normal. The SELECT must show 90.
+--------------------------------------------------------------------
+UPDATE config
+SET document = json_set(document,
+  '$.rules.destroyedCityStartPct', 90),
+  version = version + 1,
+  updated_at = CAST(strftime('%s','now') AS INTEGER) * 1000
+WHERE key = 'world';
+SELECT json_extract(document,'$.rules.destroyedCityStartPct')
+  AS destroyed_start_pct
+FROM config WHERE key = 'world';
+--------------------------------------------------------------------
+
 KAIJU WORLD v1.9.3 — BACKGROUND BGM FIX (NO WORKER CHANGES)
 ====================================================================
 Upload this package root + images/ to GitHub as usual, commit.

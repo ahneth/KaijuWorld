@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.3 — app.js: title poster, globe, city game
+/* Kaiju World v1.9.4 — app.js: title poster, globe, city game
    (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
@@ -33,8 +33,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.3':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.3':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.9.4':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.9.4':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -1351,10 +1351,14 @@ function cityOccupants(key){
 function cityState(key){return KW.cities[key]||null;}
 function cityRecovery(key){return recoveryNow(cityState(key));}
 /* ---- v1.3.0 city logic (config rules, 0 disables each) ----
-   Destroyed-city countdown: when standing hits 0% (100% destroyed)
-   the host starts a timer; at zero every kaiju is ejected to the
-   globe with DP/HP kept. Entry gate: a city below
-   minEnterRecoveryPct rebuilt cannot be entered. */
+   Destroyed-city countdown (v1.9.4): when destruction reaches
+   rules.destroyedCityStartPct (default 90% destroyed = 10% or
+   less standing) the host starts a timer; at zero every kaiju is
+   ejected to the globe with DP/HP kept. The deadline travels to
+   guests/shadow as remaining-ms, so everyone shares one countdown.
+   Entry gate: a city below minEnterRecoveryPct rebuilt cannot be
+   entered. */
+const destroyedStartPct=()=>cfgN('rules.destroyedCityStartPct',90,0,100);
 const destroyedTimerMinutes=()=>cfgN('rules.destroyedCityTimerMinutes',5,0,120);
 const minEnterRecoveryPct=()=>cfgN('rules.minEnterRecoveryPct',25,0,100);
 function cityEnterGate(key){
@@ -1374,7 +1378,8 @@ function updateDestroyedHud(){
   const ms=destroyedInMs();
   if(ms==null){el.hidden=true;return;}
   el.hidden=false;
-  el.textContent='🏚️ CITY DESTROYED · EVERYONE OUT IN '+fmtCountdown(ms);
+  const txt='🏚️ CITY DESTROYED\nEVERYONE OUT IN '+fmtCountdown(ms);
+  if(el.textContent!==txt)el.textContent=txt;
   el.classList.toggle('urgent',ms<=60000);
 }
 /* Deadline sync travels as remaining-ms (phone clocks disagree);
@@ -1392,11 +1397,16 @@ function applyDestroyedInMs(ms){
 }
 function maybeStartDestroyedTimer(){
   if(!CS||CS.role!=='host'||CS.destroyedDeadline||CS.ejecting)return false;
-  const mins=destroyedTimerMinutes();
-  if(mins<=0||!CS.buildings.length||CS.buildings.some(b=>b.alive))return false;
+  const mins=destroyedTimerMinutes(),startPct=destroyedStartPct();
+  if(mins<=0||startPct<=0||!CS.buildings.length)return false;
+  /* exact fraction, not the rounded HUD %: 90% destroyed starts
+     the countdown even while a few buildings still stand */
+  const destroyedPct=CS.buildings.filter(b=>!b.alive).length/
+    CS.buildings.length*100;
+  if(destroyedPct<startPct-1e-9)return false;
   CS.destroyedDeadline=Date.now()+mins*60000;
   CS.destroyedWarn60=CS.destroyedWarn10=false;
-  const txt='🏚️ CITY 100% DESTROYED! Everyone out in '+fmtCountdown(mins*60000)+'!';
+  const txt='🏚️ CITY '+Math.round(startPct)+'% DESTROYED!\nEveryone out in '+fmtCountdown(mins*60000)+'!';
   showBanner(txt,4200);
   CS.events.push({k:'toast',txt});
   try{SFX.roar(KW.profile.species,1);}catch(e){}
@@ -1423,7 +1433,7 @@ async function ejectDestroyedCity(){
   if(!CS||CS.ejecting)return;
   CS.ejecting=true;
   const session=CS;
-  showBanner('🏚️ City fully destroyed — everyone out!\nDP & HP kept',3400);
+  showBanner('🏚️ City destroyed — everyone out!\nDP & HP kept',3400);
   try{SFX.roar(KW.profile.species,.9);}catch(e){}
   /* host tells guests first and leaves last, so the city is
      reported empty at 0% and recovery regrows from there */
@@ -1566,6 +1576,11 @@ function projectPins(){
   projectRoamers(box,w,h);
   return out;
 }
+/* v1.9.4: kaiju do not fly on planes — a travelling roamer is
+   shown with the emoji most resembling its species, never ✈️ */
+const TRAVEL_EMOJI={godzilla:'🦖',ghidorah:'🐉',mecha:'🤖',
+  gamera:'🐢',mothra:'🦋',kong:'🦍'};
+const travelEmoji=sp=>TRAVEL_EMOJI[sp]||speciesDef(sp).emoji||'🦖';
 /* travelling CPU roamers glide across the globe between cities */
 function projectRoamers(box,w,h){
   const layer=$('roamer-layer');if(!layer)return;
@@ -1577,11 +1592,11 @@ function projectRoamers(box,w,h){
     for(const r of travelling){
       const btn=document.createElement('button');
       btn.type='button';btn.className='roamer-pin';btn.dataset.roamer=r.id;
-      btn.title='🤖 '+r.name+' travelling to '+cityDef(r.toSlug).name;
+      btn.title=travelEmoji(r.species)+' 🤖 '+r.name+' travelling to '+cityDef(r.toSlug).name;
       btn.setAttribute('aria-label',btn.title);
       btn.appendChild(miniKaijuIcon(r.species,r.colour,r.name,true));
       const nm=document.createElement('span');nm.className='roamer-pin-name';
-      nm.textContent='🤖 '+r.name;
+      nm.textContent=travelEmoji(r.species)+' '+r.name;
       btn.appendChild(nm);
       btn.addEventListener('click',ev=>{ev.stopPropagation();selectCity(r.toSlug,true);});
       btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
@@ -1679,7 +1694,7 @@ function refreshRoster(){
         const mins=r.respawnAt?Math.max(0,Math.ceil((r.respawnAt-Date.now())/60000)):0;
         loc.textContent='💀 reborn in ~'+mins+' min';
       }else if(r.state==='travel'){
-        loc.textContent='✈️ → '+(r.toSlug?cityDef(r.toSlug).name:'…')+
+        loc.textContent=travelEmoji(r.species)+' → '+(r.toSlug?cityDef(r.toSlug).name:'…')+
           ' · '+r.dp.toLocaleString()+' DP · ❤️'+Math.floor(r.hpPct)+'%';
       }else{
         if(cityIconSrc(r.citySlug))loc.appendChild(cityIconEl(r.citySlug,'p-city-icon'));
@@ -2549,7 +2564,7 @@ function becomeCityHost(state,opts){
   if(oh&&oldHost!==KW.profile.id){removePlayerModel(oh);CS.players.delete(oldHost);}
   CS.deadBroadcast=new Set(); /* one full dead resync in the next snapshot */
   if(state&&'destroyedInMs' in state)applyDestroyedInMs(state.destroyedInMs);
-  maybeStartDestroyedTimer(); /* all down but no deadline carried over */
+  maybeStartDestroyedTimer(); /* past threshold, no deadline carried over */
   /* replay only actions sent after the last snapshot I applied —
      earlier ones the old host already executed (no double stomp) */
   if(opts.viaShadow){
@@ -2817,7 +2832,7 @@ async function leaveCity(fromDeath,opts){
   await CityLink.leave(state);
   backToWorld(leftKey);
   if(ejected)$('net-status').textContent=
-    '🏚️ City fully destroyed — everyone out! DP & HP kept. It regrows while empty.';
+    '🏚️ City destroyed — everyone out! DP & HP kept. It regrows while empty.';
   if(fromDeath)showToast('💀 Revived on the globe at '+HP_REVIVE_PCT+'% HP — regenerating +'+HP_REGEN_PER_MIN+'%/min. Take revenge!',4600);
   return true;
 }
@@ -2842,7 +2857,7 @@ function damageBuilding(b,dmg,attackerId){
     awardDP(attacker,dp,b.x,b.y,b.landmark?'landmark':'building');
   }
   updateHudSub();
-  maybeStartDestroyedTimer(); /* last building down: countdown starts */
+  maybeStartDestroyedTimer(); /* 90% destroyed: countdown starts */
 }
 function damageArmy(u,dmg,attackerId){
   if(u.hp<=0)return;
@@ -4428,11 +4443,23 @@ function bindInput(){
       initAudio();try{SFX.tick();}catch(e){}
     });
   });
-  $('btn-sound').addEventListener('click',()=>{
+  /* v1.9.4: globe + city battle mute buttons, always in sync */
+  const syncSoundButtons=()=>{
+    const icon=KW.muted?'🔇':'🔊';
+    const globe=$('btn-sound');if(globe)globe.textContent=icon;
+    const city=$('btn-sound-city');
+    if(city){city.innerHTML=icon+'<span>'+(KW.muted?'Muted':'Sound')+'</span>';
+      city.setAttribute('aria-pressed',String(KW.muted));}
+  };
+  const toggleSound=()=>{
     KW.muted=!KW.muted;
     setMuted(KW.muted); /* v1.9.3: gain + resume/suspend live in audio.js */
-    $('btn-sound').textContent=KW.muted?'🔇':'🔊';
-  });
+    syncSoundButtons();
+  };
+  $('btn-sound').addEventListener('click',toggleSound);
+  const citySound=$('btn-sound-city');
+  if(citySound)citySound.addEventListener('click',toggleSound);
+  syncSoundButtons();
   document.addEventListener('pointerdown',()=>initAudio(),{once:true});
 }
 function keyboardVec(){
@@ -4520,7 +4547,7 @@ if('serviceWorker' in navigator&&document.querySelector('link[href^="style.css"]
 window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNow,
   sizeScaleForLevel,hpMulForLevel,dmgMulForLevel,LEVEL_CAP,COLOURS,CITY_KEYS,KW,Presence,CityLink,
   getCS:()=>CS,enterCity,leaveCity,addDP,hostAction,hostHit,moveVector,
-  cityEnterGate,maybeStartDestroyedTimer,destroyedInMs,tickDestroyedTimer,ejectDestroyedCity,fmtCountdown,
+  cityEnterGate,maybeStartDestroyedTimer,destroyedStartPct,travelEmoji,TRAVEL_EMOJI,destroyedInMs,tickDestroyedTimer,ejectDestroyedCity,fmtCountdown,
   spawnTank,spawnHeli,spawnJet,maxHpFor,localInput,atCityEdge,nearestEdge,
   buildingsNear,WORLD,EDGE_BAND,KAIJU,CITIES,buildWorldData,citySeed,
   setBeamHeld:v=>{beamHeld=!!v;},

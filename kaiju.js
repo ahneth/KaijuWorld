@@ -1,4 +1,4 @@
-/* Kaiju World v1.9.3 — kaiju.js: SD kaiju models */
+/* Kaiju World v1.9.4 — kaiju.js: SD kaiju models */
 "use strict";
 /* ============ SD KAIJU MODELS ============ */
 function addEyes(p,y,z,spread,s,eyeCol,glow){

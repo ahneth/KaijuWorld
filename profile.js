@@ -1,11 +1,11 @@
-/* Kaiju World v1.9.3 — profile.js: flexible config document, colours,
+/* Kaiju World v1.9.4 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.9.3';
+const KW_VERSION='1.9.4';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -650,6 +650,7 @@ const DEFAULT_WORLD_CONFIG={
   },
   "rules": {
     "bannedWords": [],
+    "destroyedCityStartPct": 90,
     "destroyedCityTimerMinutes": 5,
     "maxKaijuPerPhone": 6,
     "minEnterRecoveryPct": 25,
@@ -1013,9 +1014,12 @@ function sanitizeClientConfig(input){
   cfg.rules.maxPlayersPerCity=cfgInt(cfg.rules.maxPlayersPerCity,4,1,64);
   cfg.rules.nameMinLength=cfgInt(cfg.rules.nameMinLength,1,1,32);
   cfg.rules.nameMaxLength=cfgInt(cfg.rules.nameMaxLength,16,cfg.rules.nameMinLength,32);
-  /* v1.3.0 city logic: 0 disables the destroyed-city countdown /
-     the rebuilding entry gate. Server documents without these keys
-     inherit the defaults above through the union deep-merge. */
+  /* v1.3.0 city logic, v1.9.4 threshold: countdown starts at
+     destroyedCityStartPct destroyed (default 90 = <=10% standing);
+     0 disables the countdown / the rebuilding entry gate. Server
+     documents without these keys inherit the defaults above
+     through the union deep-merge, so no SQL is required. */
+  cfg.rules.destroyedCityStartPct=cfgNum(cfg.rules.destroyedCityStartPct,90,0,100);
   cfg.rules.destroyedCityTimerMinutes=cfgNum(cfg.rules.destroyedCityTimerMinutes,5,0,120);
   cfg.rules.minEnterRecoveryPct=cfgNum(cfg.rules.minEnterRecoveryPct,25,0,100);
   cfg.rules.bannedWords=(Array.isArray(cfg.rules.bannedWords)?cfg.rules.bannedWords:[])

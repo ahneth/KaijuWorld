@@ -9,20 +9,20 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.9.3"/>
-<link rel="stylesheet" href="style.css?v=1.9.3"/>
-<link rel="preload" as="image" href="images/title-poster.jpg?v=1.9.3"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.9.4"/>
+<link rel="stylesheet" href="style.css?v=1.9.4"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.9.4"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="images/title-poster.jpg?v=1.9.3" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.9.4" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
   <button id="btn-help-title" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
-  <div class="title-ver">v1.9.3</div>
+  <div class="title-ver">v1.9.4</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -30,7 +30,7 @@
 <section id="screen-start" class="screen" hidden>
   <button id="btn-help-select" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.9.3" alt="KAIJU WORLD — cracked lava-stone logo with a mini dinosaur kaiju, Mothra and planet Earth"/></h1>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.9.4" alt="KAIJU WORLD — cracked lava-stone logo with a mini dinosaur kaiju, Mothra and planet Earth"/></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
@@ -62,7 +62,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.9.3</div>
+    <div class="ver">v1.9.4</div>
   </div>
 </section>
 
@@ -174,15 +174,16 @@
       Tower, Forbidden City, St Basil's, Colosseum…). Every continent covered
       now — spin the globe or pick from the Cities list.</p>
       <p><b>🏚️ Destroyed-city countdown + rebuilding gate (v1.3.0):</b>
-      when a city reaches <b>100% destroyed</b> (0% standing, every building
-      and landmark down) a <b>5:00 countdown</b> starts for everyone inside.
+      when a city reaches <b>90% destroyed</b> (10% or less standing)
+      a <b>5:00 countdown</b> starts for everyone inside.
       At zero, <b>all kaiju are ejected to the globe</b> — DP and HP kept, no
       death penalty — and the empty city regrows from 0%. A city below
       <b>25% rebuilt</b> cannot be entered (🔒 on its pin and card) until it
       recovers to 25%. Kaiju already inside are never ejected by the gate,
       only by the countdown. Both numbers live in the config document
-      (<b>rules.destroyedCityTimerMinutes</b> / <b>rules.minEnterRecoveryPct</b>,
-      0 switches either off).</p>
+      (<b>rules.destroyedCityStartPct</b> = 90 /
+      <b>rules.destroyedCityTimerMinutes</b> /
+      <b>rules.minEnterRecoveryPct</b>; 0 switches the countdown or gate off).</p>
       <p><b>v1.2.1 DP fix:</b> DP no longer resets when you leave a city.
       The host's progress report was sending your DP gain and your HP as
       two separate entries for the same kaiju, and the second one
@@ -337,7 +338,17 @@
       you had sound muted, then it stays quiet. Your kaiju, DP and
       city hosting keep working in the background as before, so a
       host switching apps does not drop the city for everyone.</p>
-      <p class="ver-line">Kaiju World v1.9.3</p>
+      <p><b>v1.9.4 city + roamer fixes:</b> the city battle screen
+      now has its own <b>🔊 Sound</b> button beside Leave, synced
+      with the globe mute button. The destroyed-city countdown
+      banner wraps onto two lines so the full time always fits in
+      portrait, and the countdown now starts at <b>90% destroyed</b>
+      (10% or less standing) instead of waiting for 100%. Travelling
+      CPU roamers no longer ride a plane ✈️ — kaiju do not fly on
+      planes! The Players list and globe travel label show the
+      emoji most like that kaiju instead: 🦖 Godzilla, 🐉 Ghidorah,
+      🤖 Mecha Godzilla, 🐢 Gamera, 🦋 Mothra, 🦍 King Kong.</p>
+      <p class="ver-line">Kaiju World v1.9.4</p>
       
     </div>
     <button id="btn-help-done" class="ghost-btn" type="button">Got it! 🦖</button>
@@ -407,6 +418,7 @@
       <div class="small" id="hud-sub"></div>
     </div>
     <button id="btn-leave" class="iconbtn leave-btn" type="button" aria-label="Leave city">🌍<span>Leave</span></button>
+    <button id="btn-sound-city" class="iconbtn city-sound-btn" type="button" aria-label="Sound on or off" aria-pressed="false">🔊<span>Sound</span></button>
   </div>
   <div id="hud-players" class="hud-players"></div>
   <div id="edge-compass" class="edge-compass" hidden></div>
@@ -435,21 +447,21 @@
   <div id="loading-text">Loading…</div>
 </div></div>
 
-<script src="three.min.js?v=1.9.3"></script>
-<script src="peerjs.min.js?v=1.9.3"></script>
-<script src="utils.js?v=1.9.3"></script>
-<script src="data.js?v=1.9.3"></script>
-<script src="profile.js?v=1.9.3"></script>
-<script src="scene-setup.js?v=1.9.3"></script>
-<script src="city.js?v=1.9.3"></script>
-<script src="landmarks.js?v=1.9.3"></script>
-<script src="kaiju.js?v=1.9.3"></script>
-<script src="army.js?v=1.9.3"></script>
-<script src="effects.js?v=1.9.3"></script>
-<script src="audio.js?v=1.9.3"></script>
-<script src="world.js?v=1.9.3"></script>
-<script src="world-config.js?v=1.9.3"></script>
-<script src="net.js?v=1.9.3"></script>
-<script src="app.js?v=1.9.3"></script>
+<script src="three.min.js?v=1.9.4"></script>
+<script src="peerjs.min.js?v=1.9.4"></script>
+<script src="utils.js?v=1.9.4"></script>
+<script src="data.js?v=1.9.4"></script>
+<script src="profile.js?v=1.9.4"></script>
+<script src="scene-setup.js?v=1.9.4"></script>
+<script src="city.js?v=1.9.4"></script>
+<script src="landmarks.js?v=1.9.4"></script>
+<script src="kaiju.js?v=1.9.4"></script>
+<script src="army.js?v=1.9.4"></script>
+<script src="effects.js?v=1.9.4"></script>
+<script src="audio.js?v=1.9.4"></script>
+<script src="world.js?v=1.9.4"></script>
+<script src="world-config.js?v=1.9.4"></script>
+<script src="net.js?v=1.9.4"></script>
+<script src="app.js?v=1.9.4"></script>
 </body>
 </html>
