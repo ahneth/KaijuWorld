@@ -1,4 +1,4 @@
-KAIJU WORLD v1.15.5 — GLOBE SHAKE FIX + SMOOTH TURN
+KAIJU WORLD v1.15.6 — RANDOM CORNER CITY ENTRY
 ==================================================================
 DEPLOY (game): upload the WHOLE ROOT code files in this zip
 (index.html, style.css, app.js, world.js, profile.js, audio.js,
@@ -8,46 +8,39 @@ peerjs.min.js, manifest.webmanifest, sw.js, README.txt).
 images/, bgm/ and sfx/ are UNCHANGED — skip those folders.
 No Worker change, no SQL. Do NOT touch any kaiju-*-api worker.
 
-WHAT WAS WRONG
-- Pins shook a little every few seconds: every periodic world/
-  config refresh destroyed and recreated all city pins, so they
-  reappeared at the corner and slid back into place; pin labels
-  were also rewritten every second, reflowing the centred label.
-- Pins juddered instead of riding the planet: pins are buttons,
-  so the global button transition (transform .12s) applied to
-  them, but their transform is rewritten every frame — each
-  frame restarted the ease, so pins lagged and shook.
-- No visible rotation on some phones: the idle turn was switched
-  off entirely when the phone reported reduced-motion /
-  animations-off (a common Android setting).
-
-FIX
-- Pins are built once and kept; a refresh only rebuilds them if
-  the city set itself changes. Labels/fills/occupant chips only
-  update when their content actually changes.
-- City pins and travelling-roamer pins have no CSS transition:
-  they are glued to the globe surface, frame for frame.
-- Idle turn runs regardless of reduced-motion (it is the
-  requested 1 full turn/minute, west-to-east like Earth, 6 deg/s),
-  starting ~1.2s after hands-off and easing in over 1.5s, so it
-  is clearly moving within about 2 seconds. Touch/drag/pinch
-  still pauses it; selecting a city centres it once, then the
-  turn resumes. Refreshes never move the globe or reset the timer.
-- Tapping a kaiju card can no longer fail silently: audio-unlock
-  errors cannot block entering the world, and any enter error is
-  shown on the selection screen instead of doing nothing.
-- Version bumped to 1.15.5 everywhere (?v= strings, sw.js,
+CHANGE
+- Kaiju no longer enter a city at the centre. Every entry —
+  host player, guest players and CPU roamers — starts in a
+  random one of the four map corners, facing the centre.
+- Host picks the corner (authoritative): welcome, snapshots and
+  shadow-host standby carry the exact spot, so host, guests and
+  shadow all agree; takeover keeps positions, no re-roll.
+- Occupied corners are skipped; the entrant's previous corner
+  is avoided when another corner is free, so entries do not
+  repeat the same corner back-to-back. If all four corners are
+  occupied, the roomiest corner spot is used.
+- Corner spots use each city's authored corner anchors, nudged
+  inset from the edge, on land, clear of standing buildings and
+  landmarks. Camera starts behind your kaiju, facing centre.
+- Version bumped to 1.15.6 everywhere (?v= strings, sw.js,
   title/selection version line, KW_VERSION). Same file list as
-  v1.15.4, nothing to delete.
+  v1.15.5, nothing to delete.
 
-RETEST: version reads v1.15.5; open the globe, hands off — after
-~2s the Earth turns, cities drifting right with their pins glued
-on, full turn ~1 minute, no shaking on refresh and no scroll-back
-to the selected city. Works with phone animations turned off too.
+RETEST: version reads v1.15.6; enter a city — you start in a
+corner facing the centre, not the middle. Leave and re-enter a
+few times: corner changes and never repeats back-to-back. A
+second player / CPU roamer enters in a different corner.
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.15.5 — GLOBE SHAKE FIX + SMOOTH TURN
+- Pins were rebuilt on every refresh and smoothed by a button
+  transition, so they shook/juddered; reduced-motion froze turn.
+- Fix: pins built once and glued to globe, labels update only on
+  change, idle turn 1/min west-to-east regardless of reduced-
+  motion, refreshes never re-centre or reset the idle timer.
 
 v1.15.4 — GLOBE IDLE TURN REALLY TURNS
 - Bug: every periodic config refresh re-centred the selected city

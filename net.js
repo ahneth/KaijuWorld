@@ -138,6 +138,8 @@ const Presence={
       level:levelFromDP(p.dp),location:p.location||'world',
       hpPct:Math.round(hpPctNow(p)*10)/10,hpUpdatedAt:Date.now(),
       cooldownMs:(typeof cityCooldownMsFor==='function')?cityCooldownMsFor(p.id):0,
+      lastEntryCorner:(typeof KW!=='undefined'&&KW.lastEntryCorners&&
+        KW.lastEntryCorners[p.id]!=null)?KW.lastEntryCorners[p.id]:null,
       server:!!p.server,worldPos:p.worldPos||null,v:GAME_VERSION};
   },
   async start(profile,handlers){

@@ -1321,11 +1321,12 @@ const MODES={
   royale:{name:'BATTLE ROYALE',emoji:'👑',desc:'All 4 kaiju, one per corner! 3:00 — smash, grab relics, top score wins!',stat:'👑 4 KAIJU · ⏱ 3:00 · TOP SCORE WINS'},
   mp:{name:'MULTIPLAYER',emoji:'🌐',desc:'Battle friends online! Host shares a room code. Up to 4 players, CPU fills slots.',stat:'🌐 2-4 PLAYERS ONLINE · ROOM CODE'}
 };
-/* Battle-mode corner spawns per city: [player NW, CPU SE (diagonally
-   opposite), then NE and SW CPUs so Battle Royale puts one kaiju in
-   each of the four corners]. Targets sit in each map's
-   corner districts on land; cornerSpawn() nudges to the nearest valid
-   spot (on land, clear of buildings/landmarks) at game start. */
+/* Corner entry anchors per city: [NW, SE, NE, SW]. Targets sit in
+   each map's corner districts on land; pickCityEntrySpawn() in
+   app.js shuffles the corners and nudges the chosen anchor to the
+   nearest safe spot (inset, on land, clear of buildings/landmarks
+   and of kaiju already there) whenever a player or CPU roamer
+   enters the city. */
 const BATTLE_SPAWNS={
   nyc:[{x:300,y:300},{x:2280,y:1420},{x:2300,y:320},{x:300,y:1330}],
   tokyo:[{x:320,y:320},{x:2150,y:1360},{x:2220,y:320},{x:320,y:1360}],

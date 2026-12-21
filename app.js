@@ -1,12 +1,14 @@
-/* Kaiju World v1.15.5 — app.js: title poster, globe, city game
-   (v1.15.0 globe pinch/wheel zoom + very slow idle turn;
+/* Kaiju World v1.15.6 — app.js: title poster, globe, city game
+   (v1.15.6 random corner city entry for players + CPU roamers;
+    v1.15.0 globe pinch/wheel zoom + very slow idle turn;
     v1.14.0 distance mixing: opponent/world SFX mixed by distance)
    (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
 const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],roamers:[],localRoamers:null,roamerTimer:null,
   selectedCity:'hk',muted:false,selSpecies:'godzilla',selColour:'grey',
-  peerStatus:'',peerOpts:{},deleteTarget:null,createBusy:false,worldTimer:null};
+  peerStatus:'',peerOpts:{},deleteTarget:null,createBusy:false,worldTimer:null,
+  lastEntryCorners:{}};
 let CS=null; /* city session */
 /* v1.15.0: a pinch that starts/ends on a city pin must not also
    select that city when the fingers lift */
@@ -39,8 +41,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.5':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.5':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.6':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.6':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -1211,33 +1213,108 @@ function startRoamerTimer(){
 }
 
 /* ---- city host: claim, spawn, report ---- */
+/* v1.15.6 corner entry: every kaiju entering a city — host,
+   guest or CPU roamer — starts in one of the four map corners,
+   never the centre. The host picks (authoritative, so guests
+   and the shadow host all see the same spot): corners are
+   shuffled, an occupied corner is skipped, and the entrant's
+   previous corner is avoided when another corner is free, so
+   entries do not repeat the same corner back-to-back. Each
+   city's authored corner anchors (BATTLE_SPAWNS, on land in
+   the corner districts) are nudged to the nearest safe spot:
+   inset from the map edge, on land, clear of standing
+   buildings/landmarks. Facing is always toward the centre. */
+function cityEntryAnchors(key){
+  const authored=(typeof BATTLE_SPAWNS!=='undefined'&&BATTLE_SPAWNS[key])||null;
+  if(authored&&authored.length===4)return authored;
+  const ix=420,iy=420;
+  return[{x:ix,y:iy},{x:WORLD.w-ix,y:WORLD.h-iy},
+    {x:WORLD.w-ix,y:iy},{x:ix,y:WORLD.h-iy}];
+}
+function pickCityEntrySpawn(key,avoidCorner){
+  const city=cityDef(key),inset=360,clearOfKaiju=700;
+  const occupants=CS&&CS.key===key?[...CS.players.values()]:[];
+  const offsets=[];for(let d=-540;d<=540;d+=90)offsets.push(d);
+  const options=cityEntryAnchors(key).map((anchor,corner)=>{
+    /* a corner is occupied when a kaiju entered there (even if it
+       has since walked off) or is standing near its anchor */
+    const anchorOccupied=occupants.some(q=>q.entryCorner===corner||
+      Math.hypot(q.x-anchor.x,q.y-anchor.y)<700);
+    let best=null;
+    for(const dx of offsets)
+      for(const dy of offsets){
+        const x=clamp(anchor.x+dx,inset,WORLD.w-inset);
+        const y=clamp(anchor.y+dy,inset,WORLD.h-inset);
+        const land=typeof inLand!=='function'||inLand(city,x,y);
+        const blocked=typeof blockedSpot==='function'&&blockedSpot(city,x,y,18);
+        let buildingDist=320;
+        if(CS&&CS.key===key&&CS.buildings&&CS.buildings.length)
+          for(const b of buildingsNear(x,y,320))
+            if(b.alive)buildingDist=Math.min(buildingDist,Math.hypot(b.x-x,b.y-y));
+        let occupantDist=Infinity;
+        for(const q of occupants)
+          occupantDist=Math.min(occupantDist,Math.hypot(q.x-x,q.y-y));
+        const offset=Math.hypot(x-anchor.x,y-anchor.y);
+        /* dense building grids cap real clearance near ~90, so
+           score clearance itself (capped) minus a small pull back
+           toward the authored anchor and a park/road penalty */
+        const score=Math.min(buildingDist,120)*1.3-offset*.25-(blocked?12:0);
+        const cand={x,y,corner,anchorOccupied,
+          name:(y<WORLD.h/2?'N':'S')+(x<WORLD.w/2?'W':'E'),
+          land,blocked,score,buildingDist,occupantDist,offset,
+          heading:Math.atan2(WORLD.w/2-x,WORLD.h/2-y)};
+        if(!best||(cand.land&&!best.land)||
+          (cand.land===best.land&&
+            (cand.score>best.score+30||
+              (Math.abs(cand.score-best.score)<=30&&
+                ((cand.occupantDist<clearOfKaiju||best.occupantDist<clearOfKaiju)
+                  ?cand.occupantDist>best.occupantDist
+                  :cand.score>best.score)))))
+          best=cand;
+      }
+    return best;
+  });
+  const order=[0,1,2,3];
+  for(let i=order.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [order[i],order[j]]=[order[j],order[i]];
+  }
+  const ranked=order.map(i=>options[i]);
+  let pool=ranked.filter(o=>!o.anchorOccupied&&o.occupantDist>=clearOfKaiju);
+  if(pool.length>1&&avoidCorner!=null){
+    const fresh=pool.filter(o=>o.corner!==avoidCorner);
+    if(fresh.length)pool=fresh;
+  }
+  if(pool.length)return pool[0];
+  /* free corner but someone is standing near it: roomiest of those,
+     then every corner occupied: roomiest corner spot overall */
+  pool=ranked.filter(o=>!o.anchorOccupied);
+  return (pool.length?pool:ranked).slice().sort((a,b)=>
+    (b.occupantDist-a.occupantDist)||
+    ((a.corner===avoidCorner)-(b.corner===avoidCorner)))[0];
+}
+function placeAtCityEntry(p,spawn){
+  p.x=spawn.x;p.y=spawn.y;p.tx=spawn.x;p.ty=spawn.y;
+  p.heading=spawn.heading;p.entryCorner=spawn.corner;
+  return p;
+}
+function welcomePlayerStates(){
+  return[...CS.players.values()].map(q=>({id:q.id,
+    x:Math.round(q.x),y:Math.round(q.y),
+    heading:+q.heading.toFixed(3),corner:q.entryCorner}));
+}
 function spawnCityRoamer(roamer,arriving){
   if(!CS||CS.role!=='host'||CS.players.has(roamer.id))return null;
   if(CS.players.size>=MAX_CITY_PLAYERS)return null;
   const profile={id:roamer.id,name:roamer.name,species:roamer.species,
     colour:roamer.colour,dp:roamer.dp,level:levelFromDP(roamer.dp),
     hpPct:roamer.hpPct,hpUpdatedAt:Date.now(),cpu:true,server:false};
-  let x,y;
-  if(arriving){
-    const side=irnd(0,3);
-    x=side===0?260:side===1?WORLD.w-260:rnd(600,WORLD.w-600);
-    y=side===2?260:side===3?WORLD.h-260:rnd(500,WORLD.h-500);
-  }else{
-    const spawn=cityDef(CS.key).spawn;
-    let best=null,bd=-1;
-    for(let i=0;i<10;i++){
-      const cx=clamp(spawn.x+rnd(-1500,1500),300,WORLD.w-300);
-      const cy=clamp(spawn.y+rnd(-1000,1000),300,WORLD.h-300);
-      const d=CS.me?Math.hypot(cx-CS.me.x,cy-CS.me.y):9999;
-      if(d>bd){bd=d;best={x:cx,y:cy};}
-      if(bd>900)break;
-    }
-    x=best.x;y=best.y;
-  }
-  const p=makePlayerEntity(profile,x,y);
+  CS.lastEntryCorners=CS.lastEntryCorners||{};
+  const spawn=pickCityEntrySpawn(CS.key,CS.lastEntryCorners[roamer.id]);
+  CS.lastEntryCorners[roamer.id]=spawn.corner;
+  const p=placeAtCityEntry(makePlayerEntity(profile,spawn.x,spawn.y),spawn);
   p.isCpu=true;
-  p.heading=Math.atan2(WORLD.w/2-x,WORLD.h/2-y);
-  p.ai={thinkT:rnd(0,.4),atkT:rnd(.6,1.4),targetId:null,tx:x,ty:y,
+  p.ai={thinkT:rnd(0,.4),atkT:rnd(.6,1.4),targetId:null,tx:spawn.x,ty:spawn.y,
     beamHoldT:0,strafe:Math.random()<.5?-1:1,strafeT:rnd(2,4),wanderT:0};
   CS.players.set(p.id,p);
   ensurePlayerModel(p);
@@ -2641,8 +2718,11 @@ async function enterCity(key){
     catch(e){CS=null;setLoading(null);
       $('net-status').textContent='That city failed to build. Please try again.';
       return;}
-    const spawn=cityDef(key).spawn;
-    session.me=makePlayerEntity(Presence.publicProfile(),spawn.x,spawn.y);
+    const spawn=pickCityEntrySpawn(key,KW.lastEntryCorners[KW.profile.id]);
+    KW.lastEntryCorners[KW.profile.id]=spawn.corner;
+    session.me=placeAtCityEntry(
+      makePlayerEntity(Presence.publicProfile(),spawn.x,spawn.y),spawn);
+    session.camYaw=spawn.heading;session.camPos=null;
     session.players.set(session.me.id,session.me);
     session.joinOrder=[session.me.id];
     CityLink.joinOrder=session.joinOrder;
@@ -2791,7 +2871,8 @@ function hostAddGuest(profile){
     const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
     CityLink.sendTo(profile.id,Object.assign({t:'welcome',version:WIRE_VERSION,gameVersion:GAME_VERSION,rejoin:true,seed:CS.seed,dead,bHp,
       destroyedInMs:destroyedInMs(),joinOrder:CS.joinOrder.slice(),
-      players:[...CS.players.values()].map(q=>q.profile),you:profile.id},
+      players:[...CS.players.values()].map(q=>q.profile),
+      playerStates:welcomePlayerStates(),you:profile.id},
       CityLink.hostMeta()));
     CityLink.refreshShadow();
     refreshHudPlayers();updateHudSub();
@@ -2804,10 +2885,8 @@ function hostAddGuest(profile){
   if(minEnterRecoveryPct()>0&&cityLiveRecovery()<minEnterRecoveryPct()){
     CityLink.rejectGuest(profile.id,'rebuilding');return;
   }
-  const spawn=cityDef(CS.key).spawn,idx=CS.players.size;
-  const a=idx/MAX_CITY_PLAYERS*Math.PI*2;
-  const p=makePlayerEntity(profile,spawn.x+Math.sin(a)*260,spawn.y+Math.cos(a)*260);
-  p.heading=Math.atan2(spawn.x-p.x,spawn.y-p.y); /* face the city centre */
+  const spawn=pickCityEntrySpawn(CS.key,profile.lastEntryCorner);
+  const p=placeAtCityEntry(makePlayerEntity(profile,spawn.x,spawn.y),spawn);
   CS.players.set(p.id,p);CS.joinOrder.push(p.id);
   CityLink.joinOrder=CS.joinOrder;
   ensurePlayerModel(p);
@@ -2815,7 +2894,8 @@ function hostAddGuest(profile){
   const bHp={};for(const b of CS.buildings)if(b.alive&&b.hp<b.maxhp)bHp[b.id]=Math.round(b.hp);
   CityLink.sendTo(p.id,Object.assign({t:'welcome',version:WIRE_VERSION,gameVersion:GAME_VERSION,seed:CS.seed,dead,bHp,
     destroyedInMs:destroyedInMs(),joinOrder:CS.joinOrder.slice(),
-    players:[...CS.players.values()].map(q=>q.profile),you:p.id},
+    players:[...CS.players.values()].map(q=>q.profile),
+    playerStates:welcomePlayerStates(),you:p.id},
     CityLink.hostMeta()));
   showToast(profile.name+' entered the city!');
   CS.events.push({k:'toast',txt:profile.name+' entered the city!'});
@@ -2844,7 +2924,7 @@ function standbyState(){
     patches:(CS.patches||[]).map(pa=>({x:pa.x,y:pa.y,r:pa.r,t:pa.t,dur:pa.dur,
       dps:pa.dps,owner:pa.owner,slowPct:pa.slowPct})),
     players:[...CS.players.values()].map(p=>({profile:p.profile,x:p.x,y:p.y,heading:p.heading,
-      hp:p.hp,dpLive:p.dpLive,dead:!!p.dead,deadT:p.deadT||0,energy:p.energy})),
+      corner:p.entryCorner,hp:p.hp,dpLive:p.dpLive,dead:!!p.dead,deadT:p.deadT||0,energy:p.energy})),
     army:CS.army.map(u=>({kind:u.kind,x:u.x,y:u.y,hp:u.hp,alt:u.alt,vx:u.vx||0,
       dirX:u.dirX,dirY:u.dirY,orbit:u.orbit||0,seed:u.seed||0,dropped:u.dropped||0,
       fireT:u.fireT,stunT:u.stunT||0}))};
@@ -2875,11 +2955,16 @@ function becomeCityHost(state,opts){
     if(state.bHp)for(const id in state.bHp){const b=CS.buildings[+id];if(b)b.hp=state.bHp[id];}
     if(state.patches)CS.patches=state.patches;
     if(state.players)for(const sp of state.players){
-      const p=CS.players.get(sp.profile.id);
-      if(!p)continue;
+      let p=CS.players.get(sp.profile.id);
+      if(!p){
+        p=makePlayerEntity(sp.profile,sp.x,sp.y);
+        CS.players.set(p.id,p);ensurePlayerModel(p);
+        if(p.id===KW.profile.id)CS.me=p;
+      }
       /* my own kaiju kept walking locally during the handover:
          keep that position instead of snapping back to the snapshot */
       if(p.id!==KW.profile.id){p.x=sp.x;p.y=sp.y;p.heading=sp.heading;p.tx=sp.x;p.ty=sp.y;}
+      if(sp.corner!=null)p.entryCorner=sp.corner;
       p.hp=sp.hp;p.dpLive=sp.dpLive;
       if(sp.energy!=null)p.energy=sp.energy;
       p.dead=!!sp.dead;p.deadT=sp.deadT||0;
@@ -2930,9 +3015,15 @@ function mergeStandbyState(state){
     if(b&&b.alive)b.hp=Math.min(b.maxhp,state.bHp[id]);
   }
   if(state.players)for(const sp of state.players){
-    const p=CS.players.get(sp.profile.id);
-    if(!p)continue;
+    let p=CS.players.get(sp.profile.id);
+    if(!p){
+      p=makePlayerEntity(sp.profile,sp.x,sp.y);
+      p.heading=sp.heading;
+      CS.players.set(p.id,p);ensurePlayerModel(p);
+      if(p.id===KW.profile.id)CS.me=p;
+    }
     if(p.id!==KW.profile.id){p.tx=sp.x;p.ty=sp.y;p.heading=sp.heading;}
+    if(sp.corner!=null)p.entryCorner=sp.corner;
     p.hp=sp.hp;p.dpLive=sp.dpLive;
     if(sp.energy!=null)p.energy=sp.energy;
     p.dead=!!sp.dead;p.deadT=sp.deadT||0;
@@ -2946,14 +3037,22 @@ function guestWelcome(data){
   try{startCityScene(CS.key,data.seed,{deadIds:data.dead||[],bHp:data.bHp});}
   catch(e){const k=CS.key;CS=null;setLoading(null);backToWorld(k);
     $('net-status').textContent='That city failed to build. Please try again.';return;}
+  const states=new Map((data.playerStates||[]).map(s=>[s.id,s]));
   for(const prof of data.players||[]){
-    const p=makePlayerEntity(prof,cityDef(CS.key).spawn.x,cityDef(CS.key).spawn.y);
+    const st=states.get(prof.id);
+    const p=makePlayerEntity(prof,
+      st?st.x:cityDef(CS.key).spawn.x,st?st.y:cityDef(CS.key).spawn.y);
+    if(st){p.heading=st.heading;p.entryCorner=st.corner;}
     CS.players.set(p.id,p);ensurePlayerModel(p);
     if(p.id===KW.profile.id)CS.me=p;
   }
   if(!CS.me){
     CS.me=makePlayerEntity(Presence.publicProfile(),cityDef(CS.key).spawn.x,cityDef(CS.key).spawn.y);
     CS.players.set(CS.me.id,CS.me);ensurePlayerModel(CS.me);
+  }
+  if(CS.me.entryCorner!=null){
+    KW.lastEntryCorners[CS.me.id]=CS.me.entryCorner;
+    CS.camYaw=CS.me.heading;CS.camPos=null;
   }
   CS.welcomed=true;
   CS.shadowId=CityLink.shadowId;CS.shadowReadyId=CityLink.shadowReadyId;
@@ -2988,6 +3087,12 @@ function guestRejoined(data){
     const b=CS.buildings[+id];
     if(b&&b.alive)b.hp=Math.min(b.maxhp,data.bHp[id]);
   }
+  for(const st of data.playerStates||[]){
+    const p=CS.players.get(st.id);if(!p)continue;
+    p.tx=st.x;p.ty=st.y;
+    if(p.id!==KW.profile.id){p.x=st.x;p.y=st.y;p.heading=st.heading;}
+    if(st.corner!=null)p.entryCorner=st.corner;
+  }
   CS.shadowId=CityLink.shadowId;CS.shadowReadyId=CityLink.shadowReadyId;
   CS.epoch=CityLink.epoch;
   if('destroyedInMs' in data)applyDestroyedInMs(data.destroyedInMs);
@@ -3018,6 +3123,7 @@ function guestSnapshot(msg){
     if(p.id===KW.profile.id&&CS._snapSeen&&!sp.dead&&sp.hp<p.hp-1)
       try{SFX.hurt(p.profile.species);}catch(e){} /* own damage, guest side */
     p.tx=sp.x;p.ty=sp.y;p.heading=sp.h;p.hp=sp.hp;p.maxhp=sp.mhp;
+    if(sp.corner!=null)p.entryCorner=sp.corner;
     p.energy=sp.en;p.moving=sp.mov;p.walk=sp.walk;p.dead=sp.dead;p.deadT=sp.deadT||0;
     p.charge=sp.charge||0;p.spinT=sp.spin||0;p.roarT=sp.roar||0;p.liftH=sp.lift||0;
     p.throwT=sp.throw||0;p.hitT=sp.hit||0;p.hitSide=sp.hitSide||1;p.stompT=sp.stomp||0;
@@ -4275,6 +4381,7 @@ function hostSim(dtReal){
       dpLedger:Object.assign({},CS.dpLedger||{}),
       players:players.map(p=>({id:p.id,profile:p.profile,
         x:Math.round(p.x),y:Math.round(p.y),h:+p.heading.toFixed(3),
+        corner:p.entryCorner,
         hp:Math.round(p.hp),mhp:p.maxhp,en:Math.round(p.energy),
         mov:p.moving,walk:+p.walk.toFixed(2),dead:p.dead,deadT:+p.deadT.toFixed(2),
         charge:+(p.charge||0).toFixed(2),spin:+p.spinT.toFixed(2),roar:+p.roarT.toFixed(2),throw:+((p.throwT||0)).toFixed(2),
@@ -5105,6 +5212,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   get MAX_KAIJU(){return MAX_KAIJU;},
   applyWorldConfig,loadWorldConfig,refreshConfigUI,refreshLiveopsBanner,
   localRoamerTick,claimCityRoamers,reportCityRoamers,roamerAI,aliveRoamers,cityRoamers,normalizeRoamer,spawnCityRoamer,rollEmptyCityFloor,ensureRoamerFloor,
+  pickCityEntrySpawn,cityEntryAnchors,welcomePlayerStates,guestWelcome,
   onlinePlayerAvgDp,localBirthDp,presenceThenSync,
   speciesDef,cityDef,colourById,getConfig:()=>WORLD_CONFIG,
   getConfigMeta:()=>CONFIG_META,featureEnabled,liveopsBlockReason,

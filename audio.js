@@ -925,21 +925,21 @@ function loadAudioBuffer(url){
 }
 /* prefetch bytes only (no playback, no AudioContext) so the title
    tap can roar + start the selection theme without a network wait */
-try{fetchAudioRaw(AUDIO_BASE+'sfx/godzilla-roar.mp3?v=1.15.5').catch(()=>{});
-    fetchAudioRaw(AUDIO_BASE+'bgm/selection.mp3?v=1.15.5').catch(()=>{});}catch(e){}
+try{fetchAudioRaw(AUDIO_BASE+'sfx/godzilla-roar.mp3?v=1.15.6').catch(()=>{});
+    fetchAudioRaw(AUDIO_BASE+'bgm/selection.mp3?v=1.15.6').catch(()=>{});}catch(e){}
 let sfxPreloaded=false;
 function preloadSfxFiles(){
   if(sfxPreloaded||!AC)return;sfxPreloaded=true;
   /* stagger in background; ~430KB total, then every SFX is instant */
   SFX_FILES.forEach((name,i)=>setTimeout(()=>{
-    loadAudioBuffer(AUDIO_BASE+'sfx/'+name+'.mp3?v=1.15.5').catch(()=>{});
+    loadAudioBuffer(AUDIO_BASE+'sfx/'+name+'.mp3?v=1.15.6').catch(()=>{});
   },i*120));
 }
 const sfxLastPlay={};
 function playFileSfx(name,vol,pan,fallback,delaySec,filterFreq){
   if(!AC||muted||audioBackgrounded)return false;
   if(vol!=null&&vol<.004)return true; /* mixed to silence: no synth cover either */
-  const url=AUDIO_BASE+'sfx/'+name+'.mp3?v=1.15.5';
+  const url=AUDIO_BASE+'sfx/'+name+'.mp3?v=1.15.6';
   const now=performance.now();
   /* anti-stack per direction, so a left + right opponent can both
      be heard while duplicates from the same spot still collapse */
@@ -985,7 +985,7 @@ function playBGM(kind){
   if(fileBgm.kind===kind&&fileBgm.src)return;
   if(fileBgm.pending===kind)return;
   fileBgm.pending=kind;
-  const url=AUDIO_BASE+'bgm/'+kind+'.mp3?v=1.15.5';
+  const url=AUDIO_BASE+'bgm/'+kind+'.mp3?v=1.15.6';
   loadAudioBuffer(url).then(buf=>{
     if(fileBgm.pending!==kind)return; /* a newer screen won */
     fileBgm.pending=null;
@@ -1001,7 +1001,7 @@ function playBGM(kind){
     src.connect(g);g.connect(bgmBus);src.start(t,.055);
     fileBgm.kind=kind;fileBgm.src=src;fileBgm.gain=g;
     /* warm the next likely track without blocking */
-    if(kind==='selection')fetchAudioRaw(AUDIO_BASE+'bgm/world.mp3?v=1.15.5').catch(()=>{});
+    if(kind==='selection')fetchAudioRaw(AUDIO_BASE+'bgm/world.mp3?v=1.15.6').catch(()=>{});
   }).catch(()=>{
     if(fileBgm.pending===kind)fileBgm.pending=null;
     /* fallback: synthesized theme (selection/world -> own kaiju) */
@@ -1029,7 +1029,7 @@ function setFlyLoop(id,gain,pan){
   if(!e){
     e={src:null,gainNode:null,panNode:null,wantGain:gain,wantPan:pan||0};
     flyLoops.set(id,e);
-    loadAudioBuffer(AUDIO_BASE+'sfx/fly-loop.mp3?v=1.15.5').then(buf=>{
+    loadAudioBuffer(AUDIO_BASE+'sfx/fly-loop.mp3?v=1.15.6').then(buf=>{
       if(flyLoops.get(id)!==e||e.src)return;
       e.src=AC.createBufferSource();e.src.buffer=buf;e.src.loop=true;
       e.src.loopStart=.05;e.src.loopEnd=Math.max(.1,buf.duration-.05);
@@ -1201,7 +1201,7 @@ function stopFlyLoop(){stopAllFlyLoops();}
        synth-covering it; synth Godzilla only if the file fails. */
     duckBGM(.22,2.4);
     if(playFileSfx('godzilla-roar',1,0,null))return;
-    loadAudioBuffer(AUDIO_BASE+'sfx/godzilla-roar.mp3?v=1.15.5')
+    loadAudioBuffer(AUDIO_BASE+'sfx/godzilla-roar.mp3?v=1.15.6')
       .then(()=>playFileSfx('godzilla-roar',1,0,null))
       .catch(()=>{try{orig.roar('godzilla',.95);}catch(e){}});
   };

@@ -1,4 +1,4 @@
-/* Kaiju World v1.15.5 — world.js: 3D globe (pinch zoom, idle turn 1 rev/min) + city scene */
+/* Kaiju World v1.15.6 — world.js: 3D globe (pinch zoom, idle turn 1 rev/min) + city scene */
 "use strict";
 function buildBoat(x,y,s,hull,sail){
   const g=new THREE.Group();
