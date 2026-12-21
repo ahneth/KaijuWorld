@@ -1,3 +1,28 @@
+KAIJU WORLD v1.13.1 — DAMAGE EXPLOSION + TITLE ROAR
+=====================================================
+Upload this package root + images/ + bgm/ + sfx/ to GitHub as usual,
+commit. No worker paste. All three workers stay untouched. No SQL.
+
+1. DAMAGE SFX: sfx/damage.mp3 is replaced with the approved
+   low-volume explosion (sample B, medium boom) — same stable
+   filename, so it just overwrites. It plays for EVERY kaiju
+   species when your kaiju takes damage: a quiet background
+   thump instead of the old annoying damage sound.
+2. TITLE TAP: tapping the title poster now plays the Godzilla
+   roar (v5 animal layers) instead of the title sting, over the
+   selection march, and still stays on kaiju selection.
+   sfx/title-sting.mp3 is removed from this package; the old copy
+   on GitHub is now an unused orphan — delete it if you like,
+   harmless if left. The service worker precaches
+   sfx/godzilla-roar.mp3 + bgm/selection.mp3 for the first tap.
+3. Version bumped to 1.13.1 everywhere (?v= strings, sw.js,
+   title/selection version line). No other gameplay, DP, city
+   or server changes.
+
+RETEST: tap title -> Godzilla roar + heavy selection march, STAYS
+on selection, version reads v1.13.1. Enter a city as any kaiju,
+let tanks/heli/jets or a rival hit you -> low explosion thump.
+
 KAIJU WORLD v1.13.0 — INTENSE AUDIO REDO (APPROVED RECIPE, ALL KAIJU)
 ======================================================================
 Upload this package root + images/ + bgm/ + sfx/ to GitHub as usual,

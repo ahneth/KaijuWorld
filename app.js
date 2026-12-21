@@ -33,8 +33,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.13.0':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.13.0':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.13.1':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.13.1':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -880,8 +880,8 @@ function continueFromTitle(){
   $('screen-title').hidden=true;
   $('screen-start').hidden=false;
   KW.screen='start';
-  /* first music = selection theme, with the title sting on top */
-  try{SFX.titleSting();}catch(e){}
+  /* first music = selection theme, with the Godzilla roar on top */
+  try{SFX.titleRoar();}catch(e){}
   menuBGM();
   if(loadKaijuList().length)$('create-box').hidden=true;
   syncSelection();

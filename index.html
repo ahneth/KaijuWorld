@@ -9,20 +9,20 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.13.0"/>
-<link rel="stylesheet" href="style.css?v=1.13.0"/>
-<link rel="preload" as="image" href="images/title-poster.jpg?v=1.13.0"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.13.1"/>
+<link rel="stylesheet" href="style.css?v=1.13.1"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.13.1"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="images/title-poster.jpg?v=1.13.0" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.13.1" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
   <button id="btn-help-title" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
-  <div class="title-ver">v1.13.0</div>
+  <div class="title-ver">v1.13.1</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -30,7 +30,7 @@
 <section id="screen-start" class="screen" hidden>
   <button id="btn-help-select" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.13.0" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.13.1" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
@@ -62,7 +62,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.13.0</div>
+    <div class="ver">v1.13.1</div>
   </div>
 </section>
 
@@ -478,7 +478,12 @@
       ape roar with chest beats + chunk throw. Army/world effects
       loudness-matched. Sources listed in <b>bgm/SOURCES.txt</b>.
       No Worker change, no SQL.</p>
-      <p class="ver-line">Kaiju World v1.13.0</p>
+      <p><b>💥 v1.13.1 damage + title roar:</b> taking damage now
+      plays a <b>low-volume explosion</b> thump for every kaiju —
+      no more annoying damage sound — and tapping the title
+      poster <b>roars with Godzilla's roar</b> instead of the
+      old sting. No Worker change, no SQL.</p>
+      <p class="ver-line">Kaiju World v1.13.1</p>
       
     </div>
     <button id="btn-help-done" class="ghost-btn" type="button">Got it! 🦖</button>
@@ -590,21 +595,21 @@
   <div id="loading-text">Loading…</div>
 </div></div>
 
-<script src="three.min.js?v=1.13.0"></script>
-<script src="peerjs.min.js?v=1.13.0"></script>
-<script src="utils.js?v=1.13.0"></script>
-<script src="data.js?v=1.13.0"></script>
-<script src="profile.js?v=1.13.0"></script>
-<script src="scene-setup.js?v=1.13.0"></script>
-<script src="city.js?v=1.13.0"></script>
-<script src="landmarks.js?v=1.13.0"></script>
-<script src="kaiju.js?v=1.13.0"></script>
-<script src="army.js?v=1.13.0"></script>
-<script src="effects.js?v=1.13.0"></script>
-<script src="audio.js?v=1.13.0"></script>
-<script src="world.js?v=1.13.0"></script>
-<script src="world-config.js?v=1.13.0"></script>
-<script src="net.js?v=1.13.0"></script>
-<script src="app.js?v=1.13.0"></script>
+<script src="three.min.js?v=1.13.1"></script>
+<script src="peerjs.min.js?v=1.13.1"></script>
+<script src="utils.js?v=1.13.1"></script>
+<script src="data.js?v=1.13.1"></script>
+<script src="profile.js?v=1.13.1"></script>
+<script src="scene-setup.js?v=1.13.1"></script>
+<script src="city.js?v=1.13.1"></script>
+<script src="landmarks.js?v=1.13.1"></script>
+<script src="kaiju.js?v=1.13.1"></script>
+<script src="army.js?v=1.13.1"></script>
+<script src="effects.js?v=1.13.1"></script>
+<script src="audio.js?v=1.13.1"></script>
+<script src="world.js?v=1.13.1"></script>
+<script src="world-config.js?v=1.13.1"></script>
+<script src="net.js?v=1.13.1"></script>
+<script src="app.js?v=1.13.1"></script>
 </body>
 </html>

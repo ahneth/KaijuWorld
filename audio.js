@@ -1,4 +1,6 @@
-/* Kaiju World v1.13.0 — audio.js: rendered BGM/SFX files (bgm/ + sfx/)
+/* Kaiju World v1.13.1 — audio.js: rendered BGM/SFX files (bgm/ + sfx/)
+   v1.13.1: damage = approved low-volume explosion for every species;
+   title tap = Godzilla roar v5 (title sting removed).
    v1.13.0: intense march redo — approved selection/Godzilla v3 +
    animal-layer roar v5; same recipe for world + other 5 kaiju.
    Sources: bgm/SOURCES.txt (CC0/public-domain animal layers).
@@ -793,9 +795,10 @@ function stopBGM(){if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;}}
    Original tracks/SFX rendered offline (layered synth instruments,
    no recordings): bgm/selection|world|<species>.mp3 are 30-45s
    seamless loops; sfx/<species>-roar|beam|hit|stomp.mp3 plus walk,
-   fly-loop, damage, building-smash, landmark-fall, tank-cannon,
-   heli-missile, jet-bomb, explosion, death, levelup, ui-tap,
-   cooldown-ready, enter-city, title-sting.
+   fly-loop, damage (v1.13.1: low-volume explosion, all species),
+   building-smash, landmark-fall, tank-cannon, heli-missile,
+   jet-bomb, explosion, death, levelup, ui-tap, cooldown-ready,
+   enter-city. Title tap plays godzilla-roar (no sting file).
    Playback is WebAudio buffer-based: sample-accurate looping (MP3
    encoder delay trimmed via loopStart), gain crossfades between
    tracks, ducking through bgmBus, mute/background via master gain
@@ -803,14 +806,14 @@ function stopBGM(){if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;}}
    per screen/species and are cached after first play; any fetch/
    decode failure falls back to the synthesized themes/roars above.
    Nothing plays before the title tap unlocks audio; only the
-   title sting + selection track bytes are prefetched (not played)
-   so the first tap sounds instant. */
+   Godzilla roar + selection track bytes are prefetched (not
+   played) so the first tap sounds instant. */
 const AUDIO_BASE=(()=>{try{const b=document.querySelector('.kw-banner');
   if(b){const src=b.getAttribute('src')||'';const i=src.lastIndexOf('/');
     if(i>=0)return src.slice(0,i+1).replace(/images\/$/,'');}}catch(e){}
   return '';})();
 const BGM_FILES={selection:1,world:1,godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
-const SFX_FILES=['title-sting','walk','fly-loop','damage','building-smash',
+const SFX_FILES=['walk','fly-loop','damage','building-smash',
   'landmark-fall','tank-cannon','heli-missile','jet-bomb','explosion',
   'death','levelup','ui-tap','cooldown-ready','enter-city'];
 for(const sp of['godzilla','ghidorah','mecha','gamera','mothra','kong'])
@@ -833,21 +836,21 @@ function loadAudioBuffer(url){
     .catch(e=>{audioFailed[url]=true;delete audioRawCache[url];throw e;});
 }
 /* prefetch bytes only (no playback, no AudioContext) so the title
-   tap can sting + start the selection theme without a network wait */
-try{fetchAudioRaw(AUDIO_BASE+'sfx/title-sting.mp3?v=1.13.0').catch(()=>{});
-    fetchAudioRaw(AUDIO_BASE+'bgm/selection.mp3?v=1.13.0').catch(()=>{});}catch(e){}
+   tap can roar + start the selection theme without a network wait */
+try{fetchAudioRaw(AUDIO_BASE+'sfx/godzilla-roar.mp3?v=1.13.1').catch(()=>{});
+    fetchAudioRaw(AUDIO_BASE+'bgm/selection.mp3?v=1.13.1').catch(()=>{});}catch(e){}
 let sfxPreloaded=false;
 function preloadSfxFiles(){
   if(sfxPreloaded||!AC)return;sfxPreloaded=true;
   /* stagger in background; ~430KB total, then every SFX is instant */
   SFX_FILES.forEach((name,i)=>setTimeout(()=>{
-    loadAudioBuffer(AUDIO_BASE+'sfx/'+name+'.mp3?v=1.13.0').catch(()=>{});
+    loadAudioBuffer(AUDIO_BASE+'sfx/'+name+'.mp3?v=1.13.1').catch(()=>{});
   },i*120));
 }
 const sfxLastPlay={};
 function playFileSfx(name,vol,pan,fallback,delaySec){
   if(!AC||muted||audioBackgrounded)return false;
-  const url=AUDIO_BASE+'sfx/'+name+'.mp3?v=1.13.0';
+  const url=AUDIO_BASE+'sfx/'+name+'.mp3?v=1.13.1';
   const now=performance.now();
   if(sfxLastPlay[name]&&now-sfxLastPlay[name]<55)return true; /* anti-stack */
   const buf=audioBufCache[url];
@@ -887,7 +890,7 @@ function playBGM(kind){
   if(fileBgm.kind===kind&&fileBgm.src)return;
   if(fileBgm.pending===kind)return;
   fileBgm.pending=kind;
-  const url=AUDIO_BASE+'bgm/'+kind+'.mp3?v=1.13.0';
+  const url=AUDIO_BASE+'bgm/'+kind+'.mp3?v=1.13.1';
   loadAudioBuffer(url).then(buf=>{
     if(fileBgm.pending!==kind)return; /* a newer screen won */
     fileBgm.pending=null;
@@ -903,7 +906,7 @@ function playBGM(kind){
     src.connect(g);g.connect(bgmBus);src.start(t,.055);
     fileBgm.kind=kind;fileBgm.src=src;fileBgm.gain=g;
     /* warm the next likely track without blocking */
-    if(kind==='selection')fetchAudioRaw(AUDIO_BASE+'bgm/world.mp3?v=1.13.0').catch(()=>{});
+    if(kind==='selection')fetchAudioRaw(AUDIO_BASE+'bgm/world.mp3?v=1.13.1').catch(()=>{});
   }).catch(()=>{
     if(fileBgm.pending===kind)fileBgm.pending=null;
     /* fallback: synthesized theme (selection/world -> own kaiju) */
@@ -917,7 +920,7 @@ function playBGM(kind){
 let flyLoopSrc=null,flyLoopGain=null;
 function startFlyLoop(){
   if(!AC||flyLoopSrc)return;
-  loadAudioBuffer(AUDIO_BASE+'sfx/fly-loop.mp3?v=1.13.0').then(buf=>{
+  loadAudioBuffer(AUDIO_BASE+'sfx/fly-loop.mp3?v=1.13.1').then(buf=>{
     if(flyLoopSrc||muted||audioBackgrounded)return;
     flyLoopSrc=AC.createBufferSource();flyLoopSrc.buffer=buf;flyLoopSrc.loop=true;
     flyLoopSrc.loopStart=.05;flyLoopSrc.loopEnd=Math.max(.1,buf.duration-.05);
@@ -973,6 +976,8 @@ function stopFlyLoop(){
     playFileSfx('building-smash',.85,0,()=>orig.crumble());
   };
   SFX.hurt=function(kind){
+    /* v1.13.1: one approved low-volume explosion for every species
+       (kind only picks the synth fallback if the file fails) */
     playFileSfx('damage',.8,0,()=>orig.hurt(kind));
   };
   SFX.shoot=function(){
@@ -986,9 +991,17 @@ function stopFlyLoop(){
   };
   SFX.tick=function(){playFileSfx('ui-tap',.5,0,()=>orig.tick());};
   SFX.pop=function(){playFileSfx('ui-tap',.65,0,()=>orig.pop());};
-  SFX.titleSting=function(){
-    duckBGM(.35,1.6);
-    playFileSfx('title-sting',1,0,()=>{try{orig.roar(mySpecies(),.95);}catch(e){}});
+  SFX.titleRoar=function(){
+    /* v1.13.1: title tap = Godzilla roar v5, sting removed. The
+       roar bytes are prefetched before the tap, but decoding needs
+       the tap's AudioContext — if the buffer is not ready in this
+       same tick, play the file the moment it decodes instead of
+       synth-covering it; synth Godzilla only if the file fails. */
+    duckBGM(.22,2.4);
+    if(playFileSfx('godzilla-roar',1,0,null))return;
+    loadAudioBuffer(AUDIO_BASE+'sfx/godzilla-roar.mp3?v=1.13.1')
+      .then(()=>playFileSfx('godzilla-roar',1,0,null))
+      .catch(()=>{try{orig.roar('godzilla',.95);}catch(e){}});
   };
   SFX.cooldownReady=function(){
     playFileSfx('cooldown-ready',.85,0,()=>orig.level());
