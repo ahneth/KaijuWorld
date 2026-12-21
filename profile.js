@@ -1,11 +1,11 @@
-/* Kaiju World v1.15.1 — profile.js: flexible config document, colours,
+/* Kaiju World v1.15.3 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.15.1';
+const KW_VERSION='1.15.3';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -587,10 +587,11 @@ const DEFAULT_WORLD_CONFIG={
     "sizeGrowthPctPerLevel": 0.5
   },
   "roamers": {
-      "aggroRange": 1600,
+      "aggroRange": 2200,
       "ai": {
         "aggroMemorySec": 20,
-        "approachBuffer": 90,
+        "approachBuffer": 45,
+        "beamChance": 0.35,
         "beamCooldownMaxSec": 1.6,
         "beamCooldownMinSec": 0.7,
         "beamHoldMaxSec": 1.3,
@@ -598,7 +599,7 @@ const DEFAULT_WORLD_CONFIG={
         "beamHoldMoveMag": 0.55,
         "beamMaxRange": 980,
         "beamMinEnergy": 28,
-        "beamMinRange": 320,
+        "beamMinRange": 200,
         "beamTapChance": 0.35,
         "beamTapHoldMaxSec": 0.25,
         "beamTapHoldMinSec": 0.1,
@@ -625,7 +626,7 @@ const DEFAULT_WORLD_CONFIG={
         "buildingStompCooldownMaxSec": 1,
         "buildingStompCooldownMinSec": 0.5,
         "buildingStompExtraRange": 70,
-        "desiredRange": 310,
+        "desiredRange": 225,
         "desiredRangeBySpecies": {
           "gamera": 215,
           "kong": 215,
@@ -639,7 +640,7 @@ const DEFAULT_WORLD_CONFIG={
         "initialAttackDelaySec": 1,
         "initialStrafeSec": 3,
         "landmarkPreferenceFactor": 0.55,
-        "retreatBuffer": 80,
+        "retreatBuffer": 55,
         "retreatMoveMag": 0.8,
         "specialChance": 0.75,
         "specialCooldownMaxSec": 1.2,
@@ -667,7 +668,8 @@ const DEFAULT_WORLD_CONFIG={
       "birthHpPct": 100,
       "ai": {
         "aggroMemorySec": 20,
-        "approachBuffer": 90,
+        "approachBuffer": 45,
+        "beamChance": 0.35,
         "beamCooldownMaxSec": 1.6,
         "beamCooldownMinSec": 0.7,
         "beamHoldMaxSec": 1.3,
@@ -675,7 +677,7 @@ const DEFAULT_WORLD_CONFIG={
         "beamHoldMoveMag": 0.55,
         "beamMaxRange": 980,
         "beamMinEnergy": 28,
-        "beamMinRange": 320,
+        "beamMinRange": 200,
         "beamTapChance": 0.35,
         "beamTapHoldMaxSec": 0.25,
         "beamTapHoldMinSec": 0.1,
@@ -702,7 +704,7 @@ const DEFAULT_WORLD_CONFIG={
         "buildingStompCooldownMaxSec": 1,
         "buildingStompCooldownMinSec": 0.5,
         "buildingStompExtraRange": 70,
-        "desiredRange": 310,
+        "desiredRange": 225,
         "desiredRangeBySpecies": {
           "gamera": 215,
           "kong": 215,
@@ -716,7 +718,7 @@ const DEFAULT_WORLD_CONFIG={
         "initialAttackDelaySec": 1,
         "initialStrafeSec": 3,
         "landmarkPreferenceFactor": 0.55,
-        "retreatBuffer": 80,
+        "retreatBuffer": 55,
         "retreatMoveMag": 0.8,
         "specialChance": 0.75,
         "specialCooldownMaxSec": 1.2,

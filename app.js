@@ -1,4 +1,4 @@
-/* Kaiju World v1.15.1 — app.js: title poster, globe, city game
+/* Kaiju World v1.15.3 — app.js: title poster, globe, city game
    (v1.15.0 globe pinch/wheel zoom + very slow idle turn;
     v1.14.0 distance mixing: opponent/world SFX mixed by distance)
    (host-authoritative + shadow host hot standby, CPU roamers) */
@@ -39,8 +39,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.1':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.1':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.3':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.3':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -1315,7 +1315,20 @@ async function reportCityRoamers(session,release){
   return ack;
 }
 
-/* ---- roamer AI: smash buildings, fight players to the death ---- */
+/* ---- roamer AI: smash buildings, fight players to the death ----
+   v1.15.3 fight-back fix. The old AI strafed sideways around its
+   foe at desiredRange 310 while heading followed the movement
+   vector, so it faced ~90° away from the player: HIT (frontal arc,
+   range 285) whiffed sideways, and 310 sat in a dead zone — too
+   far to hit (<275), too close to beam (>320) — so an attacked
+   roamer mostly swung at air. Now roamers FACE their foe while
+   strafing (input.face, applied in hostSim), melee species hold
+   inside hit range, the beam band overlaps hit range (no dead
+   zone), attacks only fire when actually facing the foe, and
+   getting hurt locks onto the attacker instantly (damagePlayer).
+   The range caps below also repair the old seeded D1 config
+   values in code, so no SQL update is needed for the fix to land
+   live; D1 can still tune everything closer/faster. */
 function roamerAI(p,dt){
   const cfg=roamerCfg(),ac=cfg.ai||{};
   if(!p.ai)p.ai={thinkT:0,atkT:ac.initialAttackDelaySec==null?1:ac.initialAttackDelaySec,
@@ -1326,14 +1339,17 @@ function roamerAI(p,dt){
   if(ai.strafeT<=0){ai.strafeT=rnd(ac.strafeMinSec==null?2:ac.strafeMinSec,ac.strafeMaxSec==null?4.5:ac.strafeMaxSec);ai.strafe*=-1;}
   if(ai.thinkT<=0){
     ai.thinkT=ac.thinkIntervalSec==null?.35:ac.thinkIntervalSec;
-    /* target: whoever hurt me recently, else nearest player close */
+    /* target: whoever hurt me recently (locked on, any distance —
+       sniping a roamer earns a chase), else nearest player close */
     let target=null,bd=1e12;
-    for(const q of CS.players.values()){
+    const mem=ac.aggroMemorySec==null?20:ac.aggroMemorySec;
+    const atk=p.lastAttacker?CS.players.get(p.lastAttacker):null;
+    if(atk&&!atk.dead&&!atk.isCpu&&!(atk.profile&&atk.profile.cpu)&&
+       CS.time-(p.lastHurt||-99)<mem)target=atk;
+    else for(const q of CS.players.values()){
       if(q.id===p.id||q.dead||q.isCpu||(q.profile&&q.profile.cpu))continue;
       const d=Math.hypot(q.x-p.x,q.y-p.y);
-      const aggro=d<(cfg.aggroRange||1600)||
-        (p.lastAttacker===q.id&&CS.time-(p.lastHurt||-99)<(ac.aggroMemorySec==null?20:ac.aggroMemorySec));
-      if(aggro&&d<bd){bd=d;target=q;}
+      if(d<(cfg.aggroRange||2200)&&d<bd){bd=d;target=q;}
     }
     ai.targetId=target?target.id:null;
     if(!target){
@@ -1360,32 +1376,51 @@ function roamerAI(p,dt){
   const dx=dist>1?(tx-p.x)/dist:0,dy=dist>1?(ty-p.y)/dist:0;
   let mx=0,my=0,mag=0;
   const species=p.profile.species;
-  const desired=(ac.desiredRangeBySpecies&&ac.desiredRangeBySpecies[species]!=null)
-    ?ac.desiredRangeBySpecies[species]:(ac.desiredRange==null?310:ac.desiredRange);
+  const hitRange=ac.hitRange==null?275:ac.hitRange;
+  let desired=(ac.desiredRangeBySpecies&&ac.desiredRangeBySpecies[species]!=null)
+    ?ac.desiredRangeBySpecies[species]:(ac.desiredRange==null?225:ac.desiredRange);
+  /* melee species hold INSIDE hit range (Mothra is ranged and keeps
+     her distance); caps repair old seeded config, see header */
+  if(species!=='mothra')desired=Math.min(desired,hitRange-40);
+  /* beam band overlaps melee range: no dead zone to hover in */
+  const beamMin=Math.min(ac.beamMinRange==null?200:ac.beamMinRange,hitRange-60);
+  /* 1 = facing the foe square-on; point blank always counts */
+  const facing=dist<78?1:dx*Math.sin(p.heading)+dy*Math.cos(p.heading);
   if(ai.beamHoldT>0){
     ai.beamHoldT-=dt;
-    mx=dx;my=dy;mag=ac.beamHoldMoveMag==null?.55:ac.beamHoldMoveMag; /* face the target while charging */
+    mx=dx;my=dy;mag=ac.beamHoldMoveMag==null?.55:ac.beamHoldMoveMag; /* close in while charging */
   }else if(target&&!target.dead){
-    if(dist>desired+(ac.approachBuffer==null?90:ac.approachBuffer)){mx=dx;my=dy;mag=1;}
-    else if(dist<desired-(ac.retreatBuffer==null?80:ac.retreatBuffer)){mx=-dx*.7-dy*ai.strafe*.7;my=-dy*.7+dx*ai.strafe*.7;mag=ac.retreatMoveMag==null?.8:ac.retreatMoveMag;}
+    if(p.spinT>0){mx=dx;my=dy;mag=1;} /* Gamera jet spin: charge the foe */
+    else if(dist>desired+Math.min(ac.approachBuffer==null?45:ac.approachBuffer,50)){mx=dx;my=dy;mag=1;}
+    else if(dist<desired-Math.min(ac.retreatBuffer==null?55:ac.retreatBuffer,60)){mx=-dx*.7-dy*ai.strafe*.7;my=-dy*.7+dx*ai.strafe*.7;mag=ac.retreatMoveMag==null?.8:ac.retreatMoveMag;}
     else{mx=-dy*ai.strafe;my=dx*ai.strafe;mag=ac.strafeMoveMag==null?.65:ac.strafeMoveMag;}
     if(ai.atkT<=0&&p.stunT<=0&&p.liftT<=0){
-      const spRange=(ac.specialRangeBySpecies&&ac.specialRangeBySpecies[species]!=null)
-        ?ac.specialRangeBySpecies[species]:(ac.specialRangeFallback==null?420:ac.specialRangeFallback);
-      if(dist<(ac.hitRange==null?275:ac.hitRange)&&p.cds.hit<=0){hostAction(p.id,{k:'hit'});ai.atkT=rnd(ac.hitCooldownMinSec==null?.4:ac.hitCooldownMinSec,ac.hitCooldownMaxSec==null?.95:ac.hitCooldownMaxSec);}
-      else if(dist<(ac.stompRange==null?245:ac.stompRange)&&p.cds.stomp<=0){hostAction(p.id,{k:'stomp'});ai.atkT=rnd(ac.stompCooldownMinSec==null?.5:ac.stompCooldownMinSec,ac.stompCooldownMaxSec==null?1.1:ac.stompCooldownMaxSec);}
-      else if(dist<spRange&&p.cds.special<=0&&Math.random()<(ac.specialChance==null?.75:ac.specialChance)){
-        hostAction(p.id,{k:'special'});ai.atkT=rnd(ac.specialCooldownMinSec==null?.6:ac.specialCooldownMinSec,ac.specialCooldownMaxSec==null?1.2:ac.specialCooldownMaxSec);}
-      else if(dist>(ac.beamMinRange==null?320:ac.beamMinRange)&&dist<(ac.beamMaxRange==null?980:ac.beamMaxRange)&&p.energy>=(ac.beamMinEnergy==null?28:ac.beamMinEnergy)&&!p.charging){
-        ai.beamHoldT=Math.random()<(ac.beamTapChance==null?.35:ac.beamTapChance)?rnd(ac.beamTapHoldMinSec==null?.1:ac.beamTapHoldMinSec,ac.beamTapHoldMaxSec==null?.25:ac.beamTapHoldMaxSec):rnd(ac.beamHoldMinSec==null?.55:ac.beamHoldMinSec,ac.beamHoldMaxSec==null?1.3:ac.beamHoldMaxSec);
-        ai.atkT=ai.beamHoldT+rnd(ac.beamCooldownMinSec==null?.7:ac.beamCooldownMinSec,ac.beamCooldownMaxSec==null?1.6:ac.beamCooldownMaxSec);
-      }else ai.atkT=rnd(ac.idleCooldownMinSec==null?.25:ac.idleCooldownMinSec,ac.idleCooldownMaxSec==null?.6:ac.idleCooldownMaxSec);
+      if(facing<.45)ai.atkT=.12; /* still turning toward the foe: don't swing sideways */
+      else{
+        const spRange=(ac.specialRangeBySpecies&&ac.specialRangeBySpecies[species]!=null)
+          ?ac.specialRangeBySpecies[species]:(ac.specialRangeFallback==null?420:ac.specialRangeFallback);
+        const canBeam=dist>beamMin&&dist<(ac.beamMaxRange==null?980:ac.beamMaxRange)&&
+          p.energy>=(ac.beamMinEnergy==null?28:ac.beamMinEnergy)&&!p.charging;
+        const startBeam=()=>{
+          ai.beamHoldT=Math.random()<(ac.beamTapChance==null?.35:ac.beamTapChance)?rnd(ac.beamTapHoldMinSec==null?.1:ac.beamTapHoldMinSec,ac.beamTapHoldMaxSec==null?.25:ac.beamTapHoldMaxSec):rnd(ac.beamHoldMinSec==null?.55:ac.beamHoldMinSec,ac.beamHoldMaxSec==null?1.3:ac.beamHoldMaxSec);
+          ai.atkT=ai.beamHoldT+rnd(ac.beamCooldownMinSec==null?.7:ac.beamCooldownMinSec,ac.beamCooldownMaxSec==null?1.6:ac.beamCooldownMaxSec);
+        };
+        /* mix it up like Rampage CPU: beam sometimes at mid range,
+           HIT up close, special when ready, stomp last (weak vs kaiju) */
+        if(canBeam&&dist>hitRange-30&&Math.random()<(ac.beamChance==null?.35:ac.beamChance))startBeam();
+        else if(dist<hitRange&&p.cds.hit<=0){hostAction(p.id,{k:'hit'});ai.atkT=rnd(ac.hitCooldownMinSec==null?.4:ac.hitCooldownMinSec,ac.hitCooldownMaxSec==null?.95:ac.hitCooldownMaxSec);}
+        else if(dist<spRange&&p.cds.special<=0&&Math.random()<(ac.specialChance==null?.75:ac.specialChance)){
+          hostAction(p.id,{k:'special'});ai.atkT=rnd(ac.specialCooldownMinSec==null?.6:ac.specialCooldownMinSec,ac.specialCooldownMaxSec==null?1.2:ac.specialCooldownMaxSec);}
+        else if(dist<(ac.stompRange==null?245:ac.stompRange)&&p.cds.stomp<=0){hostAction(p.id,{k:'stomp'});ai.atkT=rnd(ac.stompCooldownMinSec==null?.5:ac.stompCooldownMinSec,ac.stompCooldownMaxSec==null?1.1:ac.stompCooldownMaxSec);}
+        else if(canBeam)startBeam();
+        else ai.atkT=rnd(ac.idleCooldownMinSec==null?.25:ac.idleCooldownMinSec,ac.idleCooldownMaxSec==null?.6:ac.idleCooldownMaxSec);
+      }
     }
   }else{
     /* building / wander mode */
     if(dist>(ac.buildingApproachRange==null?150:ac.buildingApproachRange)){mx=dx;my=dy;mag=1;}
     else{mx=dx;my=dy;mag=ac.buildingNearMoveMag==null?.35:ac.buildingNearMoveMag;}
-    if(ai.atkT<=0&&p.stunT<=0&&p.liftT<=0){
+    if(ai.atkT<=0&&p.stunT<=0&&p.liftT<=0&&facing>=.45){
       const b=ai.buildingId!=null?CS.buildings[ai.buildingId]:null;
       if(b&&b.alive&&dist<speciesDef(species).stompR+(ac.buildingStompExtraRange==null?70:ac.buildingStompExtraRange)&&p.cds.stomp<=0){
         hostAction(p.id,{k:'stomp'});ai.atkT=rnd(ac.buildingStompCooldownMinSec==null?.5:ac.buildingStompCooldownMinSec,ac.buildingStompCooldownMaxSec==null?1:ac.buildingStompCooldownMaxSec);
@@ -1400,8 +1435,12 @@ function roamerAI(p,dt){
     }
   }
   const mm=Math.hypot(mx,my);
+  /* face the foe (or the building being smashed) while strafing,
+     Rampage-style; wandering just faces the way it walks */
   p.input={vx:mm>0?mx/mm:0,vz:mm>0?my/mm:0,mag,
-    beam:ai.beamHoldT>0};
+    beam:ai.beamHoldT>0,
+    face:dist>1&&((target&&!target.dead)||ai.buildingId!=null)
+      ?Math.atan2(dx,dy):null};
 }
 
 /* v1.9.1 stale-presence fix: THIS phone knows where its own kaiju
@@ -3177,7 +3216,19 @@ function damagePlayer(p,dmg,attackerId,srcX,srcY){
   }
   if(p.charging&&dmg>=WORLD_CONFIG.combat.beam.chargeBreakDamage)cancelCharge(p,true); /* a big hit breaks a charge */
   p.hp-=dmg;p.lastHurt=CS.time;
-  if(attackerId&&attackerId!==p.id)p.lastAttacker=attackerId;
+  if(attackerId&&attackerId!==p.id){
+    p.lastAttacker=attackerId;
+    /* v1.15.3: a hurt roamer fights back NOW — lock onto the
+       attacker and swing almost immediately, instead of waiting
+       for the next think tick while still smashing a building */
+    if(p.isCpu&&p.ai&&!p.dead){
+      const atk=CS.players.get(attackerId);
+      if(atk&&!atk.isCpu&&!(atk.profile&&atk.profile.cpu)){
+        p.ai.targetId=attackerId;p.ai.thinkT=0;
+        p.ai.atkT=Math.min(p.ai.atkT,.15);
+      }
+    }
+  }
   if(p.id===KW.profile.id){try{SFX.hurt(p.profile.species);}catch(e){}addShake(3);}
   if(p.hp<=0)killPlayer(p,attackerId);
 }
@@ -3784,9 +3835,15 @@ function hostSim(dtReal){
       mv={vx:Math.sin(p.heading),vz:Math.cos(p.heading),mag:1};
     p.moving=mv.mag>.1&&p.stunT<=0;
     const cfg=speciesDef(p.profile.species);
+    /* heading: roamer AI sets mv.face to keep facing its foe while
+       strafing (v1.15.3); everyone else faces the way they move */
+    if(p.stunT<=0){
+      const faceH=mv.face!=null?mv.face
+        :(p.moving?Math.atan2(mv.vx,mv.vz):null);
+      if(faceH!=null)
+        p.heading=angLerp(p.heading,faceH,dt*(p.spinT>0?4.2:8));
+    }
     if(p.moving){
-      const targetHeading=Math.atan2(mv.vx,mv.vz);
-      p.heading=angLerp(p.heading,targetHeading,dt*(p.spinT>0?4.2:8));
       const buffSpeed=(p.buffT||0)>0?
         cfgNum((cfg.config.special||{}).speedBuffMul,1,1,3):1;
       const sp=(p.spinT>0?cfgN('species.'+p.profile.species+'.special.speed',465,0,3000):cfg.speed)*

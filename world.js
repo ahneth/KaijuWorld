@@ -1,4 +1,4 @@
-/* Kaiju World v1.15.0 — world.js: 3D globe (pinch zoom, slow idle turn) + city scene */
+/* Kaiju World v1.15.3 — world.js: 3D globe (pinch zoom, idle turn 1 rev/min) + city scene */
 "use strict";
 function buildBoat(x,y,s,hull,sail){
   const g=new THREE.Group();
@@ -427,11 +427,12 @@ let globeStars=null;
 /* v1.15.0 globe zoom + idle spin: pinch/spread (touch), wheel
    (desktop) zoom between ZOOM_MIN (whole planet, room to breathe)
    and ZOOM_MAX (one region fills the box, pins spread apart).
-   Untouched, the earth turns very, very slowly: after a short
-   pause it eases in to IDLE_SPEED rad/s (~0.8 deg/s, one full
-   turn in about 7.5 minutes), pausing while touched/pinched. */
+   Untouched, the earth turns by itself: after a short pause it
+   eases in to GLOBE_IDLE_SPEED rad/s = 6 deg/s, one full turn
+   in 1 minute (v1.15.2; was ~0.8 deg/s / 7.5 min), pausing
+   while touched/pinched. */
 const GLOBE_ZOOM_MIN=.72,GLOBE_ZOOM_MAX=2.8;
-const GLOBE_IDLE_DELAY=2.5,GLOBE_IDLE_SPEED=.014;
+const GLOBE_IDLE_DELAY=2.5,GLOBE_IDLE_SPEED=Math.PI/30; /* 6 deg/s = 360deg/60s */
 const Globe={yaw:yawToFaceLon(114.17),pitch:pitchForLat(22.32),vel:0,
   targetYaw:null,targetPitch:null,idle:0,dragging:false,pinching:false,
   zoom:1,targetZoom:1,ready:false};
@@ -532,7 +533,7 @@ function globeUpdate(dt){
       Globe.vel*=Math.exp(-dt*2.1);
       Globe.idle=0;
     }else{
-      /* untouched: brief pause, then ease into a very, very slow
+      /* untouched: brief pause, then ease into the 1 rev/min
          turn (smoothstep ramp so it never lurches) */
       Globe.idle+=dt;
       if(Globe.idle>GLOBE_IDLE_DELAY&&!REDUCED){

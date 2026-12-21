@@ -1,3 +1,29 @@
+Kaiju World v1.15.3 — roamer AI fight-back fix: foe-facing, closer melee range, beam from 200, instant retaliation.
+Deploy: upload whole root code files; skip images/, bgm/, sfx/. No worker, no SQL.
+
+KAIJU WORLD v1.15.2 — GLOBE IDLE TURN: 1 FULL TURN / MINUTE
+==================================================================
+DEPLOY (game): upload the WHOLE ROOT code files (7 changed:
+index.html, world.js, app.js, profile.js, audio.js, sw.js,
+README.txt — more than 3, so whole root). images/, bgm/ and
+sfx/ are UNCHANGED — skip those folders. Commit as usual.
+No Worker change, no SQL. Do NOT touch any kaiju-*-api worker.
+
+WHAT CHANGED: idle globe rotation sped up from ~0.8 deg/s
+(one full turn in 7.5 minutes, too slow to notice) to exactly
+6 deg/s = 360deg/60s, one full turn in 1 minute
+(GLOBE_IDLE_SPEED = Math.PI/30 rad/s in world.js). Still
+starts after 2.5s untouched, eases in over 3s, and pauses
+while touched/pinched/dragged. Version bumped to 1.15.2
+everywhere (?v= strings, sw.js, title/selection version
+line, KW_VERSION). Same file list as v1.15.1, nothing to
+delete.
+
+RETEST: version reads v1.15.2; open the globe, hands off —
+after ~2.5s it should visibly turn, a city label crossing
+the face in about a minute for a full turn. Touch/drag it:
+turn pauses, resumes ~2.5s after you let go.
+
 KAIJU WORLD v1.15.1 — D1-CONFIGURABLE ROAMERS
 ==================================================================
 DEPLOY (game): upload the WHOLE ROOT code files (6 changed:
