@@ -1,4 +1,4 @@
-/* Kaiju World v1.15.3 — app.js: title poster, globe, city game
+/* Kaiju World v1.15.4 — app.js: title poster, globe, city game
    (v1.15.0 globe pinch/wheel zoom + very slow idle turn;
     v1.14.0 distance mixing: opponent/world SFX mixed by distance)
    (host-authoritative + shadow host hot standby, CPU roamers) */
@@ -39,8 +39,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.3':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.3':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.4':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.4':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -179,7 +179,12 @@ function refreshConfigUI(){
   if(KW.profile)refreshMyCard();
   if(KW.screen==='world'){
     buildPins();refreshPinsAndCities();refreshRoster();
-    globeFaceCity(KW.selectedCity,false);
+    /* v1.15.4: NO globeFaceCity here. This runs on every periodic
+       config refresh (every 4th heartbeat), so re-facing the
+       selected city kept auto-scrolling the globe back to it and
+       resetting Globe.idle=0 — the idle turn never got going.
+       Centring happens once, on explicit select / entering /
+       returning (selectCity, enterWorld, backToWorld) only. */
   }
   updateNetStatus();
 }

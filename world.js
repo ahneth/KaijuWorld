@@ -1,4 +1,4 @@
-/* Kaiju World v1.15.3 — world.js: 3D globe (pinch zoom, idle turn 1 rev/min) + city scene */
+/* Kaiju World v1.15.4 — world.js: 3D globe (pinch zoom, idle turn 1 rev/min) + city scene */
 "use strict";
 function buildBoat(x,y,s,hull,sail){
   const g=new THREE.Group();
@@ -433,6 +433,10 @@ let globeStars=null;
    while touched/pinched. */
 const GLOBE_ZOOM_MIN=.72,GLOBE_ZOOM_MAX=2.8;
 const GLOBE_IDLE_DELAY=2.5,GLOBE_IDLE_SPEED=Math.PI/30; /* 6 deg/s = 360deg/60s */
+/* Direction (v1.15.4, verified): idle adds +yaw. yawToFaceLon(lon)
+   = -90deg-lon, so +yaw walks the centred longitude WESTWARD and
+   a fixed city drifts RIGHT across the face — surface moving
+   west-to-east, counterclockwise from the north pole, like Earth. */
 const Globe={yaw:yawToFaceLon(114.17),pitch:pitchForLat(22.32),vel:0,
   targetYaw:null,targetPitch:null,idle:0,dragging:false,pinching:false,
   zoom:1,targetZoom:1,ready:false};
@@ -502,11 +506,22 @@ function initGlobeScene(){
   globeClouds=globeGroup.userData.clouds;
   Globe.ready=true;
 }
+/* Centre ONCE on an explicit select / entry / return. Nothing
+   periodic may call this: re-facing the selected city on every
+   config refresh (v1.15.3 bug) auto-scrolled the globe back to
+   that city and reset the idle timer, so the idle turn never
+   started. After the ease lands, targetYaw clears and the idle
+   turn resumes even with a city selected. */
 function globeFaceCity(key,instant){
   const ll=CITY_LATLON[key];if(!ll)return;
   const ty=yawToFaceLon(ll.lon),tp=pitchForLat(ll.lat);
   if(instant){Globe.yaw=ty;Globe.pitch=tp;Globe.targetYaw=null;Globe.targetPitch=null;}
-  else{
+  else if(Math.abs(wrapAngle(ty-Globe.yaw))<.002&&Math.abs(tp-Globe.pitch)<.01){
+    /* already centred: leave yaw AND the idle timer alone, so
+       re-selecting / re-facing the focused city cannot stall
+       or restart the idle turn */
+    Globe.targetYaw=null;Globe.targetPitch=null;Globe.vel=0;return;
+  }else{
     Globe.targetYaw=Globe.yaw+wrapAngle(ty-Globe.yaw);
     Globe.targetPitch=tp;
   }

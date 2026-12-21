@@ -1,3 +1,39 @@
+Kaiju World v1.15.4 — globe idle-turn fix: background config refresh no longer auto-scrolls back to the selected city / resets the idle timer. Idle turn 6 deg/s (1 full turn/minute), west-to-east like Earth, resumes after selecting a city.
+Deploy: upload whole root code files; skip images/, bgm/, sfx/. No worker, no SQL.
+
+KAIJU WORLD v1.15.4 — GLOBE IDLE TURN REALLY TURNS
+==================================================================
+DEPLOY (game): upload the WHOLE ROOT code files (changed:
+index.html, app.js, world.js, profile.js, audio.js, sw.js,
+README.txt — more than 3, so whole root). images/, bgm/ and
+sfx/ are UNCHANGED — skip those folders. Commit as usual.
+No Worker change, no SQL. Do NOT touch any kaiju-*-api worker.
+
+ROOT CAUSE: refreshConfigUI() ran on every periodic config
+refresh (every 4th heartbeat) and called
+globeFaceCity(selectedCity) — auto-scrolling the globe back to
+the focused city and resetting Globe.idle=0 each time, so the
+2.5s idle delay never elapsed and the turn never started.
+Dragging away just got scrolled back.
+
+FIX: config/world refreshes never move the globe. Centring
+happens once only: explicit city select (pin / Cities list /
+roamer pin), entering the world, returning from a city. After
+the centre ease lands, idle resumes even with a city selected.
+Re-facing an already-centred city leaves the idle timer alone.
+Idle speed unchanged: 6 deg/s = one full turn in 1 minute,
+easing in over 3s after 2.5s untouched, pausing while touched.
+Direction verified in code: idle adds +yaw; yawToFaceLon(lon)
+= -90deg-lon, so the centred longitude walks westward and a
+fixed city drifts right across the face — surface moving
+west-to-east, counterclockwise from the north pole, like Earth.
+
+RETEST: version reads v1.15.4; open the globe, hands off —
+after ~2.5s it turns, cities drifting right, full turn ~1 min,
+and it does NOT scroll back to the selected city. Tap a city:
+it centres once, then after a few seconds the turn resumes.
+Drag away from the selected city: it stays where you left it.
+
 Kaiju World v1.15.3 — roamer AI fight-back fix: foe-facing, closer melee range, beam from 200, instant retaliation.
 Deploy: upload whole root code files; skip images/, bgm/, sfx/. No worker, no SQL.
 
