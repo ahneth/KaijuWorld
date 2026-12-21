@@ -1,3 +1,92 @@
+KAIJU WORLD v1.15.1 — D1-CONFIGURABLE ROAMERS
+==================================================================
+DEPLOY (game): upload the WHOLE ROOT code files (6 changed:
+index.html, app.js, profile.js, audio.js, sw.js, README.txt
+— more than 3, so whole root). images/, bgm/ and sfx/ are
+UNCHANGED — skip those folders. Commit as usual.
+SERVER (separate server zip, same version): 1) run
+config-roamers-seed.sql once in D1 (pure SQL copy-all; seeds
+every roamer tunable into the config document only where
+missing, never overwrites existing tuning, ends with check
+SELECTs), 2) paste the 12 kaiju-roamers-api chunks in order
+(health must say 1.2.1). Do NOT touch kaiju-world-api or
+kaiju-names-api. Any order works: built-in defaults match
+v1.15.0 behaviour exactly.
+
+WHAT CHANGED: every CPU roamer tunable now reads from the
+D1 config document — roamers section (enabled, count,
+maxPerCity, stay/travel/respawn minutes, empty-city floor
+min/max/step, damage %/min, birth DP spread, fallback DP,
+birth HP, HP regen, aggro range, claim freshness, nearest-
+city choices, no-destination retry, travel distance shape,
+DP-gain/report caps, name pool shape + names, and the whole
+in-city AI under roamers.ai) plus rules.maxPlayersPerCity /
+minEnterRecoveryPct and world.cityRecoveryMinutes /
+presenceExpirySec / hpRegenPctPerMin / configCacheSec.
+Audit found the headline tunables were already config-driven
+in worker + game; this release moves the last hardcoded
+behaviour (nearest-3 city pick, travel factor 0.5-2 over
+60 degrees, 1-min no-destination retry, 60s claim lease,
+50000 DP/report cap, 8 reports/request, name length/pool,
+birth HP, floor roll step, AI constants) into the same
+document with identical defaults. Hard safety ceilings stay
+in code (count <=32, DP gain/report <=50000, reports <=32).
+Tuning from now on = SQL edit in D1 (cookbook with floor /
+count / stay / damage / on-off examples in the server zip
+README-DEPLOY.txt). No Worker paste for tuning again.
+Version bumped to 1.15.1 everywhere (?v= strings, sw.js,
+title/selection version line). Same file list as v1.15.0,
+nothing to delete.
+
+RETEST: version reads v1.15.1; roamers health says 1.2.1;
+seed SQL check SELECTs show count 7, floor 50-70, stay 5-10
+(or your existing custom values). Then try a cookbook SQL
+(e.g. floor 40-60): next roamer city visits should stop in
+the new range with no code deploy.
+
+KAIJU WORLD v1.15.0 — GLOBE PINCH ZOOM + SLOW TURN + ROAMER FLOOR
+==================================================================
+DEPLOY (game): upload the WHOLE ROOT code files (more than 3
+changed: index.html, app.js, world.js, profile.js, style.css,
+audio.js, sw.js, README.txt). images/, bgm/ and sfx/ are
+UNCHANGED — skip those folders. Commit as usual.
+No SQL. Do NOT touch kaiju-world-api or kaiju-names-api.
+kaiju-roamers-api DOES need its v1.2.0 paste (separate server
+zip) for the permanent-world roamer floor below; the game
+itself works before/after in any order.
+
+1. GLOBE ZOOM: pinch two fingers together / spread them apart
+   on the world globe to zoom out / in (mouse wheel and +/-
+   keys on desktop). Zoom clamps 0.72x (whole planet, labels
+   declutter: bars/icons hide) to 2.8x (one region, pins spread
+   apart, labels grow slightly). Zoom centres on the point
+   between your fingers / under the cursor. One-finger drag
+   still spins with inertia, tapping a pin still selects it
+   (a pinch starting on a pin does not select it on lift).
+2. SLOW TURN: untouched, the Earth turns very, very slowly
+   (~0.8 degrees/sec, full turn ~7.5 minutes) after a 2.5s
+   pause, easing in gently. Touching/pinching pauses it;
+   it resumes after the brief pause. Reduced-motion phones
+   stay still.
+3. ROAMER FLOOR: a CPU roamer smashing an EMPTY city now
+   stops at a random 50-70% standing — rolled once per roamer
+   per city visit (on entry/claim, kept for that visit, then
+   it leaves; next city re-rolls) instead of always 60%.
+   Config: roamers.emptyCityFloorMinPct=50 /
+   emptyCityFloorMaxPct=70 (legacy emptyCityFloorPct ignored
+   for the roll). Offline/local roamers do the same in-game;
+   permanent world needs the roamers worker v1.2.0 paste.
+Version bumped to 1.15.0 everywhere (?v= strings, sw.js,
+title/selection version line). Same file list as v1.14.0,
+nothing to delete.
+
+RETEST: version reads v1.15.0. On the globe spread two fingers
+over Europe/Asia — pins spread apart; pinch together — whole
+planet, tidier labels. Leave it untouched ~10s — Earth creeps
+round slowly; touch it — it stops. Watch an empty city with a
+roamer over visits: it should leave somewhere 50-70%, not
+always 60% (after the roamers worker paste).
+
 KAIJU WORLD v1.14.0 — DISTANCE MIXING
 ======================================
 Upload this package root + images/ + bgm/ + sfx/ to GitHub as usual,

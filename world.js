@@ -1,4 +1,4 @@
-/* Kaiju World v1.11.2 — world.js: 3D globe + city scene (title is a painted poster) */
+/* Kaiju World v1.15.0 — world.js: 3D globe (pinch zoom, slow idle turn) + city scene */
 "use strict";
 function buildBoat(x,y,s,hull,sail){
   const g=new THREE.Group();
@@ -424,8 +424,39 @@ const pitchForLat=lat=>clamp(.16+lat*.006,.2,.48);
 
 let globeScene=null,globeCamera=null,globeGroup=null,globeClouds=null;
 let globeStars=null;
+/* v1.15.0 globe zoom + idle spin: pinch/spread (touch), wheel
+   (desktop) zoom between ZOOM_MIN (whole planet, room to breathe)
+   and ZOOM_MAX (one region fills the box, pins spread apart).
+   Untouched, the earth turns very, very slowly: after a short
+   pause it eases in to IDLE_SPEED rad/s (~0.8 deg/s, one full
+   turn in about 7.5 minutes), pausing while touched/pinched. */
+const GLOBE_ZOOM_MIN=.72,GLOBE_ZOOM_MAX=2.8;
+const GLOBE_IDLE_DELAY=2.5,GLOBE_IDLE_SPEED=.014;
 const Globe={yaw:yawToFaceLon(114.17),pitch:pitchForLat(22.32),vel:0,
-  targetYaw:null,targetPitch:null,idle:0,dragging:false,ready:false};
+  targetYaw:null,targetPitch:null,idle:0,dragging:false,pinching:false,
+  zoom:1,targetZoom:1,ready:false};
+const clampGlobeZoom=z=>clamp(z,GLOBE_ZOOM_MIN,GLOBE_ZOOM_MAX);
+/* zoom to z, keeping the surface point under (ox,oy) — pixel offset
+   from the box centre — roughly under the fingers/cursor: zooming
+   scales that point's offset by new/old, so shift yaw/pitch back
+   by the difference (globe radius on screen is ~0.4*min(w,h)*zoom).
+   instant=true for pinch (1:1 with fingers); wheel eases via
+   targetZoom in globeUpdate. */
+function globeZoomTo(z,ox,oy,w,h,instant){
+  const old=instant?Globe.zoom:Globe.targetZoom;
+  const nz=clampGlobeZoom(z);
+  if(w>0&&h>0&&Math.abs(nz-old)>.0001){
+    const rpx=.4*Math.min(w,h)*nz;
+    if(rpx>1){
+      Globe.yaw+=ox*(1-nz/old)/rpx;
+      Globe.pitch=clamp(Globe.pitch+oy*(1-nz/old)/rpx,-.35,.78);
+    }
+  }
+  Globe.targetZoom=nz;
+  if(instant)Globe.zoom=nz;
+  Globe.targetYaw=null;Globe.targetPitch=null;Globe.vel=0;Globe.idle=0;
+  return nz;
+}
 function makeGlobeBall(radius){
   const grp=new THREE.Group();
   const ball=new THREE.Mesh(new THREE.SphereGeometry(radius,64,48),
@@ -481,7 +512,12 @@ function globeFaceCity(key,instant){
   Globe.vel=0;Globe.idle=0;
 }
 function globeUpdate(dt){
-  if(Globe.dragging){Globe.idle=0;}
+  /* wheel zoom eases; pinch sets zoom directly (instant) */
+  if(!Globe.pinching&&Math.abs(Globe.targetZoom-Globe.zoom)>.0005){
+    Globe.zoom+=(Globe.targetZoom-Globe.zoom)*Math.min(1,dt*9);
+    if(Math.abs(Globe.targetZoom-Globe.zoom)<=.0005)Globe.zoom=Globe.targetZoom;
+  }
+  if(Globe.dragging||Globe.pinching){Globe.idle=0;}
   else if(Globe.targetYaw!=null){
     const k=Math.min(1,dt*3.4);
     Globe.yaw+=(Globe.targetYaw-Globe.yaw)*k;
@@ -496,15 +532,20 @@ function globeUpdate(dt){
       Globe.vel*=Math.exp(-dt*2.1);
       Globe.idle=0;
     }else{
+      /* untouched: brief pause, then ease into a very, very slow
+         turn (smoothstep ramp so it never lurches) */
       Globe.idle+=dt;
-      if(Globe.idle>4&&!REDUCED)Globe.yaw+=dt*.032; /* slow idle spin */
+      if(Globe.idle>GLOBE_IDLE_DELAY&&!REDUCED){
+        const r=Math.min(1,(Globe.idle-GLOBE_IDLE_DELAY)/3);
+        Globe.yaw+=dt*GLOBE_IDLE_SPEED*r*r*(3-2*r);
+      }
     }
   }
   Globe.pitch=clamp(Globe.pitch,-.35,.78);
   if(globeGroup)globeGroup.rotation.y=Globe.yaw;
   /* pitch is camera elevation (see renderWorldGlobe), so the faced
      city stays centred instead of tipping toward the top limb */
-  if(globeClouds)globeClouds.rotation.y+=dt*.006;
+  if(globeClouds)globeClouds.rotation.y+=dt*.004;
 }
 /* project a city pin into map-box pixels; facing 1 = dead centre,
    <=0 = round the back of the globe (hidden, not tappable) */
@@ -543,7 +584,7 @@ function renderWorldGlobe(boxEl,dt,t){
   const r=boxEl.getBoundingClientRect();
   const aspect=r.width/Math.max(1,r.height);
   globeCamera.aspect=aspect;globeCamera.fov=42;
-  const dist=GLOBE_R/(Math.tan(globeCamera.fov*Math.PI/360)*.8*Math.min(1,aspect));
+  const dist=GLOBE_R/(Math.tan(globeCamera.fov*Math.PI/360)*.8*Math.min(1,aspect))/Globe.zoom;
   globeCamera.position.set(0,dist*Math.sin(Globe.pitch),dist*Math.cos(Globe.pitch));
   globeCamera.lookAt(0,0,0);
   globeCamera.updateProjectionMatrix();

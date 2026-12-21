@@ -9,20 +9,20 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.14.0"/>
-<link rel="stylesheet" href="style.css?v=1.14.0"/>
-<link rel="preload" as="image" href="images/title-poster.jpg?v=1.14.0"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.15.1"/>
+<link rel="stylesheet" href="style.css?v=1.15.1"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.15.1"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="images/title-poster.jpg?v=1.14.0" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.15.1" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
   <button id="btn-help-title" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
-  <div class="title-ver">v1.14.0</div>
+  <div class="title-ver">v1.15.1</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -30,7 +30,7 @@
 <section id="screen-start" class="screen" hidden>
   <button id="btn-help-select" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.14.0" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.15.1" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
@@ -62,7 +62,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.14.0</div>
+    <div class="ver">v1.15.1</div>
   </div>
 </section>
 
@@ -295,7 +295,8 @@
       and in the city HUD. Roamers stay <b>5–10 minutes</b> per city,
       glide across the globe to a nearby city (tap the gliding icon to
       follow), and slowly smash empty cities — but never below
-      <b>60% standing</b>, then they move on. If you enter their city
+      a <b>random 50–70% standing</b> (each roamer rolls its own
+      floor for each city visit), then they move on. If you enter their city
       they <b>lock in and fight to the death</b>: buildings, beam/HIT/
       STOMP/special, no fleeing. Kill one and you gain <b>20% of its
       DP</b>; if it kills you, <b>it gains your 20%</b> and grows into a
@@ -497,7 +498,26 @@
       Mothra/Ghidorah's wing loop pans and fades as it passes.
       Your own kaiju always stays full volume. No Worker change,
       no SQL, no new audio files.</p>
-      <p class="ver-line">Kaiju World v1.14.0</p>
+      <p><b>🌍 v1.15.0 globe zoom + slow turn:</b> the world globe
+      was getting crowded, so now you can <b>pinch and spread two
+      fingers to zoom in and out</b> (mouse wheel on desktop) —
+      zoom in and the city pins spread apart, zoom out for the
+      whole planet with tidier labels. Dragging still spins it
+      and tapping a pin still selects the city. When nobody is
+      touching it, the Earth now <b>turns very, very slowly</b>
+      by itself, pausing while you touch it. CPU roamers also
+      stop smashing an empty city at a <b>random 50–70%</b>
+      standing now — a fresh roll for every city visit — instead
+      of always exactly 60%.</p>
+      <p><b>🛠️ v1.15.1 D1-configurable roamers:</b> every CPU
+      roamer tunable — count, per-city cap, stay/travel/respawn
+      timers, empty-city floor range and damage rate, birth DP
+      spread, HP regen, claim/report limits, travel shape, name
+      pool and in-city AI — now reads from the <b>roamers</b>
+      section of the D1 config document (with rules/world
+      timers beside it). Change the data in D1 and the world
+      follows; no Worker paste needed for tuning again.</p>
+      <p class="ver-line">Kaiju World v1.15.1</p>
       
     </div>
     <button id="btn-help-done" class="ghost-btn" type="button">Got it! 🦖</button>
@@ -508,12 +528,12 @@
 <section id="screen-world" class="screen" hidden>
   <div class="world-layout">
     <div class="map-pane">
-      <div id="map-box" class="map-box" aria-label="3D globe — drag to spin, tap a city pin">
+      <div id="map-box" class="map-box" aria-label="3D globe — drag to spin, pinch or scroll to zoom, tap a city pin">
         <div id="roamer-layer"></div>
         <div id="pin-layer"></div>
         <div id="net-status" class="net-status">Connecting…</div>
         <button id="btn-net-retry" class="net-retry" type="button" hidden>↻ RETRY JOIN</button>
-        <div id="spin-hint" class="spin-hint">↔ Drag to spin</div>
+        <div id="spin-hint" class="spin-hint">↔ Drag · 🤏 pinch to zoom</div>
         <!-- v1.11.1: big pulsing cooldown countdown over the globe;
              pointer-events none, so spinning, pins, tabs and
              scrolling all keep working underneath it -->
@@ -609,21 +629,21 @@
   <div id="loading-text">Loading…</div>
 </div></div>
 
-<script src="three.min.js?v=1.14.0"></script>
-<script src="peerjs.min.js?v=1.14.0"></script>
-<script src="utils.js?v=1.14.0"></script>
-<script src="data.js?v=1.14.0"></script>
-<script src="profile.js?v=1.14.0"></script>
-<script src="scene-setup.js?v=1.14.0"></script>
-<script src="city.js?v=1.14.0"></script>
-<script src="landmarks.js?v=1.14.0"></script>
-<script src="kaiju.js?v=1.14.0"></script>
-<script src="army.js?v=1.14.0"></script>
-<script src="effects.js?v=1.14.0"></script>
-<script src="audio.js?v=1.14.0"></script>
-<script src="world.js?v=1.14.0"></script>
-<script src="world-config.js?v=1.14.0"></script>
-<script src="net.js?v=1.14.0"></script>
-<script src="app.js?v=1.14.0"></script>
+<script src="three.min.js?v=1.15.1"></script>
+<script src="peerjs.min.js?v=1.15.1"></script>
+<script src="utils.js?v=1.15.1"></script>
+<script src="data.js?v=1.15.1"></script>
+<script src="profile.js?v=1.15.1"></script>
+<script src="scene-setup.js?v=1.15.1"></script>
+<script src="city.js?v=1.15.1"></script>
+<script src="landmarks.js?v=1.15.1"></script>
+<script src="kaiju.js?v=1.15.1"></script>
+<script src="army.js?v=1.15.1"></script>
+<script src="effects.js?v=1.15.1"></script>
+<script src="audio.js?v=1.15.1"></script>
+<script src="world.js?v=1.15.1"></script>
+<script src="world-config.js?v=1.15.1"></script>
+<script src="net.js?v=1.15.1"></script>
+<script src="app.js?v=1.15.1"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
-/* Kaiju World v1.14.0 — app.js: title poster, globe, city game
-   (v1.14.0 distance mixing: opponent/world SFX mixed by distance)
+/* Kaiju World v1.15.1 — app.js: title poster, globe, city game
+   (v1.15.0 globe pinch/wheel zoom + very slow idle turn;
+    v1.14.0 distance mixing: opponent/world SFX mixed by distance)
    (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
@@ -7,6 +8,10 @@ const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],
   selectedCity:'hk',muted:false,selSpecies:'godzilla',selColour:'grey',
   peerStatus:'',peerOpts:{},deleteTarget:null,createBusy:false,worldTimer:null};
 let CS=null; /* city session */
+/* v1.15.0: a pinch that starts/ends on a city pin must not also
+   select that city when the fingers lift */
+let globePinchEndedAt=0;
+const globePinchSuppressClick=()=>performance.now()-globePinchEndedAt<450;
 /* MAX_CITY_PLAYERS, HIT_*, STOMP_CD, CHARGE_TIME and BEAM_MIN_COST are
    config-driven globals defined in profile.js and refreshed whenever
    /api/config is applied. Defaults match v1.1.1 balance exactly. */
@@ -34,8 +39,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.14.0':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.14.0':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.1':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.1':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -925,8 +930,10 @@ function miniKaijuIcon(species,colourId,name,cpu){
    +/-30% of the average DP of PLAYERS online only — roamers
    never count in that average, and existing roamers are never
    rescaled when players come online; v1.10.0), empty-city
-   damage to a 60%
-   floor, 5-10min stays, travel glide, 10min rebirth re-roll,
+   damage to a per-visit randomized floor (v1.15.0: rolled
+   50-70% on entry/claim, kept for that whole visit, roamer
+   leaves when the city reaches its rolled floor),
+   5-10min stays, travel glide, 10min rebirth re-roll,
    HP regen off-screen) and the city host claims + simulates +
    reports them. Offline peer mode: the lobby host (or solo
    player) runs the same rules locally and broadcasts them.
@@ -934,6 +941,29 @@ function miniKaijuIcon(species,colourId,name,cpu){
    the leaderboard. Killing one transfers 20% of its DP; a
    roamer that kills you gains your 20% and grows. */
 const roamerCfg=()=>WORLD_CONFIG.roamers||{};
+/* v1.15.0 randomized empty-city floor: rolled once per roamer
+   per city visit (entry or claim), persisted for that visit
+   (server: roamers.attrs; local: on the roamer row), cleared
+   on depart/death so the next city re-rolls. Range from
+   config roamers.emptyCityFloorMinPct/MaxPct (50/70). */
+function rollEmptyCityFloor(){
+  const cfg=roamerCfg();
+  const lo=cfg.emptyCityFloorMinPct==null?50:cfg.emptyCityFloorMinPct;
+  const hi=Math.max(lo,cfg.emptyCityFloorMaxPct==null?70:cfg.emptyCityFloorMaxPct);
+  const step=cfg.emptyCityFloorStepPct>0?cfg.emptyCityFloorStepPct:.1;
+  return clamp(Math.round(Math.round((lo+Math.random()*(hi-lo))/step)*step*10000)/10000,0,100);
+}
+function ensureRoamerFloor(r){
+  if(!r||r.state!=='city'||!r.citySlug)return null;
+  if(r.emptyCityFloorPct==null||r.floorCitySlug!==r.citySlug){
+    r.emptyCityFloorPct=rollEmptyCityFloor();
+    r.floorCitySlug=r.citySlug;
+  }
+  return r.emptyCityFloorPct;
+}
+function clearRoamerFloor(r){
+  if(r){r.emptyCityFloorPct=null;r.floorCitySlug=null;}
+}
 const isCpuId=id=>typeof id==='string'&&id.indexOf('cpu')===0;
 function normalizeRoamer(r){
   if(!r||!r.id)return null;
@@ -942,7 +972,9 @@ function normalizeRoamer(r){
     level:levelFromDP(r.dp||0),hpPct:r.hpPct==null?100:clamp(r.hpPct,0,100),
     state:r.state||'city',citySlug:r.citySlug||null,fromSlug:r.fromSlug||null,
     toSlug:r.toSlug||null,departAt:r.departAt||null,arriveAt:r.arriveAt||null,
-    stayUntil:r.stayUntil||null,respawnAt:r.respawnAt||null,cpu:true,
+    stayUntil:r.stayUntil||null,respawnAt:r.respawnAt||null,
+    emptyCityFloorPct:r.emptyCityFloorPct==null?null:clamp(r.emptyCityFloorPct,0,100),
+    floorCitySlug:r.floorCitySlug||null,cpu:true,
     location:r.state==='city'?r.citySlug:'world'};
 }
 const aliveRoamers=()=>(KW.roamers||[]).filter(r=>r.state!=='dead');
@@ -987,7 +1019,7 @@ function localPickCity(fromSlug,rows){
     let dLon=Math.abs(ll.lon-from.lon);if(dLon>180)dLon=360-dLon;
     return Math.hypot(ll.lat-from.lat,dLon);};
   eligible.sort((a,b)=>dist(a)-dist(b));
-  return eligible[irnd(0,Math.min(3,eligible.length)-1)];
+  return eligible[irnd(0,Math.min(cfg.nearestCityChoices||3,eligible.length)-1)];
 }
 function localTravelMs(fromSlug,toSlug){
   const cfg=roamerCfg();
@@ -996,7 +1028,7 @@ function localTravelMs(fromSlug,toSlug){
   const a=CITY_LATLON[fromSlug],b=CITY_LATLON[toSlug];
   let dLon=Math.abs(b.lon-a.lon);if(dLon>180)dLon=360-dLon;
   const dist=Math.hypot(b.lat-a.lat,dLon);
-  return Math.round(cfg.travelMinutes*60000*clamp(dist/60,.5,2));
+  return Math.round(cfg.travelMinutes*60000*clamp(dist/(cfg.travelDistanceBaseDeg||60),cfg.travelFactorMin==null?.5:cfg.travelFactorMin,cfg.travelFactorMax==null?2:cfg.travelFactorMax));
 }
 const localStayMs=()=>Math.round((roamerCfg().stayMinMinutes+
   Math.random()*(roamerCfg().stayMaxMinutes-roamerCfg().stayMinMinutes))*60000);
@@ -1034,18 +1066,20 @@ function localRoamerName(rows){
   const pool=(roamerCfg().names||[]).slice();
   for(let i=pool.length-1;i>0;i--){const j=irnd(0,i);[pool[i],pool[j]]=[pool[j],pool[i]];}
   for(const n of pool)if(!taken.has(nameKeyOf(n)))return n;
-  for(let n=2;n<100;n++)for(const name of pool){
-    const cand=(name+' '+n).slice(0,24);
+  const cfg=roamerCfg();
+  for(let n=2;n<=(cfg.nameVariantMaxSuffix||99);n++)for(const name of pool){
+    const cand=(name+' '+n).slice(0,cfg.nameMaxLength||24);
     if(!taken.has(nameKeyOf(cand)))return cand;
   }
   return 'ROAMER '+irnd(10000,99999);
 }
 function localDepart(r,rows,now){
+  clearRoamerFloor(r); /* visit over: next city re-rolls */
   const dest=localPickCity(r.citySlug||r.toSlug,rows);
   r.fromSlug=r.citySlug||r.toSlug||dest;
   r.citySlug=null;r.stayUntil=null;r.claimedBy=null;
   r.state='travel';r.toSlug=dest||r.fromSlug;
-  r.departAt=now;r.arriveAt=now+(dest?localTravelMs(r.fromSlug,dest):60000);
+  r.departAt=now;r.arriveAt=now+(dest?localTravelMs(r.fromSlug,dest):(roamerCfg().noDestinationRetryMinutes||1)*60000);
   r.lastTickAt=now;
 }
 function localRoamerTick(){
@@ -1070,11 +1104,13 @@ function localRoamerTick(){
       name:localRoamerName(rows),
       species:SPECIES_ORDER[irnd(0,SPECIES_ORDER.length-1)]||'godzilla',
       colour:COLOUR_ORDER[irnd(0,COLOUR_ORDER.length-1)]||'grey',
-      dp:localBirthDp(),hpPct:100,hpUpdatedAt:now,
+      dp:localBirthDp(),hpPct:cfg.birthHpPct==null?100:cfg.birthHpPct,hpUpdatedAt:now,
       state:dest?'city':'travel',citySlug:dest,
       fromSlug:dest,toSlug:dest?null:(CITY_KEYS[0]||null),
-      departAt:dest?null:now,arriveAt:dest?null:now+60000,
+      departAt:dest?null:now,arriveAt:dest?null:now+(cfg.noDestinationRetryMinutes||1)*60000,
       stayUntil:dest?now+localStayMs():null,respawnAt:null,bornAt:now,
+      emptyCityFloorPct:dest?rollEmptyCityFloor():null,
+      floorCitySlug:dest||null,
       claimedBy:null,lastTickAt:now,cpu:true};
     if(r)Object.assign(r,born);else rows.push(born);
   }
@@ -1090,6 +1126,7 @@ function localRoamerTick(){
         if(r.toSlug&&CITY_KEYS.includes(r.toSlug)&&cpuThere<cfg.maxPerCity&&
            total<MAX_CITY_PLAYERS&&!cityEnterGate(r.toSlug).blocked){
           r.state='city';r.citySlug=r.toSlug;r.fromSlug=null;r.toSlug=null;
+          ensureRoamerFloor(r); /* roll this visit's floor on entry */
           r.departAt=null;r.arriveAt=null;
           r.stayUntil=(playersIn[r.citySlug]||0)>0?null:now+localStayMs();
         }else localDepart(r,rows,now);
@@ -1097,16 +1134,21 @@ function localRoamerTick(){
       continue;
     }
     /* in a city */
+    ensureRoamerFloor(r); /* roll once for this visit, then keep it */
     const playersHere=playersIn[r.citySlug]||0;
     if(playersHere>0){r.stayUntil=null;r.lastTickAt=now;continue;}
     r.hpPct=clamp(r.hpPct+cfg.hpRegenPctPerMin*elapsedMin,0,100);
     r.hpUpdatedAt=now;
     if(r.stayUntil==null){r.stayUntil=now+localStayMs();r.lastTickAt=now;continue;}
-    /* empty-city damage to the floor, then leave */
+    /* empty-city damage down to THIS visit's rolled floor,
+       then leave. Never raise standing back up to the floor:
+       another roamer (or a player) may already have pushed
+       the city below this roamer's floor. */
+    const floor=ensureRoamerFloor(r);
     const st=KW.cities[r.citySlug]||{recoveryBase:100,emptySince:null,occupantCount:0,attrs:{}};
     let standing=recoveryNow(st,now);
-    if(elapsedMin>0&&cfg.emptyCityDamagePctPerMin>0)
-      standing=Math.max(cfg.emptyCityFloorPct,
+    if(elapsedMin>0&&cfg.emptyCityDamagePctPerMin>0&&standing>floor)
+      standing=Math.max(floor,
         standing-cfg.emptyCityDamagePctPerMin*elapsedMin);
     const cpuHere=rows.filter(x=>x.state==='city'&&x.citySlug===r.citySlug).length;
     const newSt={recoveryBase:Math.round(standing*10)/10,emptySince:null,
@@ -1114,7 +1156,7 @@ function localRoamerTick(){
     KW.cities[r.citySlug]=newSt;saveCityCache(KW.cities);
     Presence.reportCity(r.citySlug,newSt);
     r.lastTickAt=now;
-    if(standing<=cfg.emptyCityFloorPct+.001||now>=r.stayUntil)
+    if(standing<=floor+.001||now>=r.stayUntil)
       localDepart(r,rows,now);
   }
   KW.roamers=rows.map(r=>normalizeRoamer(Object.assign({},r,
@@ -1124,12 +1166,16 @@ function localRoamerTick(){
 function applyLocalRoamerReport(msg){
   if(!localRoamerAuthority()||!KW.localRoamers)return;
   const now=Date.now();
-  for(const rep of msg.reports||[]){
+  for(const rep of (msg.reports||[]).slice(0,roamerCfg().maxReportsPerRequest||8)){
     const r=KW.localRoamers.find(x=>x.id===rep.id);
     if(!r||r.state==='dead')continue;
-    r.dp=Math.max(0,r.dp+Math.trunc(rep.dpDelta||0));
+    const gainCap=roamerCfg().maxDpGainPerReport;
+    let delta=Math.trunc(rep.dpDelta||0);
+    if(gainCap!=null&&delta>gainCap)delta=gainCap;
+    r.dp=Math.max(0,r.dp+delta);
     if(rep.dead){
       r.state='dead';r.hpPct=0;r.citySlug=null;r.claimedBy=null;
+      clearRoamerFloor(r);
       r.respawnAt=now+roamerCfg().respawnMinutes*60000;
     }else{
       if(rep.hpPct!=null)r.hpPct=clamp(rep.hpPct,0,100);
@@ -1199,6 +1245,7 @@ async function claimCityRoamers(session){
     if(localRoamerAuthority()&&KW.localRoamers)
       for(const r of KW.localRoamers)
         if(r.state==='city'&&r.citySlug===session.key){
+          ensureRoamerFloor(r); /* claim rolls if entry did not */
           r.claimedBy=KW.profile.id;r.stayUntil=null;r.lastTickAt=Date.now();
         }
   }
@@ -1270,36 +1317,38 @@ async function reportCityRoamers(session,release){
 
 /* ---- roamer AI: smash buildings, fight players to the death ---- */
 function roamerAI(p,dt){
-  if(!p.ai)p.ai={thinkT:0,atkT:1,targetId:null,tx:p.x,ty:p.y,
-    beamHoldT:0,strafe:1,strafeT:3,wanderT:0};
-  const ai=p.ai,cfg=roamerCfg();
+  const cfg=roamerCfg(),ac=cfg.ai||{};
+  if(!p.ai)p.ai={thinkT:0,atkT:ac.initialAttackDelaySec==null?1:ac.initialAttackDelaySec,
+    targetId:null,tx:p.x,ty:p.y,beamHoldT:0,strafe:1,
+    strafeT:ac.initialStrafeSec==null?3:ac.initialStrafeSec,wanderT:0};
+  const ai=p.ai;
   ai.thinkT-=dt;ai.atkT-=dt;ai.strafeT-=dt;
-  if(ai.strafeT<=0){ai.strafeT=rnd(2,4.5);ai.strafe*=-1;}
+  if(ai.strafeT<=0){ai.strafeT=rnd(ac.strafeMinSec==null?2:ac.strafeMinSec,ac.strafeMaxSec==null?4.5:ac.strafeMaxSec);ai.strafe*=-1;}
   if(ai.thinkT<=0){
-    ai.thinkT=.35;
+    ai.thinkT=ac.thinkIntervalSec==null?.35:ac.thinkIntervalSec;
     /* target: whoever hurt me recently, else nearest player close */
     let target=null,bd=1e12;
     for(const q of CS.players.values()){
       if(q.id===p.id||q.dead||q.isCpu||(q.profile&&q.profile.cpu))continue;
       const d=Math.hypot(q.x-p.x,q.y-p.y);
       const aggro=d<(cfg.aggroRange||1600)||
-        (p.lastAttacker===q.id&&CS.time-(p.lastHurt||-99)<20);
+        (p.lastAttacker===q.id&&CS.time-(p.lastHurt||-99)<(ac.aggroMemorySec==null?20:ac.aggroMemorySec));
       if(aggro&&d<bd){bd=d;target=q;}
     }
     ai.targetId=target?target.id:null;
     if(!target){
       /* smash the city: nearest building, landmarks are tasty */
       let bb=null,bdd=1e12;
-      for(const b of buildingsNear(p.x,p.y,1500)){
+      for(const b of buildingsNear(p.x,p.y,ac.buildingSearchRange==null?1500:ac.buildingSearchRange)){
         if(!b.alive)continue;
-        const d=Math.hypot(b.x-p.x,b.y-p.y)*(b.landmark?.55:1);
+        const d=Math.hypot(b.x-p.x,b.y-p.y)*(b.landmark?(ac.landmarkPreferenceFactor==null?.55:ac.landmarkPreferenceFactor):1);
         if(d<bdd){bdd=d;bb=b;}
       }
       if(bb){ai.tx=bb.x;ai.ty=bb.y;ai.buildingId=bb.id;}
       else{
         ai.buildingId=null;ai.wanderT-=1;
-        if(ai.wanderT<=0){ai.wanderT=8;
-          ai.tx=rnd(500,WORLD.w-500);ai.ty=rnd(450,WORLD.h-450);}
+        if(ai.wanderT<=0){ai.wanderT=ac.wanderIntervalTicks==null?8:ac.wanderIntervalTicks;
+          ai.tx=rnd(ac.wanderMarginX==null?500:ac.wanderMarginX,WORLD.w-(ac.wanderMarginX==null?500:ac.wanderMarginX));ai.ty=rnd(ac.wanderMarginY==null?450:ac.wanderMarginY,WORLD.h-(ac.wanderMarginY==null?450:ac.wanderMarginY));}
       }
     }
   }
@@ -1311,43 +1360,43 @@ function roamerAI(p,dt){
   const dx=dist>1?(tx-p.x)/dist:0,dy=dist>1?(ty-p.y)/dist:0;
   let mx=0,my=0,mag=0;
   const species=p.profile.species;
-  const desired=species==='kong'||species==='gamera'?215:
-    species==='mothra'?430:310;
+  const desired=(ac.desiredRangeBySpecies&&ac.desiredRangeBySpecies[species]!=null)
+    ?ac.desiredRangeBySpecies[species]:(ac.desiredRange==null?310:ac.desiredRange);
   if(ai.beamHoldT>0){
     ai.beamHoldT-=dt;
-    mx=dx;my=dy;mag=.55; /* face the target while charging */
+    mx=dx;my=dy;mag=ac.beamHoldMoveMag==null?.55:ac.beamHoldMoveMag; /* face the target while charging */
   }else if(target&&!target.dead){
-    if(dist>desired+90){mx=dx;my=dy;mag=1;}
-    else if(dist<desired-80){mx=-dx*.7-dy*ai.strafe*.7;my=-dy*.7+dx*ai.strafe*.7;mag=.8;}
-    else{mx=-dy*ai.strafe;my=dx*ai.strafe;mag=.65;}
+    if(dist>desired+(ac.approachBuffer==null?90:ac.approachBuffer)){mx=dx;my=dy;mag=1;}
+    else if(dist<desired-(ac.retreatBuffer==null?80:ac.retreatBuffer)){mx=-dx*.7-dy*ai.strafe*.7;my=-dy*.7+dx*ai.strafe*.7;mag=ac.retreatMoveMag==null?.8:ac.retreatMoveMag;}
+    else{mx=-dy*ai.strafe;my=dx*ai.strafe;mag=ac.strafeMoveMag==null?.65:ac.strafeMoveMag;}
     if(ai.atkT<=0&&p.stunT<=0&&p.liftT<=0){
-      const spRange={godzilla:395,ghidorah:500,mecha:950,gamera:270,
-        mothra:430,kong:720}[species]||420;
-      if(dist<275&&p.cds.hit<=0){hostAction(p.id,{k:'hit'});ai.atkT=rnd(.4,.95);}
-      else if(dist<245&&p.cds.stomp<=0){hostAction(p.id,{k:'stomp'});ai.atkT=rnd(.5,1.1);}
-      else if(dist<spRange&&p.cds.special<=0&&Math.random()<.75){
-        hostAction(p.id,{k:'special'});ai.atkT=rnd(.6,1.2);}
-      else if(dist>320&&dist<980&&p.energy>=28&&!p.charging){
-        ai.beamHoldT=Math.random()<.35?rnd(.1,.25):rnd(.55,1.3);
-        ai.atkT=ai.beamHoldT+rnd(.7,1.6);
-      }else ai.atkT=rnd(.25,.6);
+      const spRange=(ac.specialRangeBySpecies&&ac.specialRangeBySpecies[species]!=null)
+        ?ac.specialRangeBySpecies[species]:(ac.specialRangeFallback==null?420:ac.specialRangeFallback);
+      if(dist<(ac.hitRange==null?275:ac.hitRange)&&p.cds.hit<=0){hostAction(p.id,{k:'hit'});ai.atkT=rnd(ac.hitCooldownMinSec==null?.4:ac.hitCooldownMinSec,ac.hitCooldownMaxSec==null?.95:ac.hitCooldownMaxSec);}
+      else if(dist<(ac.stompRange==null?245:ac.stompRange)&&p.cds.stomp<=0){hostAction(p.id,{k:'stomp'});ai.atkT=rnd(ac.stompCooldownMinSec==null?.5:ac.stompCooldownMinSec,ac.stompCooldownMaxSec==null?1.1:ac.stompCooldownMaxSec);}
+      else if(dist<spRange&&p.cds.special<=0&&Math.random()<(ac.specialChance==null?.75:ac.specialChance)){
+        hostAction(p.id,{k:'special'});ai.atkT=rnd(ac.specialCooldownMinSec==null?.6:ac.specialCooldownMinSec,ac.specialCooldownMaxSec==null?1.2:ac.specialCooldownMaxSec);}
+      else if(dist>(ac.beamMinRange==null?320:ac.beamMinRange)&&dist<(ac.beamMaxRange==null?980:ac.beamMaxRange)&&p.energy>=(ac.beamMinEnergy==null?28:ac.beamMinEnergy)&&!p.charging){
+        ai.beamHoldT=Math.random()<(ac.beamTapChance==null?.35:ac.beamTapChance)?rnd(ac.beamTapHoldMinSec==null?.1:ac.beamTapHoldMinSec,ac.beamTapHoldMaxSec==null?.25:ac.beamTapHoldMaxSec):rnd(ac.beamHoldMinSec==null?.55:ac.beamHoldMinSec,ac.beamHoldMaxSec==null?1.3:ac.beamHoldMaxSec);
+        ai.atkT=ai.beamHoldT+rnd(ac.beamCooldownMinSec==null?.7:ac.beamCooldownMinSec,ac.beamCooldownMaxSec==null?1.6:ac.beamCooldownMaxSec);
+      }else ai.atkT=rnd(ac.idleCooldownMinSec==null?.25:ac.idleCooldownMinSec,ac.idleCooldownMaxSec==null?.6:ac.idleCooldownMaxSec);
     }
   }else{
     /* building / wander mode */
-    if(dist>150){mx=dx;my=dy;mag=1;}
-    else{mx=dx;my=dy;mag=.35;}
+    if(dist>(ac.buildingApproachRange==null?150:ac.buildingApproachRange)){mx=dx;my=dy;mag=1;}
+    else{mx=dx;my=dy;mag=ac.buildingNearMoveMag==null?.35:ac.buildingNearMoveMag;}
     if(ai.atkT<=0&&p.stunT<=0&&p.liftT<=0){
       const b=ai.buildingId!=null?CS.buildings[ai.buildingId]:null;
-      if(b&&b.alive&&dist<speciesDef(species).stompR+70&&p.cds.stomp<=0){
-        hostAction(p.id,{k:'stomp'});ai.atkT=rnd(.5,1);
-      }else if(b&&b.alive&&dist>340&&dist<850&&p.energy>=40&&
-               Math.random()<.4&&!p.charging){
-        ai.beamHoldT=rnd(.15,.8);ai.atkT=ai.beamHoldT+rnd(.8,1.6);
-      }else if(b&&b.alive&&dist<280&&p.cds.hit<=0&&Math.random()<.5){
-        hostAction(p.id,{k:'hit'});ai.atkT=rnd(.5,1);
-      }else if(p.cds.special<=0&&Math.random()<.12){
-        hostAction(p.id,{k:'special'});ai.atkT=rnd(.8,1.6);
-      }else ai.atkT=rnd(.3,.7);
+      if(b&&b.alive&&dist<speciesDef(species).stompR+(ac.buildingStompExtraRange==null?70:ac.buildingStompExtraRange)&&p.cds.stomp<=0){
+        hostAction(p.id,{k:'stomp'});ai.atkT=rnd(ac.buildingStompCooldownMinSec==null?.5:ac.buildingStompCooldownMinSec,ac.buildingStompCooldownMaxSec==null?1:ac.buildingStompCooldownMaxSec);
+      }else if(b&&b.alive&&dist>(ac.buildingBeamMinRange==null?340:ac.buildingBeamMinRange)&&dist<(ac.buildingBeamMaxRange==null?850:ac.buildingBeamMaxRange)&&p.energy>=(ac.buildingBeamMinEnergy==null?40:ac.buildingBeamMinEnergy)&&
+               Math.random()<(ac.buildingBeamChance==null?.4:ac.buildingBeamChance)&&!p.charging){
+        ai.beamHoldT=rnd(ac.buildingBeamHoldMinSec==null?.15:ac.buildingBeamHoldMinSec,ac.buildingBeamHoldMaxSec==null?.8:ac.buildingBeamHoldMaxSec);ai.atkT=ai.beamHoldT+rnd(ac.buildingBeamCooldownMinSec==null?.8:ac.buildingBeamCooldownMinSec,ac.buildingBeamCooldownMaxSec==null?1.6:ac.buildingBeamCooldownMaxSec);
+      }else if(b&&b.alive&&dist<(ac.buildingHitRange==null?280:ac.buildingHitRange)&&p.cds.hit<=0&&Math.random()<(ac.buildingHitChance==null?.5:ac.buildingHitChance)){
+        hostAction(p.id,{k:'hit'});ai.atkT=rnd(ac.buildingHitCooldownMinSec==null?.5:ac.buildingHitCooldownMinSec,ac.buildingHitCooldownMaxSec==null?1:ac.buildingHitCooldownMaxSec);
+      }else if(p.cds.special<=0&&Math.random()<(ac.buildingSpecialChance==null?.12:ac.buildingSpecialChance)){
+        hostAction(p.id,{k:'special'});ai.atkT=rnd(ac.buildingSpecialCooldownMinSec==null?.8:ac.buildingSpecialCooldownMinSec,ac.buildingSpecialCooldownMaxSec==null?1.6:ac.buildingSpecialCooldownMaxSec);
+      }else ai.atkT=rnd(ac.buildingIdleCooldownMinSec==null?.3:ac.buildingIdleCooldownMinSec,ac.buildingIdleCooldownMaxSec==null?.7:ac.buildingIdleCooldownMaxSec);
     }
   }
   const mm=Math.hypot(mx,my);
@@ -1598,7 +1647,7 @@ function buildPins(){
       '<span class="pin-sel-icon"></span>'+
       '<span class="pin-dot"></span>';
     btn.querySelector('.pin-sel-icon').appendChild(cityIconEl(key,'pin-city-icon'));
-    btn.addEventListener('click',ev=>{ev.stopPropagation();selectCity(key,true);});
+    btn.addEventListener('click',ev=>{ev.stopPropagation();if(globePinchSuppressClick())return;selectCity(key,true);});
     btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
     layer.appendChild(btn);
   }
@@ -1711,11 +1760,18 @@ function selectCity(key,face){
 function projectPins(){
   const box=$('map-box');if(!box||!Globe.ready)return{};
   const w=box.clientWidth,h=box.clientHeight,out={};
+  /* v1.15.0 zoom declutter: zoomed out, labels shrink and lose
+     their bars/icons (CSS .zoom-low); zoomed in they grow a
+     little while the pins themselves spread much further apart */
+  box.classList.toggle('zoom-low',Globe.zoom<.92);
+  box.classList.toggle('zoom-high',Globe.zoom>1.55);
+  const zoomScale=clamp(Math.sqrt(Globe.zoom),.84,1.3);
   document.querySelectorAll('.city-pin').forEach(btn=>{
     const key=btn.dataset.city;
     const p=globeProjectPin(key,w,h);
     out[key]=p;
-    if(p.facing<=.06){
+    if(p.facing<=.06||p.x<-80||p.x>w+80||p.y<-110||p.y>h+40){
+      /* round the back, or zoomed/panned out of the box */
       btn.style.opacity='0';btn.style.pointerEvents='none';
       btn.style.visibility='hidden';
       return;
@@ -1723,7 +1779,7 @@ function projectPins(){
     btn.style.visibility='visible';
     btn.style.opacity=String(clamp((p.facing-.06)*3.2,0,1));
     btn.style.pointerEvents=p.facing>.22?'auto':'none';
-    const scale=(.8+.2*clamp(p.facing,0,1))*(key===KW.selectedCity?1.14:1);
+    const scale=(.8+.2*clamp(p.facing,0,1))*(key===KW.selectedCity?1.14:1)*zoomScale;
     btn.style.transform='translate('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+
       'px) translate(-50%,-100%) scale('+scale.toFixed(3)+')';
     btn.style.zIndex=String(10+Math.round(p.facing*20));
@@ -1753,7 +1809,7 @@ function projectRoamers(box,w,h){
       const nm=document.createElement('span');nm.className='roamer-pin-name';
       nm.textContent=travelEmoji(r.species)+' '+r.name;
       btn.appendChild(nm);
-      btn.addEventListener('click',ev=>{ev.stopPropagation();selectCity(r.toSlug,true);});
+      btn.addEventListener('click',ev=>{ev.stopPropagation();if(globePinchSuppressClick())return;selectCity(r.toSlug,true);});
       btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
       layer.appendChild(btn);
     }
@@ -1777,7 +1833,7 @@ function projectRoamers(box,w,h){
     btn.style.opacity=String(clamp((p.facing-.06)*3.2,0,1));
     btn.style.pointerEvents=p.facing>.22?'auto':'none';
     btn.style.transform='translate('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+
-      'px) translate(-50%,-50%)';
+      'px) translate(-50%,-50%) scale('+clamp(Math.sqrt(Globe.zoom),.84,1.25).toFixed(3)+')';
     btn.style.zIndex=String(8+Math.round(p.facing*20));
   });
 }
@@ -4662,39 +4718,112 @@ function bindInput(){
   const dragEnd=e=>{if(e.pointerId===dragId)dragId=null;};
   el.addEventListener('pointerup',dragEnd);
   el.addEventListener('pointercancel',dragEnd);
-  /* drag to spin the globe side to side (yaw + inertia, slight tilt) */
+  /* Globe touch (v1.15.0): one finger drags to spin (yaw +
+     inertia, slight tilt, unchanged), two fingers pinch/spread
+     to zoom in/out around the point between them, mouse wheel
+     zooms on desktop. Pointers are tracked in the capture phase
+     so a pinch can start on a city pin too; a plain tap on a
+     pin still selects it (pin click is only suppressed for a
+     moment after an actual pinch). Idle spin pauses while any
+     finger is down and for a brief pause after (world.js). */
   const mapBox=$('map-box');
-  let globeDrag=null;
+  const globePointers=new Map(); /* pointerId -> {x,y} */
+  let globeDrag=null,globePinch=null;
+  const hideSpinHint=()=>{const hint=$('spin-hint');
+    if(hint)hint.style.opacity='0';};
+  const pinchGeom=()=>{
+    const pts=[...globePointers.values()];
+    if(pts.length<2)return null;
+    const[a,b]=pts;
+    return{dist:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y)),
+      mx:(a.x+b.x)/2,my:(a.y+b.y)/2};
+  };
   mapBox.addEventListener('pointerdown',e=>{
     if(KW.screen!=='world')return;
-    if(e.target.closest('.city-pin'))return;
+    globePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    Globe.idle=0;
+    if(globePointers.size>=2){
+      /* second finger: drag becomes pinch, no spin inertia */
+      const g=pinchGeom();
+      globePinch={dist:g.dist,zoom:Globe.zoom};
+      globeDrag=null;Globe.dragging=false;Globe.pinching=true;
+      Globe.targetYaw=null;Globe.targetPitch=null;Globe.vel=0;
+      for(const id of globePointers.keys())
+        try{mapBox.setPointerCapture(id);}catch(err){}
+      hideSpinHint();initAudio();e.preventDefault();
+      return;
+    }
+    if(e.target.closest&&e.target.closest('.city-pin,.roamer-pin,#btn-net-retry'))
+      return; /* tap target: let its click work */
     globeDrag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};
     Globe.dragging=true;Globe.targetYaw=null;Globe.targetPitch=null;
     Globe.vel=0;Globe.idle=0;
     try{mapBox.setPointerCapture(e.pointerId);}catch(err){}
     initAudio();e.preventDefault();
-  });
+  },true);
   mapBox.addEventListener('pointermove',e=>{
+    if(!globePointers.has(e.pointerId))return;
+    globePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    Globe.idle=0;
+    if(globePinch&&globePointers.size>=2){
+      const g=pinchGeom(),r=mapBox.getBoundingClientRect();
+      /* spread = zoom in, pinch together = zoom out, 1:1 with
+         the finger distance, clamped in globeZoomTo */
+      globeZoomTo(globePinch.zoom*g.dist/globePinch.dist,
+        g.mx-(r.left+r.width/2),g.my-(r.top+r.height/2),
+        r.width,r.height,true);
+      hideSpinHint();e.preventDefault();
+      return;
+    }
     if(!globeDrag||e.pointerId!==globeDrag.id)return;
     const now=performance.now(),dt=Math.max(1,now-globeDrag.t)/1000;
     const dx=e.clientX-globeDrag.x,dy=e.clientY-globeDrag.y;
-    Globe.yaw+=dx*.0052;
-    Globe.pitch=clamp(Globe.pitch+dy*.0032,-.35,.78);
-    Globe.vel=Globe.vel*.55+(dx*.0052/dt)*.45; /* spin inertia on release */
+    /* drag sensitivity eases off as you zoom in, so a zoomed
+       region does not fly away under one swipe */
+    const sens=.0052/Math.sqrt(Globe.zoom);
+    Globe.yaw+=dx*sens;
+    Globe.pitch=clamp(Globe.pitch+dy*.0032/Math.sqrt(Globe.zoom),-.35,.78);
+    Globe.vel=Globe.vel*.55+(dx*sens/dt)*.45; /* spin inertia on release */
     globeDrag.x=e.clientX;globeDrag.y=e.clientY;globeDrag.t=now;
-    Globe.idle=0;
-    const hint=$('spin-hint');if(hint)hint.style.opacity='0';
+    hideSpinHint();
     e.preventDefault();
-  });
-  const globeDragEnd=e=>{
-    if(globeDrag&&e.pointerId===globeDrag.id){
+  },true);
+  const globePointerEnd=e=>{
+    const wasPinching=!!globePinch;
+    globePointers.delete(e.pointerId);
+    if(globePinch&&globePointers.size<2){
+      globePinch=null;Globe.pinching=false;Globe.idle=0;Globe.vel=0;
+      globePinchEndedAt=performance.now();
+      /* one finger left: hand over to drag from where it is,
+         so lifting one finger does not jump the globe */
+      const rest=[...globePointers.entries()][0];
+      if(rest){
+        globeDrag={id:rest[0],x:rest[1].x,y:rest[1].y,t:performance.now()};
+        Globe.dragging=true;
+      }
+    }
+    if(!wasPinching&&globeDrag&&e.pointerId===globeDrag.id){
       globeDrag=null;Globe.dragging=false;Globe.idle=0;
       if(Math.abs(Globe.vel)<.12)Globe.vel=0;
       Globe.vel=clamp(Globe.vel,-3.2,3.2);
     }
+    if(!globePointers.size){Globe.dragging=false;Globe.pinching=false;}
   };
-  mapBox.addEventListener('pointerup',globeDragEnd);
-  mapBox.addEventListener('pointercancel',globeDragEnd);
+  mapBox.addEventListener('pointerup',globePointerEnd,true);
+  mapBox.addEventListener('pointercancel',globePointerEnd,true);
+  /* desktop / trackpad: wheel zooms around the cursor
+     (ctrl+wheel is the trackpad pinch gesture) */
+  mapBox.addEventListener('wheel',e=>{
+    if(KW.screen!=='world')return;
+    e.preventDefault();Globe.idle=0;
+    const r=mapBox.getBoundingClientRect();
+    const step=e.ctrlKey?.01:.0016;
+    const dy=e.deltaMode===1?e.deltaY*33:e.deltaY;
+    globeZoomTo(Globe.targetZoom*Math.exp(-dy*step),
+      e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2),
+      r.width,r.height,false);
+    hideSpinHint();
+  },{passive:false});
   mapBox.addEventListener('contextmenu',e=>e.preventDefault());
   const netRetry=$('btn-net-retry');
   if(netRetry){
@@ -4817,6 +4946,11 @@ function loop(now){
       Globe.pitch=clamp(Globe.pitch+kv.y*dt*1.1,-.35,.78);
       Globe.targetYaw=null;Globe.targetPitch=null;Globe.vel=0;Globe.idle=0;
     }
+    if(keys['+']||keys['=']||keys['-']||keys['_']){ /* +/- zoom */
+      const box=$('map-box');
+      globeZoomTo(Globe.targetZoom*Math.exp(dt*((keys['+']||keys['='])?.9:-.9)),
+        0,0,box?box.clientWidth:0,box?box.clientHeight:0,false);
+    }
     renderWorldGlobe($('map-box'),dt,t);
     projectPins();
     worldTickT-=dt;
@@ -4870,7 +5004,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   get HIT_BUILD_DMG(){return WORLD_CONFIG.combat.hit.buildingDamage;},
   KW_VERSION,
   get MAX_CITY_PLAYERS(){return MAX_CITY_PLAYERS;},
-  Globe,globeFaceCity,cityOccupants,projectPins,selectCity,
+  Globe,globeFaceCity,globeZoomTo,GLOBE_ZOOM_MIN,GLOBE_ZOOM_MAX,GLOBE_IDLE_SPEED,GLOBE_IDLE_DELAY,cityOccupants,projectPins,selectCity,
   continueFromTitle,miniKaijuIcon,refreshPinsAndCities,refreshRoster,hostAddGuest,
   alertCityFull,CITY_LATLON,CITY_SCALE,standbyState,becomeCityHost,guestRejoined,hostRemovePlayer,mergeStandbyState,
   setRosterForTest:r=>{KW.roster=r;refreshRoster();refreshPinsAndCities();},
@@ -4879,7 +5013,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   applyServerWorld,updateNetStatus,ledgerDP,flushProgress,reconcileServerDP,loadDevice,
   get MAX_KAIJU(){return MAX_KAIJU;},
   applyWorldConfig,loadWorldConfig,refreshConfigUI,refreshLiveopsBanner,
-  localRoamerTick,claimCityRoamers,reportCityRoamers,roamerAI,aliveRoamers,cityRoamers,normalizeRoamer,spawnCityRoamer,
+  localRoamerTick,claimCityRoamers,reportCityRoamers,roamerAI,aliveRoamers,cityRoamers,normalizeRoamer,spawnCityRoamer,rollEmptyCityFloor,ensureRoamerFloor,
   onlinePlayerAvgDp,localBirthDp,presenceThenSync,
   speciesDef,cityDef,colourById,getConfig:()=>WORLD_CONFIG,
   getConfigMeta:()=>CONFIG_META,featureEnabled,liveopsBlockReason,

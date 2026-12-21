@@ -1218,3 +1218,16 @@ button.kc-play:active{transform:scale(.92)}
 .player-row.roamer-row .p-name{white-space:normal;overflow:visible;
   text-overflow:clip;overflow-wrap:anywhere;font-size:12.5px;line-height:1.25}
 .player-row.roamer-row .p-loc{white-space:nowrap;text-align:right}
+
+/* ===== v1.15.0 globe pinch zoom + slow idle turn =====
+   Zoomed out (.zoom-low, set in projectPins): non-selected pins
+   drop their recovery bar and occupant icons and roamer names
+   hide, so the whole planet reads cleanly. Zoomed in the pins
+   spread apart on their own and labels grow slightly (JS scale).
+   Pins never let the browser steal a pinch for page zoom. */
+.city-pin,.roamer-pin{touch-action:none}
+.map-box.zoom-low .city-pin:not(.sel) .pin-bar,
+.map-box.zoom-low .city-pin:not(.sel) .pin-icons{display:none}
+.map-box.zoom-low .city-pin .pin-name{padding:1px 5px}
+.map-box.zoom-low .roamer-pin-name{display:none}
+.map-box.zoom-high .city-pin .pin-name{letter-spacing:.02em}

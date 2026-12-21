@@ -1,11 +1,11 @@
-/* Kaiju World v1.11.2 — profile.js: flexible config document, colours,
+/* Kaiju World v1.15.1 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.14.0';
+const KW_VERSION='1.15.1';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -588,14 +588,173 @@ const DEFAULT_WORLD_CONFIG={
   },
   "roamers": {
       "aggroRange": 1600,
+      "ai": {
+        "aggroMemorySec": 20,
+        "approachBuffer": 90,
+        "beamCooldownMaxSec": 1.6,
+        "beamCooldownMinSec": 0.7,
+        "beamHoldMaxSec": 1.3,
+        "beamHoldMinSec": 0.55,
+        "beamHoldMoveMag": 0.55,
+        "beamMaxRange": 980,
+        "beamMinEnergy": 28,
+        "beamMinRange": 320,
+        "beamTapChance": 0.35,
+        "beamTapHoldMaxSec": 0.25,
+        "beamTapHoldMinSec": 0.1,
+        "buildingApproachRange": 150,
+        "buildingBeamChance": 0.4,
+        "buildingBeamCooldownMaxSec": 1.6,
+        "buildingBeamCooldownMinSec": 0.8,
+        "buildingBeamHoldMaxSec": 0.8,
+        "buildingBeamHoldMinSec": 0.15,
+        "buildingBeamMaxRange": 850,
+        "buildingBeamMinEnergy": 40,
+        "buildingBeamMinRange": 340,
+        "buildingHitChance": 0.5,
+        "buildingHitCooldownMaxSec": 1,
+        "buildingHitCooldownMinSec": 0.5,
+        "buildingHitRange": 280,
+        "buildingIdleCooldownMaxSec": 0.7,
+        "buildingIdleCooldownMinSec": 0.3,
+        "buildingNearMoveMag": 0.35,
+        "buildingSearchRange": 1500,
+        "buildingSpecialChance": 0.12,
+        "buildingSpecialCooldownMaxSec": 1.6,
+        "buildingSpecialCooldownMinSec": 0.8,
+        "buildingStompCooldownMaxSec": 1,
+        "buildingStompCooldownMinSec": 0.5,
+        "buildingStompExtraRange": 70,
+        "desiredRange": 310,
+        "desiredRangeBySpecies": {
+          "gamera": 215,
+          "kong": 215,
+          "mothra": 430
+        },
+        "hitCooldownMaxSec": 0.95,
+        "hitCooldownMinSec": 0.4,
+        "hitRange": 275,
+        "idleCooldownMaxSec": 0.6,
+        "idleCooldownMinSec": 0.25,
+        "initialAttackDelaySec": 1,
+        "initialStrafeSec": 3,
+        "landmarkPreferenceFactor": 0.55,
+        "retreatBuffer": 80,
+        "retreatMoveMag": 0.8,
+        "specialChance": 0.75,
+        "specialCooldownMaxSec": 1.2,
+        "specialCooldownMinSec": 0.6,
+        "specialRangeBySpecies": {
+          "gamera": 270,
+          "ghidorah": 500,
+          "godzilla": 395,
+          "kong": 720,
+          "mecha": 950,
+          "mothra": 430
+        },
+        "specialRangeFallback": 420,
+        "stompCooldownMaxSec": 1.1,
+        "stompCooldownMinSec": 0.5,
+        "stompRange": 245,
+        "strafeMaxSec": 4.5,
+        "strafeMinSec": 2,
+        "strafeMoveMag": 0.65,
+        "thinkIntervalSec": 0.35,
+        "wanderIntervalTicks": 8,
+        "wanderMarginX": 500,
+        "wanderMarginY": 450
+      },
+      "birthHpPct": 100,
+      "ai": {
+        "aggroMemorySec": 20,
+        "approachBuffer": 90,
+        "beamCooldownMaxSec": 1.6,
+        "beamCooldownMinSec": 0.7,
+        "beamHoldMaxSec": 1.3,
+        "beamHoldMinSec": 0.55,
+        "beamHoldMoveMag": 0.55,
+        "beamMaxRange": 980,
+        "beamMinEnergy": 28,
+        "beamMinRange": 320,
+        "beamTapChance": 0.35,
+        "beamTapHoldMaxSec": 0.25,
+        "beamTapHoldMinSec": 0.1,
+        "buildingApproachRange": 150,
+        "buildingBeamChance": 0.4,
+        "buildingBeamCooldownMaxSec": 1.6,
+        "buildingBeamCooldownMinSec": 0.8,
+        "buildingBeamHoldMaxSec": 0.8,
+        "buildingBeamHoldMinSec": 0.15,
+        "buildingBeamMaxRange": 850,
+        "buildingBeamMinEnergy": 40,
+        "buildingBeamMinRange": 340,
+        "buildingHitChance": 0.5,
+        "buildingHitCooldownMaxSec": 1,
+        "buildingHitCooldownMinSec": 0.5,
+        "buildingHitRange": 280,
+        "buildingIdleCooldownMaxSec": 0.7,
+        "buildingIdleCooldownMinSec": 0.3,
+        "buildingNearMoveMag": 0.35,
+        "buildingSearchRange": 1500,
+        "buildingSpecialChance": 0.12,
+        "buildingSpecialCooldownMaxSec": 1.6,
+        "buildingSpecialCooldownMinSec": 0.8,
+        "buildingStompCooldownMaxSec": 1,
+        "buildingStompCooldownMinSec": 0.5,
+        "buildingStompExtraRange": 70,
+        "desiredRange": 310,
+        "desiredRangeBySpecies": {
+          "gamera": 215,
+          "kong": 215,
+          "mothra": 430
+        },
+        "hitCooldownMaxSec": 0.95,
+        "hitCooldownMinSec": 0.4,
+        "hitRange": 275,
+        "idleCooldownMaxSec": 0.6,
+        "idleCooldownMinSec": 0.25,
+        "initialAttackDelaySec": 1,
+        "initialStrafeSec": 3,
+        "landmarkPreferenceFactor": 0.55,
+        "retreatBuffer": 80,
+        "retreatMoveMag": 0.8,
+        "specialChance": 0.75,
+        "specialCooldownMaxSec": 1.2,
+        "specialCooldownMinSec": 0.6,
+        "specialRangeBySpecies": {
+          "gamera": 270,
+          "ghidorah": 500,
+          "godzilla": 395,
+          "kong": 720,
+          "mecha": 950,
+          "mothra": 430
+        },
+        "specialRangeFallback": 420,
+        "strafeMaxSec": 4.5,
+        "strafeMinSec": 2,
+        "strafeMoveMag": 0.65,
+        "thinkIntervalSec": 0.35,
+        "wanderIntervalTicks": 8,
+        "wanderMarginX": 500,
+        "wanderMarginY": 450
+      },
+      "birthHpPct": 100,
       "birthDpSpreadPct": 30,
+      "claimFreshSec": 60,
       "count": 7,
       "emptyCityDamagePctPerMin": 1.5,
       "emptyCityFloorPct": 60,
+      "emptyCityFloorMinPct": 50,
+      "emptyCityFloorMaxPct": 70,
+      "emptyCityFloorStepPct": 0.1,
+      "emptyCityFloorStepPct": 0.1,
       "enabled": true,
       "fallbackDp": 1000,
       "hpRegenPctPerMin": 10,
+      "maxDpGainPerReport": 50000,
+      "maxNames": 200,
       "maxPerCity": 2,
+      "maxReportsPerRequest": 8,
       "names": [
           "VOIDZILLA",
           "King Bananas",
@@ -646,9 +805,16 @@ const DEFAULT_WORLD_CONFIG={
           "BARON BUBBLES",
           "Uncle Earthquake"
       ],
+      "nameMaxLength": 24,
+      "nameVariantMaxSuffix": 99,
+      "nearestCityChoices": 3,
+      "noDestinationRetryMinutes": 1,
       "respawnMinutes": 10,
       "stayMaxMinutes": 10,
       "stayMinMinutes": 5,
+      "travelDistanceBaseDeg": 60,
+      "travelFactorMax": 2,
+      "travelFactorMin": 0.5,
       "travelMinutes": 1.5
   },
   "rules": {
@@ -886,6 +1052,8 @@ const DEFAULT_WORLD_CONFIG={
   ],
   "world": {
     "cityRecoveryMinutes": 30,
+    "configCacheSec": 5,
+    "configCacheSec": 5,
     "heartbeatSec": 8,
     "hostHeartbeatSec": 7,
     "hostLeaseSec": 20,
@@ -1095,8 +1263,14 @@ function sanitizeClientConfig(input){
   cfg.world.hostHeartbeatSec=cfgNum(cfg.world.hostHeartbeatSec,7,1,3600);
   cfg.world.progressFlushSec=cfgNum(cfg.world.progressFlushSec,5,1,3600);
   cfg.world.leaderboardSize=cfgInt(cfg.world.leaderboardSize,50,1,500);
+  cfg.world.configCacheSec=cfgNum(cfg.world.configCacheSec,5,0,3600);
+  cfg.world.configCacheSec=cfgNum(cfg.world.configCacheSec,5,0,3600);
   /* v1.9.0 CPU roamers (config section; server document wins,
-     built-in defaults fill gaps for offline peer mode) */
+     built-in defaults fill gaps for offline peer mode).
+     v1.15.1: every roamer behaviour tunable lives here / in
+     the D1 document — count, caps, timers, travel shape,
+     claim/report limits, name pool shape and the in-city AI
+     (roamers.ai) — so tuning is a D1 SQL edit, no code. */
   cfg.roamers=isPlainObject(cfg.roamers)?cfg.roamers:{};
   const rm=cfg.roamers,rmDef=DEFAULT_WORLD_CONFIG.roamers;
   rm.enabled=cfgBool(rm.enabled,true);
@@ -1109,13 +1283,55 @@ function sanitizeClientConfig(input){
   rm.respawnMinutes=cfgNum(rm.respawnMinutes,rmDef.respawnMinutes,0,10080);
   rm.travelMinutes=cfgNum(rm.travelMinutes,rmDef.travelMinutes,.05,1440);
   rm.emptyCityFloorPct=cfgNum(rm.emptyCityFloorPct,rmDef.emptyCityFloorPct,0,100);
+  /* v1.15.0: per-visit randomized floor range (legacy single
+     emptyCityFloorPct above is kept for old configs but the
+     roll below uses min/max; max is clamped to at least min) */
+  rm.emptyCityFloorMinPct=cfgNum(rm.emptyCityFloorMinPct,
+    rmDef.emptyCityFloorMinPct,0,100);
+  rm.emptyCityFloorMaxPct=cfgNum(rm.emptyCityFloorMaxPct,
+    rmDef.emptyCityFloorMaxPct,rm.emptyCityFloorMinPct,100);
   rm.emptyCityDamagePctPerMin=cfgNum(rm.emptyCityDamagePctPerMin,rmDef.emptyCityDamagePctPerMin,0,100);
   rm.hpRegenPctPerMin=cfgNum(rm.hpRegenPctPerMin,rmDef.hpRegenPctPerMin,0,100);
   rm.aggroRange=cfgNum(rm.aggroRange,rmDef.aggroRange,0,100000);
+  rm.birthHpPct=cfgNum(rm.birthHpPct,rmDef.birthHpPct,1,100);
+  rm.claimFreshSec=cfgNum(rm.claimFreshSec,rmDef.claimFreshSec,1,3600);
+  rm.emptyCityFloorStepPct=cfgNum(rm.emptyCityFloorStepPct,
+    rmDef.emptyCityFloorStepPct,.01,100);
+  /* hard safety ceiling stays in code: config may lower the
+     per-report DP gain cap, never raise it past 50000 */
+  rm.maxDpGainPerReport=cfgInt(rm.maxDpGainPerReport,
+    rmDef.maxDpGainPerReport,0,50000);
+  rm.maxNames=cfgInt(rm.maxNames,rmDef.maxNames,1,1000);
+  rm.maxReportsPerRequest=cfgInt(rm.maxReportsPerRequest,
+    rmDef.maxReportsPerRequest,1,32);
+  rm.nameMaxLength=cfgInt(rm.nameMaxLength,rmDef.nameMaxLength,4,64);
+  rm.nameVariantMaxSuffix=cfgInt(rm.nameVariantMaxSuffix,
+    rmDef.nameVariantMaxSuffix,2,9999);
+  rm.nearestCityChoices=cfgInt(rm.nearestCityChoices,
+    rmDef.nearestCityChoices,1,128);
+  rm.noDestinationRetryMinutes=cfgNum(rm.noDestinationRetryMinutes,
+    rmDef.noDestinationRetryMinutes,.01,1440);
+  rm.travelDistanceBaseDeg=cfgNum(rm.travelDistanceBaseDeg,
+    rmDef.travelDistanceBaseDeg,1,360);
+  rm.travelFactorMin=cfgNum(rm.travelFactorMin,rmDef.travelFactorMin,0,100);
+  rm.travelFactorMax=cfgNum(rm.travelFactorMax,rmDef.travelFactorMax,
+    rm.travelFactorMin,100);
+  rm.ai=isPlainObject(rm.ai)?rm.ai:{};
+  for(const k of Object.keys(rmDef.ai)){
+    if(typeof rmDef.ai[k]==='number')
+      rm.ai[k]=cfgNum(rm.ai[k],rmDef.ai[k],0,100000);
+  }
+  for(const section of['desiredRangeBySpecies','specialRangeBySpecies']){
+    rm.ai[section]=isPlainObject(rm.ai[section])?rm.ai[section]:{};
+    for(const k of Object.keys(rmDef.ai[section]))
+      rm.ai[section][k]=cfgNum(rm.ai[section][k],
+        rmDef.ai[section][k],0,100000);
+  }
   rm.names=(Array.isArray(rm.names)?rm.names:[])
     .filter(n=>typeof n==='string'&&n.trim())
-    .map(n=>n.trim().replace(/\s+/g,' ').slice(0,24)).slice(0,200);
-  if(!rm.names.length)rm.names=rmDef.names.slice();
+    .map(n=>n.trim().replace(/\s+/g,' ').slice(0,rm.nameMaxLength))
+    .slice(0,rm.maxNames);
+  if(!rm.names.length)rm.names=rmDef.names.slice(0,rm.maxNames);
   cfg.liveops=isPlainObject(cfg.liveops)?cfg.liveops:{};
   cfg.liveops.announcement=typeof cfg.liveops.announcement==='string'
     ?cfg.liveops.announcement.slice(0,240):'';
