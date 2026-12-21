@@ -33,8 +33,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.11.2':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.11.2':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.13.0':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.13.0':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -431,7 +431,8 @@ function renderKaijuList(){
     /* v1.9.5: the whole card plays this kaiju — icon, text and
        the green ▶ button (it was a dead decorative span before).
        Delete below stops propagation, so it never triggers play. */
-    const playKaiju=()=>{initAudio();enterWorld(k);};
+    const playKaiju=()=>{if(KW.titleTapAt&&performance.now()-KW.titleTapAt<900)return;
+      initAudio();enterWorld(k);};
     main.addEventListener('click',ev=>{ev.stopPropagation();playKaiju();});
     const play=document.createElement('button');
     play.type='button';play.className='kc-play';play.textContent='▶';
@@ -863,14 +864,25 @@ function backToSelection(){
 /* ================= TITLE + WORLD GLOBE  ================= */
 function continueFromTitle(){
   if(KW.screen!=='title')return;
-  initAudio(); /* tap unlocks audio: roar + theme, audible on phone */
+  /* v1.12.0 title-tap fix: the tap that dismisses the poster used
+     to flash the selection screen and land its trailing click on
+     the kaiju card underneath, auto-entering the world map. Stamp
+     the tap and swallow that one click; only a fresh, explicit
+     card/play tap may enter the globe now. */
+  KW.titleTapAt=performance.now();
+  const swallow=e=>{e.stopPropagation();e.preventDefault();
+    document.removeEventListener('click',swallow,true);};
+  document.addEventListener('click',swallow,true);
+  setTimeout(()=>document.removeEventListener('click',swallow,true),900);
+  initAudio(); /* tap unlocks audio (browser rule: no title music) */
   const saved=loadProfile();
   selKaiju=saved?saved.species:'godzilla';
-  try{SFX.roar(selKaiju,.95);}catch(e){}
-  menuBGM();
   $('screen-title').hidden=true;
   $('screen-start').hidden=false;
   KW.screen='start';
+  /* first music = selection theme, with the title sting on top */
+  try{SFX.titleSting();}catch(e){}
+  menuBGM();
   if(loadKaijuList().length)$('create-box').hidden=true;
   syncSelection();
 }
@@ -1485,6 +1497,7 @@ function refreshCooldownPill(){
     /* just hit zero while watching the globe: ready flash */
     cdPillLastSec=-1;cdPillZeroFor=0;
     pill.hidden=false;pill.classList.add('ready');
+    try{SFX.cooldownReady();}catch(e){}
     if(timeEl)timeEl.textContent='READY!';
     if(labelEl)labelEl.textContent='✅ You can enter a city now';
     if(fillEl)fillEl.style.width='100%';
@@ -2604,6 +2617,10 @@ function finishEnterCity(toast){
   WorldAPI.presence(KW.profile.id,CS.key,CS.role==='host'?cityPeerId(CS.key):null);
   if(toast)showToast(toast);
   updateDestroyedHud();
+  try{SFX.enterCity();}catch(e){}
+  menuBGM(); /* v1.12.0: city BGM = your kaiju's theme */
+  if(['mothra','ghidorah'].includes(KW.profile.species))
+    try{startFlyLoop();}catch(e){}
   try{SFX.roar(KW.profile.species,1);}catch(e){}
 }
 function updateHudSub(){
@@ -2959,6 +2976,7 @@ function slashFx(x,y,heading,species,connected){
 function scheduleDeathExit(){
   if(!CS||CS.deadHandled)return;
   CS.deadHandled=true;
+  try{SFX.death();stopFlyLoop();}catch(e){}
   setTimeout(()=>{if(CS)leaveCity(true);},3400);
 }
 /* kaiju can only leave a city from the edge band of the map.
@@ -3015,6 +3033,7 @@ async function leaveCity(fromDeath,opts){
       new Promise(r=>setTimeout(r,1200))]);
   }
   CS=null;
+  try{stopFlyLoop();}catch(e){}
   KW.profile.location='world'; /* v1.9.1: left = on globe, immediately */
   forceOwnPresence();
   await CityLink.leave(state);
@@ -3881,6 +3900,7 @@ function hostSim(dtReal){
       u.fireT-=dt;
       if(u.fireT<=0&&Math.abs(u.x-target.x)<ac.bombRange&&u.dropped<ac.bombsPerPass&&u.stunT<=0){
         u.fireT=ac.fireIntervalSec;u.dropped++;
+        try{SFX.jetBomb();}catch(e){}
         CS.projs.push({kind:'bomb',friendly:false,owner:null,targetId:target.id,
           x:u.x,y:u.y,h:u.alt-18,vx:u.vx*.34,vy:0,vh:-10,dmg:ac.damage*armyStrength(),t:0,
           id:'pr'+(++CS.armySeq)});
@@ -4751,7 +4771,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   buildingsNear,WORLD,EDGE_BAND,KAIJU,CITIES,buildWorldData,citySeed,
   setBeamHeld:v=>{beamHeld=!!v;},
   audioState:()=>({ctx:AC?AC.state:'none',muted,unlocked:audioUnlocked,
-    backgrounded:audioBackgrounded,bgmPlaying:!!bgmTimer,
+    backgrounded:audioBackgrounded,bgmPlaying:!!bgmTimer||!!fileBgm.src,bgmFile:fileBgm.kind,
     masterGain:master?master.gain.value:null}),
   suspendAudioForBackground,resumeAudioFromBackground,setMuted,initAudio,
   get HIT_DMG(){return WORLD_CONFIG.combat.hit.damage;},

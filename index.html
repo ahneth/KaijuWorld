@@ -9,20 +9,20 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.11.2"/>
-<link rel="stylesheet" href="style.css?v=1.11.2"/>
-<link rel="preload" as="image" href="images/title-poster.jpg?v=1.11.2"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.13.0"/>
+<link rel="stylesheet" href="style.css?v=1.13.0"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.13.0"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="images/title-poster.jpg?v=1.11.2" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.13.0" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
   <button id="btn-help-title" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
-  <div class="title-ver">v1.11.2</div>
+  <div class="title-ver">v1.13.0</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -30,7 +30,7 @@
 <section id="screen-start" class="screen" hidden>
   <button id="btn-help-select" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.11.2" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.13.0" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
@@ -62,7 +62,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.11.2</div>
+    <div class="ver">v1.13.0</div>
   </div>
 </section>
 
@@ -438,7 +438,47 @@
       with …) and no longer show HP% — just the species icon,
       🤖 CPU badge, city or travel destination and short DP.
       No Worker change, no SQL.</p>
-      <p class="ver-line">Kaiju World v1.11.2</p>
+            <p><b>🎵 v1.12.0 rendered music + sound effects:</b> the game
+      now plays <b>real rendered audio files</b> from new
+      <b>bgm/</b> and <b>sfx/</b> folders (original compositions,
+      no movie recordings). The title page stays silent until you
+      tap (browser rule) — the tap fires a <b>title sting</b> and
+      the <b>kaiju selection theme</b> is the first music. The
+      globe has its own <b>world theme</b>, and in a city you hear
+      <b>your kaiju's theme</b> (heavy brass Godzilla, dissonant
+      bells Ghidorah, electronic Mecha, heroic choir Gamera,
+      gentle bells Mothra, tribal drums Kong), crossfading
+      seamlessly and ducking under roars. Every kaiju move has
+      its own rendered sound — <b>roar, beam, hit and stomp per
+      species</b> — plus walking, flying, damage, building smash,
+      landmark fall, tank cannon, heli missiles, jet bombs,
+      explosions, death, level-up, UI taps, cooldown-ready chime
+      and a city-entry fanfare. Tracks load lazily per screen and
+      cache after first play; if a file ever fails, the old
+      synthesized sounds cover for it. Mute and background-silence
+      rules are unchanged.</p>
+      <p><b>👆 Title tap fixed (v1.12.0):</b> tapping the title
+      poster used to flash the kaiju selection screen and jump
+      straight into the world map (the tap's click landed on the
+      kaiju card underneath). Now the title tap stays on
+      <b>kaiju selection</b> — only tapping a kaiju card or its
+      ▶ button enters the globe.</p>
+      <p><b>🔥 v1.13.0 intense audio redo:</b> the weak electronic
+      sounds are gone. Selection + Godzilla use the approved heavy
+      march tracks (108 BPM brass/strings/choir/taiko, big dynamics),
+      Godzilla's roar is built from <b>real animal layers</b>
+      (T. rex-style calls, lion, tiger, elephant — CC0/public domain,
+      no film samples), and the same recipe now covers everyone:
+      <b>world globe</b> suspense march, <b>Ghidorah</b> dissonant
+      bells + triple cackle + crackling gravity beam, <b>Mecha</b>
+      industrial metallic march + servo roar + eye beam,
+      <b>Gamera</b> heroic warm march + fireball + shell slam,
+      <b>Mothra</b> ethereal choir/harp over a suspense pulse +
+      chirps + scale cloud + body slam, <b>Kong</b> tribal drums +
+      ape roar with chest beats + chunk throw. Army/world effects
+      loudness-matched. Sources listed in <b>bgm/SOURCES.txt</b>.
+      No Worker change, no SQL.</p>
+      <p class="ver-line">Kaiju World v1.13.0</p>
       
     </div>
     <button id="btn-help-done" class="ghost-btn" type="button">Got it! 🦖</button>
@@ -550,21 +590,21 @@
   <div id="loading-text">Loading…</div>
 </div></div>
 
-<script src="three.min.js?v=1.11.2"></script>
-<script src="peerjs.min.js?v=1.11.2"></script>
-<script src="utils.js?v=1.11.2"></script>
-<script src="data.js?v=1.11.2"></script>
-<script src="profile.js?v=1.11.2"></script>
-<script src="scene-setup.js?v=1.11.2"></script>
-<script src="city.js?v=1.11.2"></script>
-<script src="landmarks.js?v=1.11.2"></script>
-<script src="kaiju.js?v=1.11.2"></script>
-<script src="army.js?v=1.11.2"></script>
-<script src="effects.js?v=1.11.2"></script>
-<script src="audio.js?v=1.11.2"></script>
-<script src="world.js?v=1.11.2"></script>
-<script src="world-config.js?v=1.11.2"></script>
-<script src="net.js?v=1.11.2"></script>
-<script src="app.js?v=1.11.2"></script>
+<script src="three.min.js?v=1.13.0"></script>
+<script src="peerjs.min.js?v=1.13.0"></script>
+<script src="utils.js?v=1.13.0"></script>
+<script src="data.js?v=1.13.0"></script>
+<script src="profile.js?v=1.13.0"></script>
+<script src="scene-setup.js?v=1.13.0"></script>
+<script src="city.js?v=1.13.0"></script>
+<script src="landmarks.js?v=1.13.0"></script>
+<script src="kaiju.js?v=1.13.0"></script>
+<script src="army.js?v=1.13.0"></script>
+<script src="effects.js?v=1.13.0"></script>
+<script src="audio.js?v=1.13.0"></script>
+<script src="world.js?v=1.13.0"></script>
+<script src="world-config.js?v=1.13.0"></script>
+<script src="net.js?v=1.13.0"></script>
+<script src="app.js?v=1.13.0"></script>
 </body>
 </html>

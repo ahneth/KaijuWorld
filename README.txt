@@ -1,3 +1,78 @@
+KAIJU WORLD v1.13.0 — INTENSE AUDIO REDO (APPROVED RECIPE, ALL KAIJU)
+======================================================================
+Upload this package root + images/ + bgm/ + sfx/ to GitHub as usual,
+commit. No worker paste. All three workers stay untouched. No SQL.
+
+The weak electronic v1.12 sounds are replaced:
+1. Selection + Godzilla BGM = approved v3 heavy march tracks
+   (108 BPM brass midrange/strings/choir/taiko, huge dynamics,
+   40s seamless loops). Godzilla roar = approved v5 real animal
+   layers (T. rex-style calls + tiger + lion + elephant, CC0 /
+   public domain, no film sample); beam/hit/stomp/walk/damage =
+   approved v3 set.
+2. Same recipe for the rest, original compositions (film themes
+   only as character reference, no copied melody/audio):
+   - world.mp3: globe suspense march, lighter (38s)
+   - ghidorah: dissonant bells/choir, triple motif; triple-cackle
+     roar (elephant trumpet pitched up x3), crackling gravity beam
+   - mecha: metallic industrial march + anvils; servo-metal roar,
+     eye beam, metal clang hit/stomp
+   - gamera: heroic warm march; deep animal roar, fireball,
+     shell slam
+   - mothra: ethereal choir/harp over suspense pulse; bird-chirp
+     roar, scale-cloud shimmer, wing slap, dive body slam
+   - kong: tribal drums + brass; ape roar with chest beats,
+     building-chunk throw, double fist slam
+   BGM 37-40s seamless loops, loudness matched to the approved
+   selection track. Roar/beam/hit/stomp per species, new wing
+   fly-loop, army/world SFX loudness-matched.
+3. Animal-layer sources + licences: bgm/SOURCES.txt.
+4. Loader unchanged: lazy load, crossfade, ducking under roars,
+   mute + background silence, synth fallback if a file fails.
+   Title tap still stays on kaiju selection (v1.12 fix kept).
+
+RETEST: tap title -> sting + heavy selection march, STAYS on
+selection. Pick each kaiju, enter a city: your kaiju's theme,
+ROAR/BEAM/HIT/STOMP, walk, army fire. Globe = world theme.
+Title/selection version should read v1.13.0.
+
+KAIJU WORLD v1.12.0 — RENDERED BGM/SFX FILES + TITLE TAP FIX
+================================================================
+Upload this package root + images/ + bgm/ + sfx/ to GitHub as usual,
+commit. NEW FOLDERS: bgm/ and sfx/ must be uploaded too (47 mp3
+files, about 3.3MB total). No worker paste. All three workers stay
+untouched. No SQL.
+
+1. RENDERED MUSIC (bgm/ folder, original compositions, no movie
+   recordings): selection.mp3 (first music after the title tap),
+   world.mp3 (globe), and one theme per kaiju — godzilla, ghidorah,
+   mecha, gamera, mothra, kong — played in cities as YOUR kaiju's
+   theme. 30-45 second seamless loops, crossfading between screens,
+   ducking under roars. Title page itself stays silent until the
+   tap (browser autoplay rule); the tap fires sfx/title-sting.mp3
+   and the selection theme starts.
+2. RENDERED SOUND EFFECTS (sfx/ folder): roar/beam/hit/stomp for
+   each of the 6 kaiju (24 files), plus walk, fly-loop (Mothra/
+   Ghidorah hover in city), damage, building-smash, landmark-fall,
+   tank-cannon, heli-missile, jet-bomb, explosion, death, levelup,
+   ui-tap, cooldown-ready, enter-city, title-sting.
+3. Loading: tracks load lazily per screen/species and cache after
+   first play (service worker runtime cache; only title-sting +
+   selection theme are precached). If an audio file ever fails to
+   load, the old synthesized sounds cover for it automatically.
+   Mute buttons and background-silence (v1.9.3) unchanged.
+4. TITLE TAP FIXED: tapping the title poster used to flash the
+   kaiju selection screen and jump straight into the world map
+   (the tap's trailing click landed on the kaiju card underneath).
+   Now the title tap stays on kaiju selection; only tapping a
+   kaiju card / play button enters the globe.
+
+RETEST: tap title -> sting + selection music, STAYS on selection.
+Tap a kaiju -> world theme on globe. Enter a city -> your kaiju's
+theme + entry fanfare + roar. Try BEAM/HIT/STOMP/ROAR per species,
+walk around, let tanks/heli/jets shoot. Mute + switch apps (silence).
+Title/selection version should read v1.12.0.
+
 KAIJU WORLD v1.11.2 — SHORT DP NUMBERS (K / M) + ROAMER NAMES
 ====================================================================
 Upload this package root + images/ to GitHub as usual, commit.

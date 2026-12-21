@@ -1,4 +1,8 @@
-/* Kaiju World v1.11.2 — audio.js: synthesized kaiju roars, SFX + theme BGM */
+/* Kaiju World v1.13.0 — audio.js: rendered BGM/SFX files (bgm/ + sfx/)
+   v1.13.0: intense march redo — approved selection/Godzilla v3 +
+   animal-layer roar v5; same recipe for world + other 5 kaiju.
+   Sources: bgm/SOURCES.txt (CC0/public-domain animal layers).
+   with the synthesized roars/themes kept as instant fallback */
 "use strict";
 /* ============ AUDIO: rich synthesized roars, SFX + theme BGM ============
    No recordings and no 8-bit beeps: every voice is layered WebAudio
@@ -47,6 +51,7 @@ function applyMasterGain(){
 function suspendAudioForBackground(){
   audioBackgrounded=true;
   if(typeof bgmTimer!=='undefined'&&bgmTimer){bgmWasPlaying=true;stopBGM();}
+  if(fileBgm.kind)bgmWasPlaying=true; /* file BGM silenced by ctx suspend + master gain */
   if(!AC)return;
   applyMasterGain(); /* instant silence while suspend() settles */
   if(AC.state==='running'){try{const r=AC.suspend();if(r&&r.catch)r.catch(()=>{});}catch(e){}}
@@ -56,7 +61,7 @@ function resumeAudioFromBackground(){
   if(!AC||!audioUnlocked||muted||!audioPageVisible())return;
   applyMasterGain();
   if(AC.state==='suspended'){try{const r=AC.resume();if(r&&r.catch)r.catch(()=>{});}catch(e){}}
-  if(bgmWasPlaying){bgmWasPlaying=false;startBGM(bgmKind);}
+  if(bgmWasPlaying){bgmWasPlaying=false;menuBGM();}
 }
 function setMuted(m){
   muted=!!m;
@@ -66,7 +71,7 @@ function setMuted(m){
   if(audioBackgrounded||!audioPageVisible()){applyMasterGain();return;}
   audioUnlocked=audioUnlocked||!!AC;
   resumeAudioFromBackground();
-  if(AC&&!bgmTimer)menuBGM();
+  if(AC)menuBGM();
   applyMasterGain();
 }
 if(typeof document!=='undefined'&&document.addEventListener){
@@ -111,6 +116,7 @@ function initAudio(){
   }catch(e){}
   if(AC&&AC.state==='running')audioUnlocked=true;
   applyMasterGain();
+  preloadSfxFiles();
   menuBGM();
 }
 /* Theme music plays from the title tap onwards (audio unlocks on that
@@ -118,8 +124,15 @@ function initAudio(){
    has no #menu element, so just start the theme once audio exists. */
 function menuBGM(){
   if(!AC||audioBackgrounded||!audioPageVisible())return;
-  try{if(typeof selKaiju!=='undefined'&&THEMES[selKaiju])bgmKind=selKaiju;}catch(e){}
-  startBGM(bgmKind);
+  /* v1.12.0: rendered track per screen — selection / world / own kaiju */
+  let kind='selection';
+  try{
+    const scr=(typeof KW!=='undefined'&&KW)?KW.screen:'start';
+    if(scr==='world')kind='world';
+    else if(scr==='city')kind=(KW.profile&&KW.profile.species)||selKaiju||'godzilla';
+    else kind='selection';
+  }catch(e){}
+  playBGM(kind);
 }
 function duckBGM(depth,dur){
   if(!AC||!bgmBus||audioBackgrounded)return;
@@ -775,3 +788,219 @@ function startBGM(kind){
   bgmTimer=setInterval(bgmSchedule,55);
 }
 function stopBGM(){if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;}}
+
+/* ============ v1.12.0 RENDERED AUDIO FILES (bgm/ + sfx/) ============
+   Original tracks/SFX rendered offline (layered synth instruments,
+   no recordings): bgm/selection|world|<species>.mp3 are 30-45s
+   seamless loops; sfx/<species>-roar|beam|hit|stomp.mp3 plus walk,
+   fly-loop, damage, building-smash, landmark-fall, tank-cannon,
+   heli-missile, jet-bomb, explosion, death, levelup, ui-tap,
+   cooldown-ready, enter-city, title-sting.
+   Playback is WebAudio buffer-based: sample-accurate looping (MP3
+   encoder delay trimmed via loopStart), gain crossfades between
+   tracks, ducking through bgmBus, mute/background via master gain
+   + context suspend (v1.9.3 rules unchanged). Files load lazily
+   per screen/species and are cached after first play; any fetch/
+   decode failure falls back to the synthesized themes/roars above.
+   Nothing plays before the title tap unlocks audio; only the
+   title sting + selection track bytes are prefetched (not played)
+   so the first tap sounds instant. */
+const AUDIO_BASE=(()=>{try{const b=document.querySelector('.kw-banner');
+  if(b){const src=b.getAttribute('src')||'';const i=src.lastIndexOf('/');
+    if(i>=0)return src.slice(0,i+1).replace(/images\/$/,'');}}catch(e){}
+  return '';})();
+const BGM_FILES={selection:1,world:1,godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
+const SFX_FILES=['title-sting','walk','fly-loop','damage','building-smash',
+  'landmark-fall','tank-cannon','heli-missile','jet-bomb','explosion',
+  'death','levelup','ui-tap','cooldown-ready','enter-city'];
+for(const sp of['godzilla','ghidorah','mecha','gamera','mothra','kong'])
+  for(const mv of['roar','beam','hit','stomp'])SFX_FILES.push(sp+'-'+mv);
+const audioBufCache={};   /* url -> AudioBuffer */
+const audioRawCache={};   /* url -> Promise<ArrayBuffer> (prefetch) */
+const audioFailed={};     /* url -> true: use synth fallback */
+function fetchAudioRaw(url){
+  if(!audioRawCache[url])
+    audioRawCache[url]=fetch(url).then(r=>{if(!r.ok)throw new Error(r.status);
+      return r.arrayBuffer();});
+  return audioRawCache[url];
+}
+function loadAudioBuffer(url){
+  if(audioBufCache[url])return Promise.resolve(audioBufCache[url]);
+  if(audioFailed[url]||!AC)return Promise.reject(new Error('unavailable'));
+  return fetchAudioRaw(url)
+    .then(ab=>AC.decodeAudioData(ab.slice(0)))
+    .then(buf=>{audioBufCache[url]=buf;return buf;})
+    .catch(e=>{audioFailed[url]=true;delete audioRawCache[url];throw e;});
+}
+/* prefetch bytes only (no playback, no AudioContext) so the title
+   tap can sting + start the selection theme without a network wait */
+try{fetchAudioRaw(AUDIO_BASE+'sfx/title-sting.mp3?v=1.13.0').catch(()=>{});
+    fetchAudioRaw(AUDIO_BASE+'bgm/selection.mp3?v=1.13.0').catch(()=>{});}catch(e){}
+let sfxPreloaded=false;
+function preloadSfxFiles(){
+  if(sfxPreloaded||!AC)return;sfxPreloaded=true;
+  /* stagger in background; ~430KB total, then every SFX is instant */
+  SFX_FILES.forEach((name,i)=>setTimeout(()=>{
+    loadAudioBuffer(AUDIO_BASE+'sfx/'+name+'.mp3?v=1.13.0').catch(()=>{});
+  },i*120));
+}
+const sfxLastPlay={};
+function playFileSfx(name,vol,pan,fallback,delaySec){
+  if(!AC||muted||audioBackgrounded)return false;
+  const url=AUDIO_BASE+'sfx/'+name+'.mp3?v=1.13.0';
+  const now=performance.now();
+  if(sfxLastPlay[name]&&now-sfxLastPlay[name]<55)return true; /* anti-stack */
+  const buf=audioBufCache[url];
+  if(!buf){ /* first use: load for next time, synth covers this one */
+    loadAudioBuffer(url).catch(()=>{});
+    if(fallback){try{fallback();}catch(e){}}
+    return false;
+  }
+  sfxLastPlay[name]=now;
+  try{
+    const src=AC.createBufferSource();src.buffer=buf;
+    const g=AC.createGain();g.gain.value=vol==null?.9:vol;
+    let out=g;
+    if(pan&&AC.createStereoPanner){const pn=AC.createStereoPanner();
+      pn.pan.value=clamp(pan,-.85,.85);g.connect(pn);out=pn;}
+    src.connect(g);out.connect(sfxBus);
+    src.start(AC.currentTime+(delaySec||0));
+  }catch(e){if(fallback)fallback();return false;}
+  return true;
+}
+/* ---- file BGM: crossfading seamless loop through bgmBus ---- */
+const fileBgm={kind:null,src:null,gain:null,pending:null};
+const BGM_FILE_VOL=.5; /* rendered tracks are hot; sit under SFX */
+function stopFileBgm(fadeSec){
+  if(fileBgm.src){const src=fileBgm.src,g=fileBgm.gain;
+    try{const t=AC.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value,t);
+      g.gain.linearRampToValueAtTime(0,t+(fadeSec||.8));
+      src.stop(t+(fadeSec||.8)+.05);}catch(e){}
+    fileBgm.src=null;fileBgm.gain=null;}
+}
+function playBGM(kind){
+  if(!AC||audioBackgrounded||!audioPageVisible())return;
+  preloadSfxFiles();
+  if(!BGM_FILES[kind])kind='selection';
+  if(fileBgm.kind===kind&&fileBgm.src)return;
+  if(fileBgm.pending===kind)return;
+  fileBgm.pending=kind;
+  const url=AUDIO_BASE+'bgm/'+kind+'.mp3?v=1.13.0';
+  loadAudioBuffer(url).then(buf=>{
+    if(fileBgm.pending!==kind)return; /* a newer screen won */
+    fileBgm.pending=null;
+    if(muted||audioBackgrounded)return;
+    stopBGM(); /* synth theme off once the file track runs */
+    stopFileBgm(1.1);
+    const src=AC.createBufferSource();src.buffer=buf;src.loop=true;
+    /* trim MP3 encoder delay/padding for a click-free loop */
+    src.loopStart=.055;src.loopEnd=Math.max(.1,buf.duration-.055);
+    const g=AC.createGain();const t=AC.currentTime;
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(BGM_FILE_VOL,t+1.1);
+    src.connect(g);g.connect(bgmBus);src.start(t,.055);
+    fileBgm.kind=kind;fileBgm.src=src;fileBgm.gain=g;
+    /* warm the next likely track without blocking */
+    if(kind==='selection')fetchAudioRaw(AUDIO_BASE+'bgm/world.mp3?v=1.13.0').catch(()=>{});
+  }).catch(()=>{
+    if(fileBgm.pending===kind)fileBgm.pending=null;
+    /* fallback: synthesized theme (selection/world -> own kaiju) */
+    let synth=kind;
+    if(!THEMES[synth]){try{synth=(typeof selKaiju!=='undefined'&&THEMES[selKaiju])?selKaiju:'godzilla';}catch(e){synth='godzilla';}}
+    stopFileBgm(.4);fileBgm.kind=null;
+    startBGM(synth);
+  });
+}
+/* hover/fly loop for flying species in a city */
+let flyLoopSrc=null,flyLoopGain=null;
+function startFlyLoop(){
+  if(!AC||flyLoopSrc)return;
+  loadAudioBuffer(AUDIO_BASE+'sfx/fly-loop.mp3?v=1.13.0').then(buf=>{
+    if(flyLoopSrc||muted||audioBackgrounded)return;
+    flyLoopSrc=AC.createBufferSource();flyLoopSrc.buffer=buf;flyLoopSrc.loop=true;
+    flyLoopSrc.loopStart=.05;flyLoopSrc.loopEnd=Math.max(.1,buf.duration-.05);
+    flyLoopGain=AC.createGain();flyLoopGain.gain.value=.14;
+    flyLoopSrc.connect(flyLoopGain);flyLoopGain.connect(sfxBus);
+    flyLoopSrc.start(0,.05);
+  }).catch(()=>{});
+}
+function stopFlyLoop(){
+  if(flyLoopSrc){try{flyLoopSrc.stop();}catch(e){}flyLoopSrc=null;flyLoopGain=null;}
+}
+/* ---- route SFX through rendered files, synth as fallback ---- */
+(function(){
+  const orig={};for(const k of['roar','blast','melee','stomp','slam','boom',
+    'crumble','hurt','shoot','missile','level','tick','pop','fireball'])
+    orig[k]=SFX[k];
+  const mySpecies=()=>{try{return (typeof KW!=='undefined'&&KW.profile&&KW.profile.species)||
+    (typeof selKaiju!=='undefined'?selKaiju:'godzilla');}catch(e){return 'godzilla';}};
+  SFX.roar=function(kind,vol,opts){
+    if(kind===true)kind='godzilla';else if(!kind||kind===false)kind='ghidorah';
+    opts=opts||{};const dist=Math.max(0,opts.dist||0);
+    const att=1/(1+dist/620);
+    duckBGM(.22,2.4);
+    playFileSfx(kind+'-roar',(vol==null?1:vol)*att,opts.pan||0,
+      ()=>orig.roar(kind,vol,opts));
+  };
+  SFX.blast=function(kind,pow){
+    duckBGM(.45,.7+(pow||0)*.6);
+    playFileSfx(kind+'-beam',.75+(pow||0)*.45,0,()=>orig.blast(kind,pow));
+  };
+  SFX.fireball=function(big){
+    duckBGM(.5,.8);
+    playFileSfx('gamera-beam',big?1.05:.9,0,()=>orig.fireball(big));
+  };
+  SFX.melee=function(kind,connected){
+    orig.melee(kind,false); /* swing whoosh (synth tick) */
+    if(connected)playFileSfx(kind+'-hit',.95,0,()=>orig.melee(kind,true),.1);
+  };
+  SFX.stomp=function(power){
+    const p=power==null?.5:power;
+    if(p>=.68)playFileSfx(mySpecies()+'-stomp',Math.min(1.15,p),0,()=>orig.stomp(power));
+    else playFileSfx('walk',.35+p*.7,0,()=>orig.stomp(power));
+  };
+  SFX.slam=function(){
+    duckBGM(.4,1);
+    playFileSfx(mySpecies()+'-stomp',1.15,0,()=>orig.slam());
+  };
+  SFX.boom=function(big){
+    duckBGM(.45,big?1.1:.7);
+    playFileSfx(big?'landmark-fall':'explosion',big?1.1:.95,0,()=>orig.boom(big));
+  };
+  SFX.crumble=function(){
+    playFileSfx('building-smash',.85,0,()=>orig.crumble());
+  };
+  SFX.hurt=function(kind){
+    playFileSfx('damage',.8,0,()=>orig.hurt(kind));
+  };
+  SFX.shoot=function(){
+    playFileSfx('tank-cannon',.55,0,()=>orig.shoot());
+  };
+  SFX.missile=function(){
+    playFileSfx('heli-missile',.6,0,()=>orig.missile());
+  };
+  SFX.level=function(){
+    playFileSfx('levelup',.9,0,()=>orig.level());
+  };
+  SFX.tick=function(){playFileSfx('ui-tap',.5,0,()=>orig.tick());};
+  SFX.pop=function(){playFileSfx('ui-tap',.65,0,()=>orig.pop());};
+  SFX.titleSting=function(){
+    duckBGM(.35,1.6);
+    playFileSfx('title-sting',1,0,()=>{try{orig.roar(mySpecies(),.95);}catch(e){}});
+  };
+  SFX.cooldownReady=function(){
+    playFileSfx('cooldown-ready',.85,0,()=>orig.level());
+  };
+  SFX.enterCity=function(){
+    playFileSfx('enter-city',.9,0,()=>orig.level());
+  };
+  SFX.death=function(){
+    duckBGM(.3,2.2);
+    playFileSfx('death',1,0,()=>{try{orig.roar(mySpecies(),.5);}catch(e){}});
+  };
+  SFX.jetBomb=function(){
+    playFileSfx('jet-bomb',.8,0,()=>orig.boom(false));
+  };
+})();
