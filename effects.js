@@ -302,7 +302,10 @@ function clearStompFx(){
 }
 /* One shared stomp impact for gameplay, cinematic, startup and remote
    multiplayer stomps. Shake and sound scale with distance from the
-   local kaiju; Gamera's belly-flop is the biggest. */
+   local kaiju (v1.14.0 distance mixing; the old code read Rampage's
+   G.kaiju, which never exists here, so every stomp was full volume
+   and the shake never fired); Gamera's belly-flop is the biggest.
+   The stomping kaiju's OWN species sound plays, not yours. */
 function stompImpact(a,scale){
   if(!a)return;
   const cfg=speciesDef(a.kind);
@@ -321,7 +324,8 @@ function stompImpact(a,scale){
         rnd(.5,.95),i%2?'#f8bbd0':'#ffffff',-60,true);
     }
     dust(a.x,a.y,34,true,12);
-    try{SFX.slam();SFX.stomp(.9);}catch(e){}
+    shakeNear(a.x,a.y,12*(scale||1));
+    try{SFX.slam('mothra',{x:a.x,y:a.y});}catch(e){}
     return;
   }
   const big=a.kind==='gamera',s=scale||1;
@@ -347,11 +351,10 @@ function stompImpact(a,scale){
   }
   spawnDebris(a.x,a.y,big?30:22,s);
   fireP(a.x,22,a.y,big?14:9);
-  const d=(G&&G.kaiju)?Math.hypot(a.x-G.kaiju.x,a.y-G.kaiju.y):0;
-  const vol=clamp(1-d/1500,.14,1);
-  if(G)shakeNear(a.x,a.y,(big?20:16)*s);
-  SFX.stomp((big?1.28:1.05)*s*vol);
-  if(vol>.34)setTimeout(()=>SFX.crumble(),95);
+  shakeNear(a.x,a.y,(big?20:16)*s);
+  try{SFX.stomp((big?1.28:1.05)*s,a.kind,{x:a.x,y:a.y});}catch(e){}
+  if(spatialMix({x:a.x,y:a.y},'medium').gain>.34)
+    setTimeout(()=>{try{SFX.crumble({x:a.x,y:a.y});}catch(e){}},95);
 }
 /* projectile meshes */
 function buildProjectileMesh(p){

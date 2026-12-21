@@ -1,4 +1,5 @@
-/* Kaiju World v1.11.2 — app.js: title poster, globe, city game
+/* Kaiju World v1.14.0 — app.js: title poster, globe, city game
+   (v1.14.0 distance mixing: opponent/world SFX mixed by distance)
    (host-authoritative + shadow host hot standby, CPU roamers) */
 "use strict";
 const $=id=>document.getElementById(id);
@@ -33,8 +34,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.13.1':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.13.1':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.14.0':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.14.0':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -2619,8 +2620,7 @@ function finishEnterCity(toast){
   updateDestroyedHud();
   try{SFX.enterCity();}catch(e){}
   menuBGM(); /* v1.12.0: city BGM = your kaiju's theme */
-  if(['mothra','ghidorah'].includes(KW.profile.species))
-    try{startFlyLoop();}catch(e){}
+  /* fly loops (own + opponents) start from updateCityAudio */
   try{SFX.roar(KW.profile.species,1);}catch(e){}
 }
 function updateHudSub(){
@@ -2886,6 +2886,8 @@ function guestSnapshot(msg){
       CS.players.set(p.id,p);ensurePlayerModel(p);
       if(p.id===KW.profile.id)CS.me=p;
     }
+    if(p.id===KW.profile.id&&CS._snapSeen&&!sp.dead&&sp.hp<p.hp-1)
+      try{SFX.hurt(p.profile.species);}catch(e){} /* own damage, guest side */
     p.tx=sp.x;p.ty=sp.y;p.heading=sp.h;p.hp=sp.hp;p.maxhp=sp.mhp;
     p.energy=sp.en;p.moving=sp.mov;p.walk=sp.walk;p.dead=sp.dead;p.deadT=sp.deadT||0;
     p.charge=sp.charge||0;p.spinT=sp.spin||0;p.roarT=sp.roar||0;p.liftH=sp.lift||0;
@@ -2918,6 +2920,7 @@ function guestSnapshot(msg){
     if(b&&b.alive&&Math.abs(b.hp-msg.bHp[id])>1){b.hp=msg.bHp[id];b.shakeT=.25;}
   }
   for(const ev of msg.events||[])playFxEvent(ev);
+  CS._snapSeen=true;
   refreshHudPlayers();updateHudSub();
 }
 function guestEvent(msg){
@@ -2936,23 +2939,43 @@ function guestEvent(msg){
 }
 function playFxEvent(ev){
   if(!CS)return;
+  const mine=KW.profile.id,pos={x:ev.x,y:ev.y,own:ev.id===mine};
   if(ev.k==='boom'){explodeAt(ev.x,ev.h||60,ev.y,ev.big?1.5:.9);
-    try{SFX.boom(ev.big);}catch(e){}shakeNear(ev.x,ev.y,ev.big?9:5);}
+    try{if(ev.slam)SFX.slam(ev.slamSpecies||null,pos);
+      SFX.boom(ev.big,pos);}catch(e){}
+    shakeNear(ev.x,ev.y,ev.big?9:5);}
   else if(ev.k==='stomp'){
-    if(!(ev.id===KW.profile.id&&ev.species==='mothra')) /* own slam FX predicted */
+    /* own stomp was predicted locally (impact + sound + shake) */
+    if(ev.id!==mine)
       stompImpact({x:ev.x,y:ev.y,kind:ev.species},ev.species==='gamera'?1.28:1);
-    try{SFX.stomp(ev.big?1:.7);}catch(e){}}
+  }
   else if(ev.k==='hit'){
-    if(ev.id!==KW.profile.id){ /* own swing already played locally */
+    if(ev.id!==mine){ /* own swing already played locally */
       slashFx(ev.x,ev.y,ev.h,ev.species,ev.connected);
-      try{SFX.melee(ev.species,ev.connected);}catch(e){}
+      try{SFX.melee(ev.species,ev.connected,pos);}catch(e){}
       if(ev.connected)shakeNear(ev.x,ev.y,5);
     }
   }
   else if(ev.k==='floater'){floater(ev.x,240,ev.y,ev.txt,ev.col||'#ffd23f',24);}
-  else if(ev.k==='roar'){try{SFX.roar(ev.species,.9);}catch(e){}
+  else if(ev.k==='roar'){
+    /* own death cry is covered by the death sound; opponent
+       roars mix by distance, own special roars stay full */
+    if(!(ev.death&&ev.id===mine)){
+      try{SFX.roar(ev.species,.9,pos);
+        if(ev.special==='antigrav')SFX.antigrav(pos,true);
+        else if(ev.special==='jetspin')SFX.jetSpin(pos);}catch(e){}
+    }
     spawnRing(ev.x,90,ev.y,420,'#ffffff',true);}
-  else if(ev.k==='beamSfx'){try{SFX.blast(ev.species,ev.pow||0);}catch(e){}}
+  else if(ev.k==='beamSfx'){
+    try{SFX.blast(ev.species,ev.pow||0,ev.x!=null?pos:null);}catch(e){}}
+  else if(ev.k==='armySfx'){ /* tank/heli/jet weapons, mixed by position */
+    try{
+      if(ev.s==='shoot')SFX.shoot(pos);
+      else if(ev.s==='missile')SFX.missile(pos);
+      else if(ev.s==='jetBomb')SFX.jetBomb(pos);
+      else if(ev.s==='jet')SFX.jet(pos);
+    }catch(e){}
+  }
   else if(ev.k==='toast'){showToast(ev.txt);}
   else if(ev.k==='dust'){dust(ev.x,ev.y,10,true,30);}
 }
@@ -2976,7 +2999,7 @@ function slashFx(x,y,heading,species,connected){
 function scheduleDeathExit(){
   if(!CS||CS.deadHandled)return;
   CS.deadHandled=true;
-  try{SFX.death();stopFlyLoop();}catch(e){}
+  try{SFX.death();}catch(e){} /* own fly loop stops via updateCityAudio (dead) */
   setTimeout(()=>{if(CS)leaveCity(true);},3400);
 }
 /* kaiju can only leave a city from the edge band of the map.
@@ -3033,7 +3056,7 @@ async function leaveCity(fromDeath,opts){
       new Promise(r=>setTimeout(r,1200))]);
   }
   CS=null;
-  try{stopFlyLoop();}catch(e){}
+  try{stopAllFlyLoops();}catch(e){}
   KW.profile.location='world'; /* v1.9.1: left = on globe, immediately */
   forceOwnPresence();
   await CityLink.leave(state);
@@ -3065,6 +3088,7 @@ function damageBuilding(b,dmg,attackerId){
   if(b.hp>0)return;
   b.alive=false;b.hp=0;collapseBuildingVisual(b);
   CS.events.push({k:'boom',x:b.x,y:b.y,h:Math.min(160,b.h*.6),big:!!b.landmark});
+  try{SFX.boom(!!b.landmark,{x:b.x,y:b.y});}catch(e){}
   const attacker=attackerId?CS.players.get(attackerId):null;
   if(attacker&&!attacker.dead){
     const dp=b.dpAward!=null?b.dpAward:(b.landmark?WORLD_CONFIG.progression.dpAwards.landmark:clamp(8+Math.round(b.h/10),8,34));
@@ -3078,6 +3102,7 @@ function damageArmy(u,dmg,attackerId){
   u.hp-=dmg;
   if(u.hp>0)return;
   CS.events.push({k:'boom',x:u.x,y:u.y,h:u.alt||40,big:u.kind==='jet'});
+  try{SFX.boom(u.kind==='jet',{x:u.x,y:u.y});}catch(e){}
   const attacker=attackerId?CS.players.get(attackerId):null;
   if(attacker&&!attacker.dead){
     const dp=WORLD_CONFIG.progression.dpAwards[u.kind]||WORLD_CONFIG.progression.dpAwards.tank;
@@ -3108,7 +3133,7 @@ function killPlayer(victim,attackerId){
   const loss=deathLoss(victim.dpLive);
   victim.dpLive-=loss;
   ledgerDP(victim.id,-loss);
-  CS.events.push({k:'roar',x:victim.x,y:victim.y,species:victim.profile.species});
+  CS.events.push({k:'roar',id:victim.id,death:true,x:victim.x,y:victim.y,species:victim.profile.species});
   CS.events.push({k:'toast',txt:'💀 '+(victim.isCpu?'🤖 ':'')+victim.profile.name+' was killed'+
     (killer?' by '+(killer.isCpu?'🤖 ':'')+killer.profile.name:' by the army')+'! (-'+fmtDP(loss)+' DP)'});
   if(victim.id===KW.profile.id){
@@ -3217,7 +3242,7 @@ function hostHit(p,id){
   CS.events.push({k:'hit',id,x:p.x,y:p.y,h:+p.heading.toFixed(3),
     species:p.profile.species,connected});
   slashFx(p.x,p.y,p.heading,p.profile.species,connected);
-  try{SFX.melee(p.profile.species,connected);}catch(e){}
+  try{SFX.melee(p.profile.species,connected,{x:p.x,y:p.y,own:id===KW.profile.id});}catch(e){}
   if(connected){
     shakeNear(p.x,p.y,5);
     if(id===KW.profile.id)CS.hitStop=.055; /* tiny hit-stop on connect */
@@ -3233,7 +3258,7 @@ function startCharge(p){
     return false;
   }
   p.charging=true;p.chargeT=0;p.chargeStartEn=p.energy;p.chargeTierShown=1;p.chargeSndT=0;
-  try{SFX.beamStart(p.profile.species);}catch(e){}
+  /* charge-start sound: updateCityAudio, so guests hear it mixed too */
   return true;
 }
 function cancelCharge(p,interrupted){
@@ -3255,8 +3280,8 @@ function releaseCharge(p,id){
   p.enDelay=WORLD_CONFIG.combat.beam.energyDelaySec;
   const cfg=speciesDef(p.profile.species),dmgMul=atkMulFor(p);
   const fx=Math.sin(p.heading),fy=Math.cos(p.heading);
-  CS.events.push({k:'beamSfx',species:p.profile.species,pow});
-  try{SFX.blast(p.profile.species,pow);}catch(e){}
+  CS.events.push({k:'beamSfx',id,species:p.profile.species,pow,x:p.x,y:p.y});
+  try{SFX.blast(p.profile.species,pow,{x:p.x,y:p.y,own:id===KW.profile.id});}catch(e){}
   shakeNear(p.x,p.y,3+pow*11);
   const th=WORLD_CONFIG.combat.beam.tierThresholds;
   if(pow>=th[1])floater(p.x,350,p.y,pow>=th[2]?'🌟 FULL BLAST!':'⚡ Lv3 BLAST!',cfg.color,30);
@@ -3374,7 +3399,6 @@ function applyStompDamage(p,id){
     big:p.profile.species==='gamera'||p.profile.species==='kong'||p.profile.species==='mothra'});
   stompImpact({x:p.x,y:p.y,kind:p.profile.species},
     p.profile.species==='gamera'?1.28:1);
-  shakeNear(p.x,p.y,p.profile.species==='mothra'?12:9);
     for(const b of buildingsNear(p.x,p.y,cfg.stompR+70))
       if(b.alive&&dist2(b.x,b.y,p.x,p.y)<Math.pow(cfg.stompR+b.w*.4,2))
         damageBuilding(b,cfg.stompDmg*dmgMul,id);
@@ -3420,8 +3444,8 @@ function hostAction(id,action){
   }else if(action.k==='special'&&p.cds.special<=0&&p.spinT<=0&&!p.charging){
     if(p.profile.species==='godzilla'){
       p.cds.special=cfg.specialCd;p.roarT=.8;
-      CS.events.push({k:'roar',x:p.x,y:p.y,species:'godzilla'});
-      try{SFX.roar('godzilla',1);}catch(e){}
+      CS.events.push({k:'roar',id,x:p.x,y:p.y,species:'godzilla'});
+      try{SFX.roar('godzilla',1,{x:p.x,y:p.y,own:id===KW.profile.id});}catch(e){}
       shakeNear(p.x,p.y,11);
       spawnRing(p.x,120,p.y,365,'#7fc4ff',true,0);
       spawnRing(p.x,4,p.y,435,'#ffffff',false,.13);
@@ -3456,8 +3480,9 @@ function hostAction(id,action){
         return;
       }
       p.cds.special=cfg.specialCd;p.roarT=.95;
-      CS.events.push({k:'roar',x:p.x,y:p.y,species:'ghidorah'});
-      try{SFX.antigrav();}catch(e){}
+      CS.events.push({k:'roar',id,special:'antigrav',x:p.x,y:p.y,species:'ghidorah'});
+      try{SFX.roar('ghidorah',.95,{x:p.x,y:p.y,own:id===KW.profile.id});
+        SFX.antigrav({x:p.x,y:p.y,own:id===KW.profile.id},true);}catch(e){}
       shakeNear(p.x,p.y,8);
       spawnRing(p.x,150,p.y,liftR,'#ffd54f',true);
       spawnRing(p.x,4,p.y,liftR,'#c88cff',false);
@@ -3468,7 +3493,7 @@ function hostAction(id,action){
         floater(kaijuVictim.x,360,kaijuVictim.y,'🌀 LIFTED!','#7fdcff',28);}
     }else if(p.profile.species==='mecha'){
       p.cds.special=cfg.specialCd;p.roarT=.6;
-      try{SFX.roar('mecha',.85);}catch(e){}
+      try{SFX.roar('mecha',.85,{x:p.x,y:p.y,own:id===KW.profile.id});}catch(e){}
       shakeNear(p.x,p.y,6);
       floater(p.x,320,p.y,'MISSILE BARRAGE! 🚀','#dfe9ef',30);
       const fx=Math.sin(p.heading),fy=Math.cos(p.heading),px=-fy,py=fx;
@@ -3488,20 +3513,21 @@ function hostAction(id,action){
           targetArmyId:(!kaijuT.length&&armyT.length)?armyT[i%armyT.length].id:null,
           targetBId:(!kaijuT.length&&!armyT.length&&bT.length)?bT[i%bT.length].id:null});
       }
-      CS.events.push({k:'beamSfx',species:'mecha',pow:.4});
+      CS.events.push({k:'beamSfx',id,species:'mecha',pow:.4,x:p.x,y:p.y});
     }else if(p.profile.species==='gamera'){
       p.cds.special=cfg.specialCd;p.spinT=sp.durationSec||3;p.jetHitCd=0;
       cancelCharge(p,false);
-      CS.events.push({k:'roar',x:p.x,y:p.y,species:'gamera'});
-      try{SFX.roar('gamera',.9);SFX.jetSpin();}catch(e){}
+      CS.events.push({k:'roar',id,special:'jetspin',x:p.x,y:p.y,species:'gamera'});
+      try{SFX.roar('gamera',.9,{x:p.x,y:p.y,own:id===KW.profile.id});
+        SFX.jetSpin({x:p.x,y:p.y,own:id===KW.profile.id});}catch(e){}
       shakeNear(p.x,p.y,9);
       floater(p.x,340,p.y,'🌀 JET SPIN!','#ffb74d',32);
       spawnRing(p.x,4,p.y,240,'#ff8a3c',false);
     }else if(p.profile.species==='mothra'){
       /* CHIRP: silk song — stuns army, slows + stings rival kaiju */
       p.cds.special=cfg.specialCd;p.roarT=.85;
-      CS.events.push({k:'roar',x:p.x,y:p.y,species:'mothra'});
-      try{SFX.roar('mothra',.95);}catch(e){}
+      CS.events.push({k:'roar',id,x:p.x,y:p.y,species:'mothra'});
+      try{SFX.roar('mothra',.95,{x:p.x,y:p.y,own:id===KW.profile.id});}catch(e){}
       shakeNear(p.x,p.y,5);
       spawnRing(p.x,150,p.y,sp.armyRadius||420,'#f8bbd0',true,0);
       spawnRing(p.x,4,p.y,(sp.kaijuRadius||430)*1.1,'#ce93d8',false,.12);
@@ -3526,8 +3552,8 @@ function hostAction(id,action){
       /* CHEST BEAT: attack buff + street-shaking display */
       p.cds.special=cfg.specialCd;p.roarT=1;
       p.buffT=sp.atkBuffSec||6;p.buffMul=sp.atkBuffMul||1.25;
-      CS.events.push({k:'roar',x:p.x,y:p.y,species:'kong'});
-      try{SFX.roar('kong',1);}catch(e){}
+      CS.events.push({k:'roar',id,x:p.x,y:p.y,species:'kong'});
+      try{SFX.roar('kong',1,{x:p.x,y:p.y,own:id===KW.profile.id});}catch(e){}
       shakeNear(p.x,p.y,13);
       /* no red rings (v1.6.1) — just the soft pulsing glow on his body */
       floater(p.x,340,p.y,'💪 CHEST BEAT! ATK + SPEED UP!','#ff5252',30);
@@ -3548,8 +3574,8 @@ function hostAction(id,action){
     }else{
       /* config-only species special: a clean shockwave */
       p.cds.special=cfg.specialCd;p.roarT=.8;
-      CS.events.push({k:'roar',x:p.x,y:p.y,species:p.profile.species});
-      try{SFX.roar(p.profile.species,1);}catch(e){}
+      CS.events.push({k:'roar',id,x:p.x,y:p.y,species:p.profile.species});
+      try{SFX.roar(p.profile.species,1,{x:p.x,y:p.y,own:id===KW.profile.id});}catch(e){}
       shakeNear(p.x,p.y,10);
       const radius=sp.radius||380;
       spawnRing(p.x,120,p.y,radius,cfg.color,true,0);
@@ -3619,7 +3645,8 @@ function spawnJet(tgt){
   const u=spawnArmyUnit('jet',fromLeft?tgt.x-980:tgt.x+980,y);
   const jetSpeed=armyCfg('jet').speed||580;
   u.vx=fromLeft?jetSpeed:-jetSpeed;u.dirX=fromLeft?1:-1;u.dirY=0;u.fireT=armyCfg('jet').fireIntervalSec;u.dropped=0;
-  try{SFX.jet();}catch(e){}
+  try{SFX.jet({x:u.x,y:u.y});}catch(e){}
+  if(CS&&CS.role==='host')CS.events.push({k:'armySfx',s:'jet',x:u.x,y:u.y});
   if(tgt.id===KW.profile.id)floater(tgt.x,330,tgt.y,'✈️ Jet incoming!','#ff8a80',20);
 }
 /* camera-relative move vector, exactly as Rampage update.js */
@@ -3667,11 +3694,12 @@ function hostSim(dtReal){
       p.moving=false;cancelCharge(p,false);
       if(p.liftT<=0){
         p.liftH=0;p.stunT=Math.max(p.stunT,1);
-        CS.events.push({k:'boom',x:p.x,y:p.y,h:50,big:true});
+        CS.events.push({k:'boom',x:p.x,y:p.y,h:50,big:true,slam:true,slamSpecies:p.profile.species});
         explodeAt(p.x,50,p.y,1.45);dust(p.x,p.y,30,true,14);
         spawnRing(p.x,4,p.y,280,'#38bfff',false);
         shakeNear(p.x,p.y,16);
-        try{SFX.slam();SFX.boom(false);}catch(e){}
+        try{SFX.slam(p.profile.species,{x:p.x,y:p.y});
+          SFX.boom(false,{x:p.x,y:p.y});}catch(e){}
         floater(p.x,320,p.y,'SMASH! 💥','#7fdcff',30);
         const liftSp=cfgN('species.'+(p.liftBySpecies||'ghidorah')+'.special.buildingDamage',75,0,100000);
         for(const b of buildingsNear(p.x,p.y,215))
@@ -3716,8 +3744,7 @@ function hostSim(dtReal){
       p.stepT-=dt;
       if(p.stepT<=0){
         p.stepT=.42;
-        if(p.spinT<=0&&Math.hypot(p.x-CS.me.x,p.y-CS.me.y)<760)
-          try{SFX.stomp(.5);}catch(e){}
+        /* footstep sound: updateCityAudio, distance-mixed, both roles */
         dust(p.x,p.y,3,false,8);
         if(p.id===KW.profile.id)addShake(p.spinT>0?.7:1.6);
       }
@@ -3730,7 +3757,8 @@ function hostSim(dtReal){
         if(Math.abs(b.x-p.x)<b.w*.55+38&&Math.abs(b.y-p.y)<b.d*.6+34&&b.crushCd<=0){
           b.crushCd=WORLD_CONFIG.combat.building.crushCooldownSec;
           damageBuilding(b,WORLD_CONFIG.combat.building.crushDamage,p.id);
-          if(p.id===KW.profile.id){addShake(3.5);try{SFX.crumble();}catch(e){}}
+          if(p.id===KW.profile.id)addShake(3.5);
+          try{SFX.crumble({x:b.x,y:b.y});}catch(e){}
           dust(b.x,b.y,4,false,14);
         }
       }
@@ -3767,14 +3795,11 @@ function hostSim(dtReal){
       const tier=chargeTier(pow);
       if(tier>(p.chargeTierShown||1)){
         p.chargeTierShown=tier;
-        try{SFX.chargeTier(tier);}catch(e){}
+        /* tier ding (own only): updateCityAudio, so guests hear it too */
         floater(p.x,345,p.y,'⚡ '+TIER_LABEL[tier],tier===4?'#ffd23f':cfg.color,tier===4?30:24);
         spawnRing(p.x,4,p.y,150+tier*45,cfg.beamColor,false);
       }
-      p.chargeSndT=(p.chargeSndT||0)-dt;
-      if(p.chargeSndT<=0){p.chargeSndT=.13;
-        if(Math.hypot(p.x-CS.me.x,p.y-CS.me.y)<860)
-          try{SFX.chargeLoop(p.profile.species,pow);}catch(e){}}
+      /* charge loop sound: updateCityAudio, distance-mixed */
       if(Math.random()<dt*(26+pow*46)){
         const ang=rnd(0,Math.PI*2),rr=rnd(105,165);
         spawnP(p.x+Math.cos(ang)*rr,rnd(50,190),p.y+Math.sin(ang)*rr,
@@ -3785,10 +3810,7 @@ function hostSim(dtReal){
     if(p.blastT>0){
       p.blastT-=dt;p.beamOn=true;
       tickBeam(p,p.id,dt);
-      p.beamTick=(p.beamTick||0)-dt;
-      if(p.beamTick<=0){p.beamTick=.09;
-        if(Math.hypot(p.x-CS.me.x,p.y-CS.me.y)<860)
-          try{SFX.beamLoop(p.profile.species);}catch(e){}}
+      /* beam loop sound: updateCityAudio, distance-mixed */
       if(p.blastT<=0){p.blastT=0;p.beamOn=false;p.beams=[];p.blastPow=0;}
     }else{p.beamOn=false;p.beams=[];}
     if(!p.charging&&p.blastT<=0&&p.enDelay<=0)
@@ -3835,11 +3857,11 @@ function hostSim(dtReal){
       u.liftH=t<.72?peak*(1-Math.pow(1-t/.72,3)):peak*(1-(t-.72)/.28);
       if(u.liftT<=0){
         u.liftH=0;u.stunT=Math.max(u.stunT||0,1.6);
-        CS.events.push({k:'boom',x:u.x,y:u.y,h:42,big:true});
+        CS.events.push({k:'boom',x:u.x,y:u.y,h:42,big:true,slam:true});
         explodeAt(u.x,42,u.y,1.3);dust(u.x,u.y,22,true,14);
         spawnRing(u.x,4,u.y,230,'#ffd54f',false);
         shakeNear(u.x,u.y,13);
-        try{SFX.slam();SFX.boom(false);}catch(e){}
+        try{SFX.slam(null,{x:u.x,y:u.y});SFX.boom(false,{x:u.x,y:u.y});}catch(e){}
         floater(u.x,150,u.y,'SMASH! 💥','#ffd54f',24);
         for(const b of buildingsNear(u.x,u.y,205))
           if(b.alive&&dist2(b.x,b.y,u.x,u.y)<195*195)damageBuilding(b,cfgN('species.'+(u.liftBySpecies||'ghidorah')+'.special.buildingDamage',82,0,100000),u.liftBy);
@@ -3868,7 +3890,8 @@ function hostSim(dtReal){
         CS.projs.push({kind:'shell',friendly:false,owner:null,targetId:target.id,
           x:u.x+dx/d*44,y:u.y+dy/d*44,h:52,vx:dx/d*ac.projectileSpeed,vy:dy/d*ac.projectileSpeed,vh:64,
           dmg:ac.damage*armyStrength(),t:0,id:'pr'+(++CS.armySeq)});
-        try{SFX.shoot();}catch(e){}
+        try{SFX.shoot({x:u.x,y:u.y});}catch(e){}
+        CS.events.push({k:'armySfx',s:'shoot',x:u.x,y:u.y});
         burst(u.x+dx/d*44,52,u.y+dy/d*44,4,['#ffd54f','#ffffff'],130,.3,60);
       }
     }else if(u.kind==='heli'){
@@ -3888,7 +3911,8 @@ function hostSim(dtReal){
           targetId:target.id,x:u.x,y:u.y,h:u.alt-16,
           vx:dx/d*ac.projectileSpeed,vy:dy/d*ac.projectileSpeed,vh:-30,
           dmg:ac.damage*armyStrength(),t:0,id:'pr'+(++CS.armySeq)});
-        try{SFX.missile();}catch(e){}
+        try{SFX.missile({x:u.x,y:u.y});}catch(e){}
+        CS.events.push({k:'armySfx',s:'missile',x:u.x,y:u.y});
       }
     }else if(u.kind==='jet'){
       /* straight bombing pass, exactly as Rampage: no orbiting, no turning */
@@ -3900,11 +3924,13 @@ function hostSim(dtReal){
       u.fireT-=dt;
       if(u.fireT<=0&&Math.abs(u.x-target.x)<ac.bombRange&&u.dropped<ac.bombsPerPass&&u.stunT<=0){
         u.fireT=ac.fireIntervalSec;u.dropped++;
-        try{SFX.jetBomb();}catch(e){}
+        try{SFX.jetBomb({x:u.x,y:u.y});}catch(e){}
+        CS.events.push({k:'armySfx',s:'jetBomb',x:u.x,y:u.y});
         CS.projs.push({kind:'bomb',friendly:false,owner:null,targetId:target.id,
           x:u.x,y:u.y,h:u.alt-18,vx:u.vx*.34,vy:0,vh:-10,dmg:ac.damage*armyStrength(),t:0,
           id:'pr'+(++CS.armySeq)});
-        try{SFX.missile();}catch(e){}
+        try{SFX.missile({x:u.x,y:u.y});}catch(e){}
+        CS.events.push({k:'armySfx',s:'missile',x:u.x,y:u.y});
       }
       if(u.x<target.x-1300||u.x>target.x+1300){
         removeArmyModel(u);CS.army.splice(i,1);continue;
@@ -3951,7 +3977,7 @@ function hostSim(dtReal){
               ['#ce93d8','#f8bbd0','#b39ddb'][irnd(0,2)],-8,true);
         }
         dust(pr.x,pr.y,14,true,12);
-        try{SFX.boom(pr.pow>.55);}catch(e){}
+        try{SFX.boom(pr.pow>.55,{x:pr.x,y:pr.y});}catch(e){}
         shakeNear(pr.x,pr.y,7+pr.pow*6);
         for(const b of buildingsNear(pr.x,pr.y,R+10))
           if(b.alive&&dist2(b.x,b.y,pr.x,pr.y)<R*R)
@@ -3992,7 +4018,7 @@ function hostSim(dtReal){
       if(pr.t>.22&&d<68){
         CS.events.push({k:'boom',x:pr.x,y:pr.y,h:pr.h,big:false});
         explodeAt(pr.x,pr.h,pr.y,1.15);
-        try{SFX.boom(false);}catch(e){}
+        try{SFX.boom(false,{x:pr.x,y:pr.y});}catch(e){}
         shakeNear(pr.x,pr.y,5);
         for(const u of CS.army)
           if(u.hp>0&&dist2(u.x,u.y,pr.x,pr.y)<128*128&&Math.abs((u.alt||36)-pr.h)<150)
@@ -4021,7 +4047,8 @@ function hostSim(dtReal){
         if(dist2(pr.x,pr.y,q.x,q.y)<56*56&&Math.abs(pr.h-(104+(q.liftH||0)+hoverH(q)))<80){
           damagePlayer(q,pr.dmg,null,pr.x-pr.vx*.1,pr.y-pr.vy*.1);
           burst(pr.x,pr.h,pr.y,18,['#ff7043','#ffd54f'],270,.7,200);
-          try{SFX.boom(false);}catch(e){}
+          CS.events.push({k:'boom',x:pr.x,y:pr.y,h:pr.h,big:false});
+          try{SFX.boom(false,{x:pr.x,y:pr.y});}catch(e){}
           shakeNear(pr.x,pr.y,6);done=true;break;
         }
       }
@@ -4039,7 +4066,8 @@ function hostSim(dtReal){
             (((speciesDef('mothra').config.special||{}).tankDamageMul)||.45):1;
           damagePlayer(q,pr.dmg*tankMul,null,pr.x-pr.vx*.1,pr.y-pr.vy*.1);
           burst(pr.x,pr.h,pr.y,18,['#ff7043','#ffd54f'],270,.7,200);
-          try{SFX.boom(false);}catch(e){}
+          CS.events.push({k:'boom',x:pr.x,y:pr.y,h:pr.h,big:false});
+          try{SFX.boom(false,{x:pr.x,y:pr.y});}catch(e){}
           shakeNear(pr.x,pr.y,pr.kind==='bomb'?7:4);done=true;break;
         }
       }
@@ -4047,7 +4075,7 @@ function hostSim(dtReal){
         if(pr.kind==='bomb'){
           CS.events.push({k:'boom',x:pr.x,y:pr.y,h:30,big:false});
           explodeAt(pr.x,30,pr.y,.85);dust(pr.x,pr.y,12,true,12);
-          try{SFX.boom(false);}catch(e){}
+          try{SFX.boom(false,{x:pr.x,y:pr.y});}catch(e){}
           shakeNear(pr.x,pr.y,6);
           for(const q of players)
             if(!q.dead&&dist2(q.x,q.y,pr.x,pr.y)<110*110)
@@ -4151,6 +4179,66 @@ function hostSim(dtReal){
   }
 }
 
+/* ---- v1.14.0 city audio updater (host + guest share this) ----
+   Continuous / repeated sounds that used to be host-only with a
+   hard on/off distance gate (or missing for guests entirely):
+   footsteps, fly loops, charge start/loop, beam loop, own charge
+   tier ding. Runs off the same player state both roles render
+   from (host sim / guest snapshots), mixed by distance + pan.
+   Your own kaiju is always full + centred. */
+function updateCityAudio(dt){
+  if(!CS||!CS.me)return;
+  CS._audioT=(CS._audioT||0)+dt;
+  if(CS._audioT<.05)return;
+  const step=CS._audioT;CS._audioT=0;
+  const flying=new Set();
+  for(const p of CS.players.values()){
+    const species=p.profile.species;
+    const pos={x:p.x,y:p.y,own:p.id===KW.profile.id};
+    /* footsteps on walk-cycle phase change (host walk increments
+       locally, guest walk arrives in snapshots; ~0.42s per step).
+       Flying species hover instead — their fly loop covers them. */
+    const phase=Math.floor((p.walk||0)/Math.PI);
+    if(p._stepPhase==null)p._stepPhase=phase;
+    else if(phase!==p._stepPhase){
+      p._stepPhase=phase;
+      if(p.moving&&!p.dead&&p.spinT<=0&&species!=='mothra'&&species!=='ghidorah'
+        &&spatialMix(pos,'small').gain>.02)
+        try{SFX.walk(pos);}catch(e){}
+    }
+    if((species==='mothra'||species==='ghidorah')&&!p.dead){
+      flying.add(p.id);
+      setFlyLoop(p.id,.14*spatialMix(pos,'small').gain,spatialMix(pos,'small').pan);
+    }
+    const charging=!p.dead&&!p.beamOn&&
+      (CS.role==='host'?!!p.charging:(p.charge||0)>.001);
+    if(charging&&!p._wasCharging&&spatialMix(pos,'small').gain>.02)
+      try{SFX.beamStart(species,pos);}catch(e){}
+    p._wasCharging=charging;
+    if(charging){
+      p._chargeSndT=(p._chargeSndT||0)-step;
+      if(p._chargeSndT<=0){
+        p._chargeSndT=.13;
+        if(spatialMix(pos,'small').gain>.02)
+          try{SFX.chargeLoop(species,p.charge||0,pos);}catch(e){}
+      }
+      if(pos.own){ /* tier ding is your own HUD feedback */
+        const tier=chargeTier(p.charge||0);
+        if(tier>(p._tierShown||1)){p._tierShown=tier;
+          try{SFX.chargeTier(tier);}catch(e){}}
+      }
+    }else p._tierShown=1;
+    if(p.beamOn&&!p.dead){
+      p._beamSndT=(p._beamSndT||0)-step;
+      if(p._beamSndT<=0){
+        p._beamSndT=.09;
+        if(spatialMix(pos,'medium').gain>.02)
+          try{SFX.beamLoop(species,pos);}catch(e){}
+      }
+    }
+  }
+  pruneFlyLoops(flying);
+}
 /* ---- city rendering (host + guest share this) ---- */
 const projMeshes=[];const patchMeshes=[];
 function renderCity(dt,t){
@@ -4380,6 +4468,7 @@ function renderCity(dt,t){
   updateParticles(dt);updateFloaters(dt);updateRings(dt);
   renderBeams(CS.beams,t);
   updateCityHud(t);
+  try{updateCityAudio(dt);}catch(e){}
   renderer.render(scene,camera);
 }
 function updateCityHud(t){
@@ -4772,7 +4861,9 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   setBeamHeld:v=>{beamHeld=!!v;},
   audioState:()=>({ctx:AC?AC.state:'none',muted,unlocked:audioUnlocked,
     backgrounded:audioBackgrounded,bgmPlaying:!!bgmTimer||!!fileBgm.src,bgmFile:fileBgm.kind,
+    flyLoops:flyLoops.size,
     masterGain:master?master.gain.value:null}),
+  spatialMix,spatialGain,SFX,updateCityAudio,
   suspendAudioForBackground,resumeAudioFromBackground,setMuted,initAudio,
   get HIT_DMG(){return WORLD_CONFIG.combat.hit.damage;},
   get HIT_CD(){return WORLD_CONFIG.combat.hit.cooldownSec;},

@@ -1,3 +1,30 @@
+KAIJU WORLD v1.14.0 — DISTANCE MIXING
+======================================
+Upload this package root + images/ + bgm/ + sfx/ to GitHub as usual,
+commit. No worker paste. All three workers stay untouched. No SQL.
+No new audio files; same file list as v1.13.1, nothing to delete.
+
+Opponent kaiju and world sounds are now mixed by distance and
+direction from your kaiju:
+- Big sounds (roar, beam, landmark fall, jet): full volume close,
+  about 35% mid-city, faint dull rumble (about 12%) across the city,
+  panned to the correct left/right side.
+- Medium sounds (stomp, hit, explosion, tank cannon) fade to
+  silence by about 3200 units; small sounds (footsteps, charge/beam
+  loops, swing, heli missile, crumble, fly loop) by about 1500.
+- Far sounds are low-passed dull; BGM ducking scales with how loud
+  the sound is where you stand. Your own kaiju stays full + centred.
+- Opponent stomps use their own species sound. Guests hear
+  footsteps, charge/beam loops, army weapons and their own damage.
+- A flying Mothra/Ghidorah wing loop fades and pans as it passes.
+Version bumped to 1.14.0 everywhere (?v= strings, sw.js,
+title/selection version line).
+
+RETEST: version reads v1.14.0. Enter a city with a rival/CPU far
+away: its roar/beam should be faint, dull and on the correct side;
+walk close and it gets full and bright. Far footsteps/tank fire
+should fade out instead of blasting. Your own sounds unchanged.
+
 KAIJU WORLD v1.13.1 — DAMAGE EXPLOSION + TITLE ROAR
 =====================================================
 Upload this package root + images/ + bgm/ + sfx/ to GitHub as usual,

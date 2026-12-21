@@ -1,4 +1,6 @@
-/* Kaiju World v1.13.1 — audio.js: rendered BGM/SFX files (bgm/ + sfx/)
+/* Kaiju World v1.14.0 — audio.js: rendered BGM/SFX files (bgm/ + sfx/)
+   v1.14.0: distance mixing — opponent/world sounds scale, pan and
+   dull by distance from your kaiju; BGM ducking scales too.
    v1.13.1: damage = approved low-volume explosion for every species;
    title tap = Godzilla roar v5 (title sting removed).
    v1.13.0: intense march redo — approved selection/Godzilla v3 +
@@ -136,12 +138,92 @@ function menuBGM(){
   }catch(e){}
   playBGM(kind);
 }
-function duckBGM(depth,dur){
+function duckBGM(depth,dur,mixGain){
   if(!AC||!bgmBus||audioBackgrounded)return;
+  /* v1.14.0: ducking scales with how loud the sound is here —
+     a roar across the city barely dents the music, your own
+     roar (gain 1) ducks exactly as before */
+  const g=Math.min(mixGain!=null?mixGain:1,activeMix?activeMix.gain:1);
+  if(g<.01)return;
+  const d=1-(1-(depth==null?.3:depth))*clamp(g,0,1);
   const t=AC.currentTime;
   bgmBus.gain.cancelScheduledValues(t);
-  bgmBus.gain.setTargetAtTime(bgmBase*(depth==null?.3:depth),t,.05);
+  bgmBus.gain.setTargetAtTime(bgmBase*d,t,.05);
   bgmBus.gain.setTargetAtTime(bgmBase,t+(dur||1.4),.45);
+}
+/* ============ v1.14.0 DISTANCE MIXING (spatial mixer) ============
+   Every city sound that comes from somewhere is mixed by its
+   distance + direction from YOUR kaiju (CS.me, camera yaw):
+   - big (roar, beam, landmark fall, jet pass): full volume
+     close, ~35% mid-city, never below ~11% — a kaiju roaring
+     across the 5200x3500 city is faint and dull, not silent.
+   - medium (stomp, hit, explosion, tank cannon): fades to
+     silence by ~3200.
+   - small (footsteps, charge/beam loops, swing, heli missile,
+     crumble, fly loop): fades to silence by ~1500.
+   Stereo pan follows the camera's right vector, far sounds are
+   low-passed dull, and BGM ducking scales with the mixed gain.
+   Your own sounds (no position, or own:true) stay full + centred,
+   exactly as before. Menu/title/selection sounds have no city
+   position, so they are unchanged. */
+const SPATIAL_RANGES={
+  big:{near:420,pow:.85,floor:.11,far:0},
+  medium:{near:380,pow:1.12,floor:0,far:3200},
+  small:{near:300,pow:1.45,floor:0,far:1500}
+};
+function spatialGain(dist,kind){
+  const r=SPATIAL_RANGES[kind]||SPATIAL_RANGES.medium;
+  const d=Math.max(0,dist||0);
+  if(d<=r.near)return 1;
+  let g=Math.max(r.floor,Math.pow(r.near/d,r.pow));
+  if(r.far&&d>r.far-550){ /* smooth fade to silence at the edge */
+    const x=clamp((r.far-d)/550,0,1);
+    g*=x*x*(3-2*x);
+  }
+  return clamp(g,0,1);
+}
+const spatialFilterFreq=dist=>clamp(18000*Math.exp(-Math.max(0,dist||0)/1500),650,18000);
+function spatialMix(pos,kind,own){
+  const full={gain:1,pan:0,dist:0,filterFreq:18000,kind:kind||'medium'};
+  if(own||(pos&&pos.own)||!pos||pos.x==null||pos.y==null)return full;
+  let me=null,yaw=0;
+  try{if(typeof CS!=='undefined'&&CS&&CS.me){me=CS.me;yaw=CS.camYaw||0;}}catch(e){}
+  if(!me)return full;
+  const dx=pos.x-me.x,dy=pos.y-me.y,dist=Math.hypot(dx,dy);
+  /* camera forward (sinYaw,cosYaw); screen-right is (-cosYaw,sinYaw)
+     — same right vector moveVector uses for the stick */
+  const fx=Math.sin(yaw),fz=Math.cos(yaw);
+  const pan=dist>1?clamp((dx*(-fz)+dy*fx)/dist,-1,1)*.8*clamp(dist/240,0,1):0;
+  return{gain:spatialGain(dist,kind),pan:pan,dist:dist,
+    filterFreq:spatialFilterFreq(dist),kind:kind||'medium'};
+}
+/* synth sounds route through the active mix (gain + dull filter +
+   pan) when no explicit dest is given; BGM notes pass dest:bgmBus
+   and are never mixed. withMix scopes one synth call. */
+let activeMix=null;
+function mixNode(mix){
+  if(mix._node)return mix._node;
+  const g=AC.createGain();g.gain.value=mix.gain;
+  const fl=AC.createBiquadFilter();fl.type='lowpass';
+  fl.frequency.value=mix.filterFreq||18000;fl.Q.value=.4;
+  let out=fl;g.connect(fl);
+  if(AC.createStereoPanner){const pn=AC.createStereoPanner();
+    pn.pan.value=clamp(mix.pan||0,-.85,.85);fl.connect(pn);out=pn;}
+  out.connect(sfxBus);
+  mix._node=g;mix._out=out;
+  setTimeout(()=>{try{g.disconnect();fl.disconnect();out.disconnect();}catch(e){}},4500);
+  return g;
+}
+function withMix(mix,fn){
+  const prev=activeMix;activeMix=mix;
+  try{return fn();}finally{activeMix=prev;}
+}
+/* position -> mix; no position inherits the active mix (nested
+   synth calls like blast -> boom keep the outer distance) */
+function mixFor(pos,kind){
+  if(pos&&pos.x!=null)return spatialMix(pos,kind);
+  if(activeMix)return activeMix;
+  return spatialMix(null,kind);
 }
 function shaperCurve(amount){
   const n=256,curve=new Float32Array(n),k=amount||24;
@@ -197,8 +279,10 @@ function voice(o){
     lfo.connect(lg);lg.connect(g.gain);lfo.start(t0);lfo.stop(t0+dur+.05);}
   let out=g;
   if(o.pan&&AC.createStereoPanner){const pn=AC.createStereoPanner();pn.pan.value=o.pan;g.connect(pn);out=pn;}
-  out.connect(o.dest||sfxBus);
-  if(o.verb&&verb){const send=AC.createGain();send.gain.value=o.verb;out.connect(send);send.connect(verb);}
+  const mixDest=(!o.dest&&activeMix)?mixNode(activeMix):null;
+  out.connect(o.dest||mixDest||sfxBus);
+  if(o.verb&&verb){const send=AC.createGain();send.gain.value=o.verb;
+    (activeMix&&mixDest?activeMix._out:out).connect(send);send.connect(verb);}
   osc.start(t0);osc.stop(t0+dur+.06);
 }
 /* filtered noise voice with the same envelope/filter/pan/reverb shape */
@@ -237,8 +321,10 @@ function noiseVoice(o){
     lfo.connect(lg);lg.connect(g.gain);lfo.start(t0);lfo.stop(t0+dur+.05);}
   let out=g;
   if(o.pan&&AC.createStereoPanner){const pn=AC.createStereoPanner();pn.pan.value=o.pan;g.connect(pn);out=pn;}
-  out.connect(o.dest||sfxBus);
-  if(o.verb&&verb){const send=AC.createGain();send.gain.value=o.verb;out.connect(send);send.connect(verb);}
+  const mixDest=(!o.dest&&activeMix)?mixNode(activeMix):null;
+  out.connect(o.dest||mixDest||sfxBus);
+  if(o.verb&&verb){const send=AC.createGain();send.gain.value=o.verb;
+    (activeMix&&mixDest?activeMix._out:out).connect(send);send.connect(verb);}
   src.start(t0,Math.random()*.7);src.stop(t0+dur+.06);
 }
 /* softened simple tone (kept for UI/percussion; always low-passed so
@@ -262,9 +348,9 @@ function noise(dur,vol,fType,f0,f1,when){
 function roarOpts(v,opts){
   opts=opts||{};
   const dist=Math.max(0,opts.dist||0);
-  const att=1/(1+dist/620);
-  return{v:(v==null?1:v)*att,pan:clamp(opts.pan||0,-.8,.8),
-    dull:clamp(1-dist/2600,.42,1),wet:clamp(.75+dist/1500,.75,1.25),
+  const att=spatialGain(dist,'big'); /* v1.14.0 distance curve */
+  return{v:(v==null?1:v)*att,gain:att,pan:clamp(opts.pan||0,-.8,.8),
+    dull:clamp(1-dist/3200,.35,1),wet:clamp(.75+dist/1500,.75,1.25),
     pitch:rnd(.965,1.04),form:rnd(.94,1.07),jit:rnd(-.035,.05)};
 }
 function breathIn(v,pan,f0,f1,when){
@@ -278,7 +364,7 @@ function breathOut(v,pan,when,dur){
     formants:[[620,2.2,330,.55],[1250,3,640,.3]]});
 }
 function roarGodzilla(v,opts){
-  const o=roarOpts(v,opts);v=o.v;duckBGM(.2,2.9);
+  const o=roarOpts(v,opts);v=o.v;duckBGM(.2,2.9,o.gain);
   breathIn(v,o.pan,300,720,0);
   /* raked contrabass string: rough harmonics sweeping up, undulating
      through two syllables, then falling into the guttural tail */
@@ -315,7 +401,7 @@ function roarGodzilla(v,opts){
   breathOut(v,o.pan,at+2.28,.85);
 }
 function roarGhidorah(v,opts){
-  const o=roarOpts(v,opts);v=o.v;duckBGM(.23,2.4);
+  const o=roarOpts(v,opts);v=o.v;duckBGM(.23,2.4,o.gain);
   breathIn(v,o.pan,900,1900,0);
   /* three heads cackling at different pitches, staggered in stereo,
      each with its own little vocal tract, clicks and screech partials */
@@ -347,7 +433,7 @@ function roarGhidorah(v,opts){
   breathOut(v,o.pan,1.72,.65);
 }
 function roarMecha(v,opts){
-  const o=roarOpts(v,opts);v=o.v;duckBGM(.23,2.2);
+  const o=roarOpts(v,opts);v=o.v;duckBGM(.23,2.2,o.gain);
   const P=o.pitch;
   /* servo intake whir before the screech */
   noiseVoice({dur:.3,vol:.07*v,filter:'bandpass',ff0:650,ff1:2400,q:7,atk:.05,hold:.08,pan:o.pan});
@@ -401,7 +487,7 @@ function roarMecha(v,opts){
   noiseVoice({dur:.5,vol:.045*v,when:1.62,filter:'bandpass',ff0:2400,ff1:700,q:6,pan:o.pan}); /* vent hiss */
 }
 function roarGamera(v,opts){
-  const o=roarOpts(v,opts);v=o.v;duckBGM(.23,2.5);
+  const o=roarOpts(v,opts);v=o.v;duckBGM(.23,2.5,o.gain);
   breathIn(v,o.pan,520,1050,0);
   /* emotional trumpet-like bellow: rises plaintively through an open
      vowel tract, vibrato widening at the peak, then falls away */
@@ -432,29 +518,40 @@ function roarGamera(v,opts){
     ff0:270,ff1:145,atk:.08,hold:.6,pan:o.pan});
   breathOut(v,o.pan,at+1.92,.8);
 }
-function roarMothra(vol=1){
+function roarMothra(v,opts){
   /* high chirping trill: little bell notes fluttering up */
-  if(!ac)return;const t0=ac.currentTime;
+  const o=roarOpts(v,opts);v=o.v;duckBGM(.3,1.6,o.gain);
   for(let i=0;i<9;i++){
-    const f=1180+Math.sin(i*1.7)*320+i*46;
-    tone('sine',f,f*1.32,t0+i*.085,.13,vol*.16);
-    tone('triangle',f*2.01,f*2.4,t0+i*.085,.09,vol*.05);
+    const f=(1180+Math.sin(i*1.7)*320+i*46)*o.pitch;
+    voice({type:'sine',pts:[[0,f],[.13,f*1.32]],dur:.15,vol:.15*v,when:i*.085,
+      ff0:6800*o.dull,ff1:5200,atk:.008,pan:o.pan,verb:.5*o.wet});
+    voice({type:'triangle',pts:[[0,f*2.01],[.09,f*2.4]],dur:.11,vol:.045*v,
+      when:i*.085,ff0:7600*o.dull,ff1:6000,atk:.006,pan:o.pan});
   }
-  tone('sine',880,1560,t0,.5,vol*.09);
-  noiseHit(t0,.4,vol*.05,4200);
+  voice({type:'sine',pts:[[0,880*o.pitch],[.5,1560*o.pitch]],dur:.55,vol:.085*v,
+    ff0:5200*o.dull,ff1:4200,atk:.05,hold:.2,pan:o.pan,verb:.55*o.wet});
+  noiseVoice({dur:.4,vol:.045*v,filter:'bandpass',ff0:4200*o.dull,ff1:3000,q:1.6,
+    atk:.06,hold:.15,pan:o.pan});
 }
-function roarKong(vol=1){
+function roarKong(v,opts){
   /* deep ape roar: low grunt stack + chest thumps */
-  if(!ac)return;const t0=ac.currentTime;
-  tone('sawtooth',132,62,t0,.95,vol*.3);
-  tone('square',96,52,t0+.05,.9,vol*.2);
-  tone('sawtooth',264,124,t0,.7,vol*.12);
-  formant(t0,vol*.22,[320,760,1080],.9);
-  for(let i=0;i<5;i++){
-    tone('sine',86,44,t0+i*.13,.11,vol*.4);
-    noiseHit(t0+i*.13,.07,vol*.12,520);
+  const o=roarOpts(v,opts);v=o.v;duckBGM(.22,2,o.gain);
+  const P=o.pitch;
+  voice({type:'sawtooth',pts:[[0,132*P],[.95,62*P]],dur:1,vol:.27*v,drive:20,
+    ff0:900*o.dull,ff1:380,am:.4,amRate:19,atk:.03,hold:.35,pan:o.pan,verb:.7*o.wet,
+    formants:[[320*o.form,3.2,220,.8],[760*o.form,4.2,480,.45],[1080*o.form,5,700,.28]]});
+  voice({type:'sawtooth',pts:[[0,96*P],[.9,52*P]],dur:.95,vol:.18*v,when:.05,drive:16,
+    ff0:700*o.dull,ff1:300,atk:.03,hold:.3,pan:o.pan});
+  voice({type:'sine',pts:[[0,58*P],[.95,36*P]],dur:1,vol:.42*v,
+    ff0:260,ff1:120,atk:.03,hold:.35,pan:o.pan});
+  for(let i=0;i<5;i++){ /* chest beats */
+    voice({type:'sine',pts:[[0,86],[.11,44]],dur:.13,vol:.36*v,when:i*.13,
+      ff0:420,ff1:140,atk:.005,pan:o.pan});
+    noiseVoice({dur:.07,vol:.11*v,when:i*.13,filter:'lowpass',
+      ff0:520*o.dull,ff1:180,atk:.004,pan:o.pan});
   }
-  noiseHit(t0+.1,.7,vol*.1,900);
+  noiseVoice({dur:.7,vol:.09*v,when:.1,filter:'bandpass',ff0:900*o.dull,ff1:420,q:1.4,
+    atk:.05,hold:.25,pan:o.pan,verb:.5*o.wet});
 }
 const ROARS={godzilla:roarGodzilla,ghidorah:roarGhidorah,mecha:roarMecha,gamera:roarGamera,mothra:roarMothra,kong:roarKong};
 const SFX={
@@ -462,17 +559,8 @@ const SFX={
     if(kind===true)kind='godzilla';else if(!kind||kind===false)kind='ghidorah';
     (ROARS[kind]||roarGodzilla)(vol==null?1:vol,opts);
   },
-  roarAt(kind,x,y,vol){ /* distance-attenuated cry from a world position */
-    let dist=0,pan=0;
-    try{
-      if(typeof G!=='undefined'&&G&&G.kaiju){
-        const dx=x-G.kaiju.x,dy=y-G.kaiju.y;
-        dist=Math.hypot(dx,dy);
-        const fx=Math.sin(camYaw),fz=Math.cos(camYaw);
-        pan=dist>1?clamp((dx*(-fz)+dy*fx)/dist,-.8,.8)*.75:0;
-      }
-    }catch(e){}
-    SFX.roar(kind,vol,{dist:dist,pan:pan});
+  roarAt(kind,x,y,vol){ /* distance-mixed cry from a world position */
+    SFX.roar(kind,vol,{x:x,y:y});
   },
   stomp(power){ /* deep ground thump: sub drop + skin hit + debris crackle.
        power ~0.5 = a walking footstep, 1 = STOMP, 1.28 = Gamera belly-flop */
@@ -557,7 +645,7 @@ const SFX={
   },
   blast(kind,pow){ /* release: one big blast, sized by charge */
     duckBGM(.45,.6+pow*.7);
-    if(kind==='ghidorah'){for(let i=0;i<3+Math.round(pow*3);i++)setTimeout(()=>SFX.zap(),i*45);}
+    if(kind==='ghidorah'){const m=activeMix;for(let i=0;i<3+Math.round(pow*3);i++)setTimeout(()=>withMix(m,()=>SFX.zap()),i*45);}
     else if(kind==='mecha'){
       voice({type:'sawtooth',pts:[[0,1900],[.4,300]],dur:.42+pow*.3,vol:.14+pow*.1,filter:'bandpass',ff0:3400,ff1:1100,q:4,drive:9});
       noiseVoice({dur:.4+pow*.35,vol:.16+pow*.16,filter:'bandpass',ff0:3000,ff1:700,q:1.6,verb:.3});
@@ -602,8 +690,8 @@ const SFX={
       filter:'bandpass',ff0:2400,ff1:3200,q:7,vib:26,vibRate:11,atk:.2,hold:1.9}); /* spinning whistle */
     voice({type:'sine',pts:[[0,62],[.6,92],[2.9,55]],dur:2.95,vol:.3,ff0:300,ff1:170,atk:.18,hold:1.9});
   },
-  antigrav(){
-    roarGhidorah(.55);
+  antigrav(skipRoar){
+    if(!skipRoar)roarGhidorah(.55);
     voice({type:'sine',pts:[[0,92],[1.05,784]],dur:1.1,vol:.34,ff0:900,ff1:2400,atk:.05,hold:.3,verb:.5});
     voice({type:'triangle',pts:[[0,184],[1.05,1568]],dur:1.1,vol:.13,ff0:1800,ff1:3600,atk:.05,hold:.3,verb:.5});
     noiseVoice({dur:1.05,vol:.12,filter:'bandpass',ff0:430,ff1:2900,q:2.4,atk:.06,hold:.3});
@@ -837,35 +925,42 @@ function loadAudioBuffer(url){
 }
 /* prefetch bytes only (no playback, no AudioContext) so the title
    tap can roar + start the selection theme without a network wait */
-try{fetchAudioRaw(AUDIO_BASE+'sfx/godzilla-roar.mp3?v=1.13.1').catch(()=>{});
-    fetchAudioRaw(AUDIO_BASE+'bgm/selection.mp3?v=1.13.1').catch(()=>{});}catch(e){}
+try{fetchAudioRaw(AUDIO_BASE+'sfx/godzilla-roar.mp3?v=1.14.0').catch(()=>{});
+    fetchAudioRaw(AUDIO_BASE+'bgm/selection.mp3?v=1.14.0').catch(()=>{});}catch(e){}
 let sfxPreloaded=false;
 function preloadSfxFiles(){
   if(sfxPreloaded||!AC)return;sfxPreloaded=true;
   /* stagger in background; ~430KB total, then every SFX is instant */
   SFX_FILES.forEach((name,i)=>setTimeout(()=>{
-    loadAudioBuffer(AUDIO_BASE+'sfx/'+name+'.mp3?v=1.13.1').catch(()=>{});
+    loadAudioBuffer(AUDIO_BASE+'sfx/'+name+'.mp3?v=1.14.0').catch(()=>{});
   },i*120));
 }
 const sfxLastPlay={};
-function playFileSfx(name,vol,pan,fallback,delaySec){
+function playFileSfx(name,vol,pan,fallback,delaySec,filterFreq){
   if(!AC||muted||audioBackgrounded)return false;
-  const url=AUDIO_BASE+'sfx/'+name+'.mp3?v=1.13.1';
+  if(vol!=null&&vol<.004)return true; /* mixed to silence: no synth cover either */
+  const url=AUDIO_BASE+'sfx/'+name+'.mp3?v=1.14.0';
   const now=performance.now();
-  if(sfxLastPlay[name]&&now-sfxLastPlay[name]<55)return true; /* anti-stack */
+  /* anti-stack per direction, so a left + right opponent can both
+     be heard while duplicates from the same spot still collapse */
+  const stackKey=name+'|'+Math.round(clamp(pan||0,-.85,.85)*4);
+  if(sfxLastPlay[stackKey]&&now-sfxLastPlay[stackKey]<55)return true;
   const buf=audioBufCache[url];
   if(!buf){ /* first use: load for next time, synth covers this one */
     loadAudioBuffer(url).catch(()=>{});
     if(fallback){try{fallback();}catch(e){}}
     return false;
   }
-  sfxLastPlay[name]=now;
+  sfxLastPlay[stackKey]=now;
   try{
     const src=AC.createBufferSource();src.buffer=buf;
     const g=AC.createGain();g.gain.value=vol==null?.9:vol;
     let out=g;
+    if(filterFreq&&filterFreq<15000){const fl=AC.createBiquadFilter();
+      fl.type='lowpass';fl.frequency.value=filterFreq;fl.Q.value=.4;
+      g.connect(fl);out=fl;} /* far sounds arrive dull */
     if(pan&&AC.createStereoPanner){const pn=AC.createStereoPanner();
-      pn.pan.value=clamp(pan,-.85,.85);g.connect(pn);out=pn;}
+      pn.pan.value=clamp(pan,-.85,.85);out.connect(pn);out=pn;}
     src.connect(g);out.connect(sfxBus);
     src.start(AC.currentTime+(delaySec||0));
   }catch(e){if(fallback)fallback();return false;}
@@ -890,7 +985,7 @@ function playBGM(kind){
   if(fileBgm.kind===kind&&fileBgm.src)return;
   if(fileBgm.pending===kind)return;
   fileBgm.pending=kind;
-  const url=AUDIO_BASE+'bgm/'+kind+'.mp3?v=1.13.1';
+  const url=AUDIO_BASE+'bgm/'+kind+'.mp3?v=1.14.0';
   loadAudioBuffer(url).then(buf=>{
     if(fileBgm.pending!==kind)return; /* a newer screen won */
     fileBgm.pending=null;
@@ -906,7 +1001,7 @@ function playBGM(kind){
     src.connect(g);g.connect(bgmBus);src.start(t,.055);
     fileBgm.kind=kind;fileBgm.src=src;fileBgm.gain=g;
     /* warm the next likely track without blocking */
-    if(kind==='selection')fetchAudioRaw(AUDIO_BASE+'bgm/world.mp3?v=1.13.1').catch(()=>{});
+    if(kind==='selection')fetchAudioRaw(AUDIO_BASE+'bgm/world.mp3?v=1.14.0').catch(()=>{});
   }).catch(()=>{
     if(fileBgm.pending===kind)fileBgm.pending=null;
     /* fallback: synthesized theme (selection/world -> own kaiju) */
@@ -916,75 +1011,182 @@ function playBGM(kind){
     startBGM(synth);
   });
 }
-/* hover/fly loop for flying species in a city */
-let flyLoopSrc=null,flyLoopGain=null;
-function startFlyLoop(){
-  if(!AC||flyLoopSrc)return;
-  loadAudioBuffer(AUDIO_BASE+'sfx/fly-loop.mp3?v=1.13.1').then(buf=>{
-    if(flyLoopSrc||muted||audioBackgrounded)return;
-    flyLoopSrc=AC.createBufferSource();flyLoopSrc.buffer=buf;flyLoopSrc.loop=true;
-    flyLoopSrc.loopStart=.05;flyLoopSrc.loopEnd=Math.max(.1,buf.duration-.05);
-    flyLoopGain=AC.createGain();flyLoopGain.gain.value=.14;
-    flyLoopSrc.connect(flyLoopGain);flyLoopGain.connect(sfxBus);
-    flyLoopSrc.start(0,.05);
-  }).catch(()=>{});
+/* hover/fly loops, one per flying kaiju in the city (v1.14.0):
+   your own Mothra/Ghidorah loop is full + centred, an opponent's
+   fades and pans as they pass. updateCityAudio (app.js) feeds
+   gain/pan from the distance mixer ~20x/sec. */
+const flyLoops=new Map(); /* playerId -> {src,gainNode,panNode,wantGain,wantPan} */
+function setFlyLoop(id,gain,pan){
+  let e=flyLoops.get(id);
+  if(!(gain>.003)){
+    if(e){flyLoops.delete(id);
+      if(e.src&&AC){const src=e.src,g=e.gainNode;
+        try{const t=AC.currentTime;g.gain.cancelScheduledValues(t);
+          g.gain.setTargetAtTime(0,t,.06);src.stop(t+.35);}catch(err){}}}
+    return;
+  }
+  if(!AC)return;
+  if(!e){
+    e={src:null,gainNode:null,panNode:null,wantGain:gain,wantPan:pan||0};
+    flyLoops.set(id,e);
+    loadAudioBuffer(AUDIO_BASE+'sfx/fly-loop.mp3?v=1.14.0').then(buf=>{
+      if(flyLoops.get(id)!==e||e.src)return;
+      e.src=AC.createBufferSource();e.src.buffer=buf;e.src.loop=true;
+      e.src.loopStart=.05;e.src.loopEnd=Math.max(.1,buf.duration-.05);
+      e.gainNode=AC.createGain();e.gainNode.gain.value=0;
+      let out=e.gainNode;
+      if(AC.createStereoPanner){e.panNode=AC.createStereoPanner();
+        e.panNode.pan.value=clamp(e.wantPan,-.85,.85);
+        e.gainNode.connect(e.panNode);out=e.panNode;}
+      e.src.connect(e.gainNode);out.connect(sfxBus);
+      e.src.start(0,.05);
+      e.gainNode.gain.setTargetAtTime(e.wantGain,AC.currentTime,.12);
+    }).catch(()=>{if(flyLoops.get(id)===e)flyLoops.delete(id);});
+    return;
+  }
+  e.wantGain=gain;e.wantPan=pan||0;
+  if(e.gainNode){
+    const t=AC.currentTime;
+    e.gainNode.gain.setTargetAtTime(gain,t,.09);
+    if(e.panNode)e.panNode.pan.setTargetAtTime(clamp(pan||0,-.85,.85),t,.09);
+  }
 }
-function stopFlyLoop(){
-  if(flyLoopSrc){try{flyLoopSrc.stop();}catch(e){}flyLoopSrc=null;flyLoopGain=null;}
+function pruneFlyLoops(activeIds){
+  for(const id of[...flyLoops.keys()])
+    if(!activeIds.has(id))setFlyLoop(id,0,0);
 }
-/* ---- route SFX through rendered files, synth as fallback ---- */
+function stopAllFlyLoops(){for(const id of[...flyLoops.keys()])setFlyLoop(id,0,0);}
+/* legacy names (pre-v1.14.0 own-only loop) */
+function startFlyLoop(){}
+function stopFlyLoop(){stopAllFlyLoops();}
+/* ---- route SFX through rendered files, synth as fallback ----
+   v1.14.0: every wrapper takes an optional city position {x,y}
+   (own:true forces full + centred for your own kaiju) and mixes
+   gain / pan / dullness / BGM ducking by distance. No position =
+   your own sound or a menu sound = full volume, as before. */
 (function(){
   const orig={};for(const k of['roar','blast','melee','stomp','slam','boom',
-    'crumble','hurt','shoot','missile','level','tick','pop','fireball'])
+    'crumble','hurt','shoot','missile','level','tick','pop','fireball',
+    'beamStart','chargeLoop','beamLoop','jet','antigrav','jetSpin','zap'])
     orig[k]=SFX[k];
   const mySpecies=()=>{try{return (typeof KW!=='undefined'&&KW.profile&&KW.profile.species)||
     (typeof selKaiju!=='undefined'?selKaiju:'godzilla');}catch(e){return 'godzilla';}};
   SFX.roar=function(kind,vol,opts){
     if(kind===true)kind='godzilla';else if(!kind||kind===false)kind='ghidorah';
-    opts=opts||{};const dist=Math.max(0,opts.dist||0);
-    const att=1/(1+dist/620);
-    duckBGM(.22,2.4);
-    playFileSfx(kind+'-roar',(vol==null?1:vol)*att,opts.pan||0,
-      ()=>orig.roar(kind,vol,opts));
+    opts=opts||{};
+    const mix=(opts.dist!=null&&opts.x==null)
+      ?{gain:spatialGain(opts.dist,'big'),pan:opts.pan||0,dist:opts.dist,
+        filterFreq:spatialFilterFreq(opts.dist),kind:'big'}
+      :spatialMix(opts,'big');
+    duckBGM(.22,2.4,mix.gain);
+    playFileSfx(kind+'-roar',(vol==null?1:vol)*mix.gain,mix.pan,
+      ()=>orig.roar(kind,vol,{dist:mix.dist,pan:mix.pan}),0,mix.filterFreq);
   };
-  SFX.blast=function(kind,pow){
-    duckBGM(.45,.7+(pow||0)*.6);
-    playFileSfx(kind+'-beam',.75+(pow||0)*.45,0,()=>orig.blast(kind,pow));
+  SFX.blast=function(kind,pow,pos){
+    const mix=mixFor(pos,'big');
+    duckBGM(.45,.7+(pow||0)*.6,mix.gain);
+    playFileSfx(kind+'-beam',(.75+(pow||0)*.45)*mix.gain,mix.pan,
+      ()=>withMix(mix,()=>orig.blast(kind,pow)),0,mix.filterFreq);
   };
-  SFX.fireball=function(big){
-    duckBGM(.5,.8);
-    playFileSfx('gamera-beam',big?1.05:.9,0,()=>orig.fireball(big));
+  SFX.fireball=function(big,pos){
+    const mix=mixFor(pos,'big');
+    duckBGM(.5,.8,mix.gain);
+    playFileSfx('gamera-beam',(big?1.05:.9)*mix.gain,mix.pan,
+      ()=>withMix(mix,()=>orig.fireball(big)),0,mix.filterFreq);
   };
-  SFX.melee=function(kind,connected){
-    orig.melee(kind,false); /* swing whoosh (synth tick) */
-    if(connected)playFileSfx(kind+'-hit',.95,0,()=>orig.melee(kind,true),.1);
+  SFX.melee=function(kind,connected,pos){
+    const swingMix=mixFor(pos,'small');
+    withMix(swingMix,()=>orig.melee(kind,false)); /* swing whoosh (synth) */
+    if(connected){
+      const mix=mixFor(pos,'medium');
+      playFileSfx(kind+'-hit',.95*mix.gain,mix.pan,
+        ()=>withMix(mix,()=>orig.melee(kind,true)),.1,mix.filterFreq);
+    }
   };
-  SFX.stomp=function(power){
+  /* STOMP: species = whose foot it is (opponent stomps no longer
+     play YOUR species sound). Light power = walking footstep. */
+  SFX.stomp=function(power,species,pos){
+    if(species&&typeof species==='object'){pos=species;species=null;}
     const p=power==null?.5:power;
-    if(p>=.68)playFileSfx(mySpecies()+'-stomp',Math.min(1.15,p),0,()=>orig.stomp(power));
-    else playFileSfx('walk',.35+p*.7,0,()=>orig.stomp(power));
+    if(p>=.68){
+      const mix=mixFor(pos,'medium');
+      playFileSfx((species||mySpecies())+'-stomp',Math.min(1.15,p)*mix.gain,mix.pan,
+        ()=>withMix(mix,()=>orig.stomp(power)),0,mix.filterFreq);
+    }else{
+      const mix=mixFor(pos,'small');
+      playFileSfx('walk',(.35+p*.7)*mix.gain,mix.pan,
+        ()=>withMix(mix,()=>orig.stomp(power)),0,mix.filterFreq);
+    }
   };
-  SFX.slam=function(){
-    duckBGM(.4,1);
-    playFileSfx(mySpecies()+'-stomp',1.15,0,()=>orig.slam());
+  SFX.walk=function(pos){ /* one footstep, distance-mixed */
+    const mix=mixFor(pos,'small');
+    playFileSfx('walk',.7*mix.gain,mix.pan,
+      ()=>withMix(mix,()=>orig.stomp(.5)),0,mix.filterFreq);
   };
-  SFX.boom=function(big){
-    duckBGM(.45,big?1.1:.7);
-    playFileSfx(big?'landmark-fall':'explosion',big?1.1:.95,0,()=>orig.boom(big));
+  SFX.slam=function(species,pos){
+    if(species&&typeof species==='object'){pos=species;species=null;}
+    const mix=mixFor(pos,'medium');
+    duckBGM(.4,1,mix.gain);
+    playFileSfx(species?species+'-stomp':'explosion',1.15*mix.gain,mix.pan,
+      ()=>withMix(mix,()=>orig.slam()),0,mix.filterFreq);
   };
-  SFX.crumble=function(){
-    playFileSfx('building-smash',.85,0,()=>orig.crumble());
+  SFX.boom=function(big,pos){
+    const mix=mixFor(pos,big?'big':'medium');
+    duckBGM(.45,big?1.1:.7,mix.gain);
+    playFileSfx(big?'landmark-fall':'explosion',(big?1.1:.95)*mix.gain,mix.pan,
+      ()=>withMix(mix,()=>orig.boom(big)),0,mix.filterFreq);
   };
+  SFX.crumble=function(pos){
+    const mix=mixFor(pos,'small');
+    playFileSfx('building-smash',.85*mix.gain,mix.pan,
+      ()=>withMix(mix,()=>orig.crumble()),0,mix.filterFreq);
+  };
+  let lastHurtAt=0;
   SFX.hurt=function(kind){
     /* v1.13.1: one approved low-volume explosion for every species
-       (kind only picks the synth fallback if the file fails) */
+       (kind only picks the synth fallback if the file fails).
+       Own damage only, always full. Throttled so a sustained beam
+       does not machine-gun it (host + guest alike). */
+    const now=performance.now();
+    if(now-lastHurtAt<280)return;
+    lastHurtAt=now;
     playFileSfx('damage',.8,0,()=>orig.hurt(kind));
   };
-  SFX.shoot=function(){
-    playFileSfx('tank-cannon',.55,0,()=>orig.shoot());
+  SFX.shoot=function(pos){ /* tank cannon */
+    const mix=mixFor(pos,'medium');
+    playFileSfx('tank-cannon',.55*mix.gain,mix.pan,
+      ()=>withMix(mix,()=>orig.shoot()),0,mix.filterFreq);
   };
-  SFX.missile=function(){
-    playFileSfx('heli-missile',.6,0,()=>orig.missile());
+  SFX.missile=function(pos){ /* heli / jet missile launch */
+    const mix=mixFor(pos,'small');
+    playFileSfx('heli-missile',.6*mix.gain,mix.pan,
+      ()=>withMix(mix,()=>orig.missile()),0,mix.filterFreq);
+  };
+  SFX.jetBomb=function(pos){
+    const mix=mixFor(pos,'medium');
+    playFileSfx('jet-bomb',.8*mix.gain,mix.pan,
+      ()=>withMix(mix,()=>orig.boom(false)),0,mix.filterFreq);
+  };
+  SFX.jet=function(pos){ /* jet pass whoosh (synth) */
+    withMix(mixFor(pos,'big'),()=>orig.jet());
+  };
+  SFX.beamStart=function(kind,pos){
+    withMix(mixFor(pos,'small'),()=>orig.beamStart(kind));
+  };
+  SFX.chargeLoop=function(kind,pow,pos){
+    withMix(mixFor(pos,'small'),()=>orig.chargeLoop(kind,pow));
+  };
+  SFX.beamLoop=function(kind,pos){
+    withMix(mixFor(pos,'medium'),()=>orig.beamLoop(kind));
+  };
+  SFX.zap=function(pos){
+    withMix(mixFor(pos,'medium'),()=>orig.zap());
+  };
+  SFX.antigrav=function(pos,skipRoar){
+    withMix(mixFor(pos,'big'),()=>orig.antigrav(skipRoar));
+  };
+  SFX.jetSpin=function(pos){
+    withMix(mixFor(pos,'big'),()=>orig.jetSpin());
   };
   SFX.level=function(){
     playFileSfx('levelup',.9,0,()=>orig.level());
@@ -999,7 +1201,7 @@ function stopFlyLoop(){
        synth-covering it; synth Godzilla only if the file fails. */
     duckBGM(.22,2.4);
     if(playFileSfx('godzilla-roar',1,0,null))return;
-    loadAudioBuffer(AUDIO_BASE+'sfx/godzilla-roar.mp3?v=1.13.1')
+    loadAudioBuffer(AUDIO_BASE+'sfx/godzilla-roar.mp3?v=1.14.0')
       .then(()=>playFileSfx('godzilla-roar',1,0,null))
       .catch(()=>{try{orig.roar('godzilla',.95);}catch(e){}});
   };
@@ -1012,8 +1214,5 @@ function stopFlyLoop(){
   SFX.death=function(){
     duckBGM(.3,2.2);
     playFileSfx('death',1,0,()=>{try{orig.roar(mySpecies(),.5);}catch(e){}});
-  };
-  SFX.jetBomb=function(){
-    playFileSfx('jet-bomb',.8,0,()=>orig.boom(false));
   };
 })();
