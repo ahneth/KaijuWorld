@@ -1,0 +1,35 @@
+Kaiju World v1.13.0 audio sources
+==================================
+All BGM (bgm/*.mp3) are original compositions rendered offline
+(brass/strings/choir/taiko/bells/harp/tribal drums, intense march
+dynamics). No film music, melody or recording was copied; film
+themes/roars were used only as character references (tempo, weight,
+register). Selection + Godzilla themes and Godzilla beam/hit/stomp/
+walk/damage are the approved v3 renders.
+
+Organic roars are layered from CC0 / public-domain animal recordings
+(pitch-shifted, layered, breath noise, saturation, city reverb).
+No Godzilla/Jurassic/film sample was used.
+- T-Rex Calls by CaveboyTup, Freesound 529462, CC0 1.0
+  (made with CC0 alligator/lion/elk):
+  https://freesound.org/people/CaveboyTup/sounds/529462/
+- Lion roaring.mp3 by Bidone, Freesound 69572, CC0 1.0:
+  https://freesound.org/people/Bidone/sounds/69572/
+- Elephant Trumpets Growls by D.jones, Freesound 527845, CC0 1.0:
+  https://freesound.org/people/D.jones/sounds/527845/
+- Lion roaring (Tamil Nadu zoo), Wikimedia Commons, public domain:
+  https://commons.wikimedia.org/wiki/File:Lion_raring-sound1TamilNadu178.ogg
+- Angry tiger by schots, Wikimedia Commons / Freesound 439280, CC0 1.0:
+  https://commons.wikimedia.org/wiki/File:439280_schots_angry-tiger.wav
+- Bird call with so-called separated chirps by Jidanni,
+  Wikimedia Commons, CC0 1.0 (Mothra chirp layer):
+  https://commons.wikimedia.org/wiki/File:Bird_call_with_so-called_separated_chirps.ogg
+
+Godzilla roar = approved v5 (T. rex-style + tiger + lion + elephant,
+first shriek-bellow, groan tail cut). Ghidorah = elephant trumpet
+pitched up x3 (triple cackle) + tiger/lion. Mecha = lion pitched
+down + ring modulation + servo chirps. Gamera = T. rex calls +
+lion + elephant. Mothra = bird chirps pitched down + formant chirps.
+Kong = lion/tiger pitched down + chest-beat thumps.
+All other SFX are original rendered synthesis (sub footfalls,
+crackle, clang, whoosh, fire, scale-cloud shimmer).
