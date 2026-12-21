@@ -1,4 +1,4 @@
-KAIJU WORLD v1.15.6 — RANDOM CORNER CITY ENTRY
+KAIJU WORLD v1.15.7 — ROAMER-CITY ENTRY FIX + NO EDGE BANNER
 ==================================================================
 DEPLOY (game): upload the WHOLE ROOT code files in this zip
 (index.html, style.css, app.js, world.js, profile.js, audio.js,
@@ -9,31 +9,39 @@ images/, bgm/ and sfx/ are UNCHANGED — skip those folders.
 No Worker change, no SQL. Do NOT touch any kaiju-*-api worker.
 
 CHANGE
-- Kaiju no longer enter a city at the centre. Every entry —
-  host player, guest players and CPU roamers — starts in a
-  random one of the four map corners, facing the centre.
-- Host picks the corner (authoritative): welcome, snapshots and
-  shadow-host standby carry the exact spot, so host, guests and
-  shadow all agree; takeover keeps positions, no re-roll.
-- Occupied corners are skipped; the entrant's previous corner
-  is avoided when another corner is free, so entries do not
-  repeat the same corner back-to-back. If all four corners are
-  occupied, the roomiest corner spot is used.
-- Corner spots use each city's authored corner anchors, nudged
-  inset from the edge, on land, clear of standing buildings and
-  landmarks. Camera starts behind your kaiju, facing centre.
-- Version bumped to 1.15.6 everywhere (?v= strings, sw.js,
-  title/selection version line, KW_VERSION). Same file list as
-  v1.15.5, nothing to delete.
+- Bug: a city with only CPU roamers (no player) could freeze on
+  the entering screen 15-20s, then drop back to the globe.
+  Roamers counted as "occupants", so entry tried to join a host
+  that does not exist; a stale/ghost peer holding the city id
+  made it retry 3x with 5s timeouts.
+- Fix: only real players count as a host to join. Roamer-only
+  (or empty) city: you claim it and become host immediately,
+  then claim the roamers at once. Ghost id: one quick 2.5s
+  probe, then you host locally and grab the city id in the
+  background when it frees — no more freeze, no drop to globe.
+- Entering screen: progress text per step + Cancel button.
+  Cancel stops entry at once and destroys pending peers, so no
+  ghost host is left holding the city id.
+- Edge-distance banner removed entirely (it blocked other
+  kaiju HP bars and the view). Leaving still happens only at
+  the glowing green edge; Leave button lights up there, and
+  tapping Leave elsewhere explains in a toast.
+- Version 1.15.7 everywhere (?v=, sw.js, KW_VERSION, help).
+  Same file list as v1.15.6, nothing to delete.
 
-RETEST: version reads v1.15.6; enter a city — you start in a
-corner facing the centre, not the middle. Leave and re-enter a
-few times: corner changes and never repeats back-to-back. A
-second player / CPU roamer enters in a different corner.
+RETEST: version reads v1.15.7; enter a roamer-only city — you
+are host in ~1s (ghost case ~3s max) with roamers inside.
+Cancel on the entering screen returns to the globe at once.
+In city: no edge banner over HP bars; Leave lights at edge.
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.15.6 — RANDOM CORNER CITY ENTRY
+- Every entry (host, guest, CPU roamer) starts in a random map
+  corner facing centre; occupied/last corner avoided; host picks
+  authoritatively, shadow takeover keeps positions.
 
 v1.15.5 — GLOBE SHAKE FIX + SMOOTH TURN
 - Pins were rebuilt on every refresh and smoothed by a button

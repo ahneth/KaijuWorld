@@ -9,16 +9,16 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.15.6"/>
-<link rel="stylesheet" href="style.css?v=1.15.6"/>
-<link rel="preload" as="image" href="images/title-poster.jpg?v=1.15.6"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.15.7"/>
+<link rel="stylesheet" href="style.css?v=1.15.7"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.15.7"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="images/title-poster.jpg?v=1.15.6" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.15.7" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
   <button id="btn-help-title" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
@@ -30,7 +30,7 @@
 <section id="screen-start" class="screen" hidden>
   <button id="btn-help-select" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.15.6" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.15.7" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
@@ -102,7 +102,7 @@
       <p>Cities are <b>2× wider and 2× longer</b> than the original map (we tried 3× — too big, hehe)
       and buildings and landmarks are much tougher — a normal building
       takes <b>2 stomps</b>, and a landmark is a big project worth <b>300 DP</b>. You can only
-      <b>leave a city at its glowing green edge</b> — follow the edge compass at the top of the screen.</p>
+      <b>leave a city at its glowing green edge</b> — the Leave button lights up when you reach it.</p>
       <p><b>Drag the globe</b> to spin it and tap a city pin. Mini kaiju icons on a pin show
       <b>who is inside that city</b> right now — their species and colour! Each city holds
       <b>max 4 kaiju</b> for now.</p>
@@ -547,7 +547,18 @@
       corners</b>, facing the centre. An occupied corner is
       skipped, and your last corner is avoided when another is
       free, so you do not keep landing in the same corner.</p>
-      <p class="ver-line">Kaiju World v1.15.6</p>
+      <p><b>🤖 v1.15.7 roamer-city entry fix:</b> entering a city
+      with only CPU roamers inside could freeze on the entering
+      screen for 15–20 seconds, then drop you back to the globe.
+      Roamers are not a host to join — now you <b>become the host
+      straight away and claim the roamers</b>, and even a stale
+      ghost host can only delay you a couple of seconds before
+      you host locally. The entering screen shows
+      <b>progress and a Cancel button</b>. Also gone: the
+      <b>edge-distance banner</b> that blocked other kaiju HP bars
+      — leaving still happens at the <b>glowing green edge</b>,
+      and the Leave button lights up there.</p>
+      <p class="ver-line">Kaiju World v1.15.7</p>
       
     </div>
     <button id="btn-help-done" class="ghost-btn" type="button">Got it! 🦖</button>
@@ -633,7 +644,6 @@
        Leave button in the top-right column -->
   <button id="btn-sound-city" class="iconbtn city-sound-btn" type="button" aria-label="Mute sound" aria-pressed="false">🔊</button>
   <div id="hud-players" class="hud-players"></div>
-  <div id="edge-compass" class="edge-compass" hidden></div>
   <div id="destroyed-timer" class="destroyed-timer" hidden></div>
   <div id="toast" class="toast" hidden></div>
   <div id="migrating-pill" class="migrating-pill" hidden>👑 Host left — reconnecting…</div>
@@ -657,23 +667,24 @@
   <div id="loading-icon" class="loading-city-icon" aria-hidden="true"></div>
   <div id="loading-city-name" class="loading-city-name"></div>
   <div id="loading-text">Loading…</div>
+  <button id="btn-loading-cancel" class="loading-cancel" type="button">✖ Cancel</button>
 </div></div>
 
-<script src="three.min.js?v=1.15.6"></script>
-<script src="peerjs.min.js?v=1.15.6"></script>
-<script src="utils.js?v=1.15.6"></script>
-<script src="data.js?v=1.15.6"></script>
-<script src="profile.js?v=1.15.6"></script>
-<script src="scene-setup.js?v=1.15.6"></script>
-<script src="city.js?v=1.15.6"></script>
-<script src="landmarks.js?v=1.15.6"></script>
-<script src="kaiju.js?v=1.15.6"></script>
-<script src="army.js?v=1.15.6"></script>
-<script src="effects.js?v=1.15.6"></script>
-<script src="audio.js?v=1.15.6"></script>
-<script src="world.js?v=1.15.6"></script>
-<script src="world-config.js?v=1.15.6"></script>
-<script src="net.js?v=1.15.6"></script>
-<script src="app.js?v=1.15.6"></script>
+<script src="three.min.js?v=1.15.7"></script>
+<script src="peerjs.min.js?v=1.15.7"></script>
+<script src="utils.js?v=1.15.7"></script>
+<script src="data.js?v=1.15.7"></script>
+<script src="profile.js?v=1.15.7"></script>
+<script src="scene-setup.js?v=1.15.7"></script>
+<script src="city.js?v=1.15.7"></script>
+<script src="landmarks.js?v=1.15.7"></script>
+<script src="kaiju.js?v=1.15.7"></script>
+<script src="army.js?v=1.15.7"></script>
+<script src="effects.js?v=1.15.7"></script>
+<script src="audio.js?v=1.15.7"></script>
+<script src="world.js?v=1.15.7"></script>
+<script src="world-config.js?v=1.15.7"></script>
+<script src="net.js?v=1.15.7"></script>
+<script src="app.js?v=1.15.7"></script>
 </body>
 </html>

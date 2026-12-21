@@ -80,20 +80,22 @@ const peerOpts=()=>({debug:0,config:{iceServers:NET_ICE_SERVERS}});
 /* Create a Peer claiming a fixed id. Resolves {peer} or rejects {type}.
    'unavailable-id' means somebody alive holds the id — the caller must
    then CONNECT to them, never host a second copy. */
-function claimPeer(id,timeoutMs){
+function claimPeer(id,timeoutMs,onPeer){
   return new Promise((resolve,reject)=>{
     if(typeof Peer==='undefined'){reject({type:'no-peerjs'});return;}
     let done=false;const peer=new Peer(id,peerOpts());
+    if(onPeer)onPeer(peer); /* caller can destroy it on cancel */
     const to=setTimeout(()=>{if(!done){done=true;try{peer.destroy();}catch(e){}reject({type:'timeout'});}},timeoutMs||9000);
     peer.on('open',()=>{if(!done){done=true;clearTimeout(to);resolve(peer);}});
     peer.on('error',err=>{if(!done){done=true;clearTimeout(to);try{peer.destroy();}catch(e){}
       reject({type:(err&&err.type)||'error'});}});
   });
 }
-function randomPeer(timeoutMs){
+function randomPeer(timeoutMs,onPeer){
   return new Promise((resolve,reject)=>{
     if(typeof Peer==='undefined'){reject({type:'no-peerjs'});return;}
     let done=false;const peer=new Peer(undefined,peerOpts());
+    if(onPeer)onPeer(peer);
     const to=setTimeout(()=>{if(!done){done=true;try{peer.destroy();}catch(e){}reject({type:'timeout'});}},timeoutMs||9000);
     peer.on('open',()=>{if(!done){done=true;clearTimeout(to);resolve(peer);}});
     peer.on('error',err=>{if(!done){done=true;clearTimeout(to);try{peer.destroy();}catch(e){}
@@ -559,6 +561,43 @@ const CityLink={
     this.cityPeer=null;this.resetShadow();
     this.versions[profile.id]=GAME_VERSION;
     this.startWatchdog();this.startPing();
+    this.entering=true;this.pendingPeer=null;
+    this._enterCancelP=new Promise(r=>{this.enterCancelResolve=r;});
+    try{return await this.enterInner(cityKey,profile);}
+    finally{this.entering=false;this.pendingPeer=null;}
+  },
+  raceCancel(p){
+    return Promise.race([p,this._enterCancelP.then(()=>'__cancelled__')]);
+  },
+  /* v1.15.7: the entering screen has a Cancel button — stop the
+     entry now instead of freezing until every timeout expires.
+     Pending peers are destroyed so a cancelled claim can never
+     leave a ghost host holding the city id. */
+  cancelEnter(){
+    if(!this.entering)return false;
+    this.leaving=true;
+    if(this.pendingPeer){try{this.pendingPeer.destroy();}catch(e){}
+      this.pendingPeer=null;}
+    this.destroyGuestPeer();
+    this.resolveProof(null);
+    if(this.enterCancelResolve)this.enterCancelResolve();
+    return true;
+  },
+  enterProgress(txt){
+    if(this.handlers.onEnterProgress)this.handlers.onEnterProgress(txt);
+  },
+  /* host this city on this phone right now (no city peer id yet);
+     claimCityIdLoop grabs the id in the background when it frees
+     up, so later joiners still find me. */
+  hostLocally(msg){
+    this.isHost=true;this.offline=true;this.peer=null;this.conn=null;
+    this.epoch=Math.max(1,this.epoch);this.hostId=this.profile.id;
+    this.versions[this.profile.id]=GAME_VERSION;
+    if(msg&&this.handlers.onStatus)this.handlers.onStatus(msg);
+    this.claimCityIdLoop();
+    return{role:'host',offline:true,local:true};
+  },
+  async enterInner(cityKey,profile){
     if(Presence.networkDown){
       /* signaling already proven unreachable: solo-host at once, no long wait */
       this.isHost=true;this.offline=true;this.peer=null;
@@ -566,28 +605,55 @@ const CityLink={
       if(this.handlers.onStatus)this.handlers.onStatus('Offline — solo city. Your DP still saves on this device.');
       return{role:'host',offline:true};
     }
-    /* If the world roster says kaiju are already inside, somebody
-       hosts this city (maybe a promoted shadow still claiming the
-       city id): try to CONNECT first instead of claiming the id
-       and splitting the city in two. */
+    /* v1.15.7 roamer-only entry fix. cityOccupants() includes CPU
+       roamers, so a city with only roamers (no player, nobody
+       hosting) used to look "occupied": entry tried to CONNECT to
+       a host that does not exist, and when a stale/ghost peer
+       still held the city id it retried 3x (5s connect + 1.6s
+       sleep) — the 15-20s entering freeze, then back to the
+       globe. Now only real PLAYERS count as a host to join.
+       Roamer-only (or empty): claim the city straight away and
+       become host; the host then claims the roamers at once
+       (startHostDuties). If a ghost still holds the city id, one
+       quick 2.5s probe, then host locally — never freeze. */
     const occupants=(typeof cityOccupants==='function')
       ?cityOccupants(cityKey).filter(r=>r.id!==profile.id):[];
-    if(occupants.length){
-      const ok=await this.connectAsGuest(5000);
+    const humans=occupants.filter(r=>!r.cpu);
+    const roamerOnly=occupants.length>0&&!humans.length;
+    if(humans.length){
+      /* kaiju players are already inside: somebody hosts this city
+         (maybe a promoted shadow still claiming the city id), so
+         CONNECT first instead of claiming the id and splitting
+         the city in two. */
+      this.enterProgress('Joining the kaiju inside…');
+      const ok=await this.raceCancel(this.connectAsGuest(5000));
+      if(ok==='__cancelled__'||this.leaving)return{role:'cancelled'};
       if(ok){
-        const proof=await this.waitProof(6000);
+        const proof=await this.raceCancel(this.waitProof(6000));
+        if(proof==='__cancelled__'||this.leaving)return{role:'cancelled'};
         if(proof==='version'){this.destroyGuestPeer();
           return{role:'version',hostVersion:this.mismatchVersion};}
         if(proof)return{role:'guest'};
         this.destroyGuestPeer();
       }
     }
-    for(let attempt=0;attempt<3&&!this.leaving;attempt++){
+    const attempts=humans.length?3:1;
+    for(let attempt=0;attempt<attempts&&!this.leaving;attempt++){
+      this.enterProgress(roamerOnly
+        ?'🤖 Roamer city — taking charge…':'Claiming the city…');
       try{
-        const peer=await claimPeer(cityPeerId(cityKey),4500);
+        const peer=await this.raceCancel(claimPeer(cityPeerId(cityKey),4500,
+          p=>{this.pendingPeer=p;}));
+        if(peer==='__cancelled__'||this.leaving){
+          if(peer&&peer!=='__cancelled__'){try{peer.destroy();}catch(e){}}
+          return{role:'cancelled'};
+        }
+        this.pendingPeer=null;
         this.setupHost(peer,true);
         return{role:'host'};
       }catch(e){
+        this.pendingPeer=null;
+        if(this.leaving)return{role:'cancelled'};
         if(e.type!=='unavailable-id'){
           /* no network: host a solo city so the game still plays */
           this.isHost=true;this.offline=true;this.peer=null;
@@ -596,19 +662,44 @@ const CityLink={
           return{role:'host',offline:true};
         }
       }
-      /* city id held: join as guest, but only count it once the host
-         actually answers (welcome/full). A host mid-migration may hold
+      /* city id held by somebody. */
+      if(!humans.length){
+        /* No player inside per the fresh roster, so the id holder
+           is a ghost (left/backgrounded phone) or a host who just
+           arrived. One quick probe: a real host answers fast. No
+           answer = host locally now and claim the roamers; the
+           city id is grabbed in the background when it frees. */
+        this.enterProgress('Checking for a host…');
+        const ok=await this.raceCancel(this.connectAsGuest(2500));
+        if(ok==='__cancelled__'||this.leaving)return{role:'cancelled'};
+        if(ok){
+          const proof=await this.raceCancel(this.waitProof(2500));
+          if(proof==='__cancelled__'||this.leaving)return{role:'cancelled'};
+          if(proof==='version'){this.destroyGuestPeer();
+            return{role:'version',hostVersion:this.mismatchVersion};}
+          if(proof)return{role:'guest'};
+          this.destroyGuestPeer();
+        }
+        return this.hostLocally('👑 You are the city host!');
+      }
+      /* join as guest, but only count it once the host actually
+         answers (welcome/full). A host mid-migration may hold
          the id briefly and never answer — then retry the claim. */
-      const ok=await this.connectAsGuest(5000);
+      this.enterProgress('Joining the host…');
+      const ok=await this.raceCancel(this.connectAsGuest(5000));
+      if(ok==='__cancelled__'||this.leaving)return{role:'cancelled'};
       if(ok){
-        const proof=await this.waitProof(6000);
+        const proof=await this.raceCancel(this.waitProof(6000));
+        if(proof==='__cancelled__'||this.leaving)return{role:'cancelled'};
         if(proof==='version'){this.destroyGuestPeer();
           return{role:'version',hostVersion:this.mismatchVersion};}
         if(proof)return{role:'guest'};
         this.destroyGuestPeer();
       }
-      await sleep(1600); /* let a migrating successor claim first */
+      const slept=await this.raceCancel(sleep(1600));
+      if(slept==='__cancelled__'||this.leaving)return{role:'cancelled'};
     }
+    if(this.leaving)return{role:'cancelled'};
     return{role:'failed'};
   },
   /* peer = the peer guests connect to. isCityPeer: it holds the
@@ -639,14 +730,18 @@ const CityLink={
   },
   async connectAsGuest(timeoutMs){
     if(this.leaving)return false;
+    const gen=this.gen;
     try{
-      const peer=await randomPeer(6000);
+      const peer=await randomPeer(6000,p=>{this.pendingPeer=p;});
+      if(gen!==this.gen){try{peer.destroy();}catch(e){}return false;}
+      this.pendingPeer=peer;
       peer.on('error',()=>{});
       /* a guest peer must also ACCEPT links: if I become the shadow,
          the other guests connect to me on this same peer */
       this.acceptConnections(peer);
       const conn=await connectTo(peer,cityPeerId(this.cityKey),timeoutMs||4000);
-      if(this.leaving){try{peer.destroy();}catch(e){}return false;}
+      if(this.leaving||gen!==this.gen){try{peer.destroy();}catch(e){}return false;}
+      this.pendingPeer=null;
       this.peer=peer;this.conn=conn;this.isHost=false;
       this.peerIds[this.profile.id]=peer.id;
       this.lastHostMsgAt=Date.now(); /* grace while the host answers */
@@ -1121,7 +1216,10 @@ const CityLink={
         const peer=await claimPeer(cityPeerId(this.cityKey),3500);
         if(this.leaving||!this.isHost){try{peer.destroy();}catch(e){}return;}
         this.cityPeer=peer;
+        if(!this.peer)this.peer=peer;
+        this.peerIds[this.profile.id]=peer.id;
         this.acceptConnections(peer);
+        this.refreshShadow(); /* tell guests where the host lives */
         netLog('shadow host claimed city id after',tries,'tries');
       }catch(e){
         if(tries<40&&!this.leaving&&this.isHost)

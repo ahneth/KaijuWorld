@@ -1,5 +1,6 @@
-/* Kaiju World v1.15.6 — app.js: title poster, globe, city game
-   (v1.15.6 random corner city entry for players + CPU roamers;
+/* Kaiju World v1.15.7 — app.js: title poster, globe, city game
+   (v1.15.7 roamer-only entry fix + no edge banner + entering progress/cancel;
+   v1.15.6 random corner city entry for players + CPU roamers;
     v1.15.0 globe pinch/wheel zoom + very slow idle turn;
     v1.14.0 distance mixing: opponent/world SFX mixed by distance)
    (host-authoritative + shadow host hot standby, CPU roamers) */
@@ -10,6 +11,7 @@ const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],
   peerStatus:'',peerOpts:{},deleteTarget:null,createBusy:false,worldTimer:null,
   lastEntryCorners:{}};
 let CS=null; /* city session */
+let enterSeq=0; /* v1.15.7: cancels an in-flight city entry */
 /* v1.15.0: a pinch that starts/ends on a city pin must not also
    select that city when the fingers lift */
 let globePinchEndedAt=0;
@@ -41,8 +43,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.6':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.6':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.7':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.7':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -2573,27 +2575,36 @@ async function enterCity(key){
     try{SFX.pop();}catch(e){}
     return;
   }
+  /* v1.15.7: entering screen from the first tap, with progress
+     text per step and a Cancel button — entry never just freezes */
+  const seq=++enterSeq;
+  setLoading('Entering… checking the world 🌍',key);
   await loadWorldConfig();
+  if(seq!==enterSeq)return; /* cancelled */
   const block=liveopsBlockReason('');
-  if(block){$('net-status').textContent=block;refreshLiveopsBanner();return;}
+  if(block){setLoading(null);$('net-status').textContent=block;refreshLiveopsBanner();return;}
   if(!CITY_KEYS.includes(key)){
+    setLoading(null);
     $('net-status').textContent=cityDef(key).name+' is closed right now.';
     return;
   }
   if(WorldAPI.configured)await syncWorld(); /* registry first: fresh occupants/host */
+  if(seq!==enterSeq)return; /* cancelled */
   if(!WorldAPI.roamersOnline)localRoamerTick();
-  if(CS)return;
+  if(CS){setLoading(null);return;}
   if(cityCooldownActive()){ /* server attrs may have restored it */
+    setLoading(null);
     KW.selectedCity=key;refreshPinsAndCities();updateNetStatus();
     try{SFX.pop();}catch(e){}
     return;
   }
   const occ=cityOccupants(key);
   if(occ.length>=MAX_CITY_PLAYERS&&!occ.some(r=>KW.profile&&r.id===KW.profile.id)){
-    alertCityFull(key);return;
+    setLoading(null);alertCityFull(key);return;
   }
   const gate=cityEnterGate(key);
   if(gate.blocked){
+    setLoading(null);
     KW.selectedCity=key;refreshPinsAndCities();
     $('net-status').textContent='🔒 '+cityDef(key).name+' is rebuilding — '+
       Math.floor(gate.rec)+'% standing (need '+Math.round(gate.need)+'%). Try another city!';
@@ -2612,6 +2623,7 @@ async function enterCity(key){
   CS=session;
   const handlers={
     onStatus(txt){showToast(txt,4200);},
+    onEnterProgress(txt){if(seq===enterSeq)setLoading(txt,key);},
     onJoin(profile){hostAddGuest(profile);},
     onInput(id,input){const p=CS&&CS.players.get(id);if(p)p.input=input;},
     onAction(id,action){if(CS&&CS.role==='host')hostAction(id,action);},
@@ -2699,7 +2711,12 @@ async function enterCity(key){
     try{res=await CityLink.enter(key,KW.profile,handlers);}
     catch(e){res={role:'failed'};}
   }
-  if(!CS)return; /* full */
+  if(!CS)return; /* full / cancelled */
+  if(res.role==='cancelled'){
+    CS=null;setLoading(null);
+    $('net-status').textContent='Entry cancelled — back on the globe 🌍';
+    return;
+  }
   if(res.role==='failed'){
     CS=null;setLoading(null);
     $('net-status').textContent='Could not reach that city. Check your connection and try again.';
@@ -2732,6 +2749,16 @@ async function enterCity(key){
     startHostDuties(session);
   }
   /* guest: wait for welcome (guestWelcome finishes entry) */
+}
+/* v1.15.7 Cancel button on the entering screen */
+function cancelEntering(){
+  if(CS&&(CS.welcomed||CS.role==='host'))return; /* already in */
+  enterSeq++; /* stale enterCity() steps bail out */
+  if(typeof CityLink!=='undefined')CityLink.cancelEnter();
+  if(CS&&!CS.welcomed){CS=null;CityLink.leave(null);}
+  setLoading(null);
+  $('net-status').textContent='Entry cancelled — back on the globe 🌍';
+  try{SFX.pop();}catch(e){}
 }
 function alertCityFull(key){
   const name=key?cityDef(key).name:'That city';
@@ -4766,7 +4793,10 @@ function updateCityHud(t){
   if(CS.hintUntil&&performance.now()>CS.hintUntil){
     $('chargeHint').classList.add('gone');CS.hintUntil=0;
   }
-  /* edge-leave state + compass to nearest edge  */
+  /* edge-leave state only (v1.15.7: the edge-distance banner is
+     gone — it blocked other kaiju HP bars and the view. The
+     glowing green edge + Leave button state still show the way;
+     tapping Leave away from the edge explains in a toast.) */
   CS.hudTick=(CS.hudTick||0)+1;
   if(CS.hudTick%5===0){
     const atEdge=atCityEdge(me.x,me.y);
@@ -4775,21 +4805,10 @@ function updateCityHud(t){
     lb.classList.toggle('ready',atEdge);
     lb.title=atEdge?'Leave city':'Go to the city edge to leave';
     lb.innerHTML=(atEdge?'🌍':'🔒')+'<span>Leave</span>';
-    const compass=$('edge-compass');
     if(atEdge){
-      compass.hidden=false;
-      compass.innerHTML='🌍 City edge — you can leave now!';
       if(!CS.edgeToastShown){CS.edgeToastShown=true;
         showToast('🌍 You reached the city edge — tap Leave to go!',3200);}
-    }else{
-      CS.edgeToastShown=false;
-      const e=nearestEdge(me.x,me.y);
-      const theta=Math.atan2(e.vx,e.vy);
-      const rot=Math.round((CS.camYaw-theta)*180/Math.PI);
-      compass.hidden=false;
-      compass.innerHTML='<span class="edge-arrow" style="transform:rotate('+rot+'deg)">⬆️</span>'+
-        ' Edge '+Math.max(0,Math.round(e.d-EDGE_BAND))+' · leave at the glowing border';
-    }
+    }else CS.edgeToastShown=false;
   }
 }
 
@@ -5031,6 +5050,8 @@ function bindInput(){
       try{SFX.tick();}catch(err){}
     });
   }
+  const lc=$('btn-loading-cancel');
+  if(lc)lc.addEventListener('click',cancelEntering);
   $('btn-enter').addEventListener('click',()=>{
     initAudio();
     if(KW.selectedCity)enterCity(KW.selectedCity);

@@ -293,12 +293,6 @@ button{font-family:inherit;cursor:pointer}
 .leave-btn span{display:block;font-size:10px;letter-spacing:.4px}
 .leave-btn.locked{opacity:.55;filter:grayscale(.7)}
 .leave-btn.ready{border-color:#69f0ae;box-shadow:0 0 0 2px rgba(105,240,174,.65),0 0 18px rgba(105,240,174,.8)}
-.edge-compass{position:absolute;left:50%;transform:translateX(-50%);
-  top:calc(122px + env(safe-area-inset-top,0px));max-width:94vw;text-align:center;
-  background:rgba(10,40,24,.78);border:2px solid rgba(105,240,174,.65);color:#d8ffe9;
-  font-size:12.5px;font-weight:900;padding:5px 14px;border-radius:999px;
-  white-space:nowrap;pointer-events:none;z-index:6}
-.edge-arrow{display:inline-block}
 .hud-players{position:absolute;top:calc(122px + env(safe-area-inset-top,0px));left:10px;display:flex;
   flex-direction:column;gap:4px;max-width:190px}
 .hud-player{display:flex;align-items:center;gap:6px;background:rgba(15,8,40,.68);border-radius:99px;
@@ -747,8 +741,6 @@ button:focus-visible,input:focus-visible,summary:focus-visible{
   box-shadow:var(--kw-hairline),0 10px 24px rgba(2,0,14,.36)}
 .leave-btn.ready{border:none;
   box-shadow:inset 0 0 0 1px rgba(75,227,165,.75),0 0 22px rgba(75,227,165,.55)}
-.edge-compass{border:none;background:rgba(8,42,28,.72);backdrop-filter:blur(8px);
-  color:#c9f7e2;font-weight:750;box-shadow:var(--kw-hairline),var(--kw-shadow-sm)}
 .hud-player{background:rgba(13,8,36,.62);backdrop-filter:blur(8px);
   font-weight:700;box-shadow:var(--kw-hairline)}
 .hud-player .hp-mini{height:6px;background:rgba(4,2,16,.6)}
@@ -1025,6 +1017,10 @@ button:focus-visible,input:focus-visible,summary:focus-visible{
   text-shadow:0 3px 0 rgba(0,0,0,.45),0 8px 26px rgba(0,0,0,.7)}
 .loading-city-name:empty{display:none}
 #loading-text{font-size:16px;font-weight:800;color:#cfc6ff}
+.loading-cancel{margin-top:6px;padding:10px 26px;border:none;border-radius:999px;
+  background:rgba(255,255,255,.14);color:#fff;font-size:15px;font-weight:900;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);cursor:pointer}
+.loading-cancel:active{transform:scale(.95)}
 @media(prefers-reduced-motion:reduce){.loading-city-icon{animation:none}}
 
 /* 5) city HUD top: 3 boxes, exactly the same height, no blank
@@ -1043,7 +1039,6 @@ button:focus-visible,input:focus-visible,summary:focus-visible{
 #hpname{min-width:0;flex:1}
 #hpname>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #hptext{flex:none}
-.edge-compass{top:calc(140px + env(safe-area-inset-top,0px))}
 .hud-players{top:calc(106px + env(safe-area-inset-top,0px))}
 .destroyed-timer{top:calc(env(safe-area-inset-top,0px) + 106px)}
 @media(max-width:640px){
@@ -1052,8 +1047,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{
   .leave-btn span{font-size:11.5px}
   #scorebox{padding:5px 9px}
   .hud-players{top:calc(102px + env(safe-area-inset-top,0px))}
-  .edge-compass{top:calc(136px + env(safe-area-inset-top,0px))}
-  .barlabel{font-size:9.5px;gap:5px}
+    .barlabel{font-size:9.5px;gap:5px}
   .hud-kaiju-icon{width:19px;height:19px}
 }
 
@@ -1075,9 +1069,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{
   to{transform:translateX(-50%) scale(1.03)}}
 /* while the two-line countdown shows, edge compass + player list
    step down below it instead of hiding behind the banner */
-#screen-city:has(#destroyed-timer:not([hidden])) .edge-compass{
-  top:calc(172px + env(safe-area-inset-top,0px))}
-#screen-city:has(#destroyed-timer:not([hidden])) .hud-players{
+#screen-city:has(#destroyed-timer:not([hidden])) #screen-city:has(#destroyed-timer:not([hidden])) .hud-players{
   top:calc(172px + env(safe-area-inset-top,0px))}
 @media(max-width:640px){
   #topbar .city-sound-btn{width:48px;padding:5px 2px;font-size:22px}
@@ -1085,9 +1077,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{
   .leave-btn{width:62px}
   #scorebox{padding:5px 7px}
   .destroyed-timer{padding:7px 14px}
-  #screen-city:has(#destroyed-timer:not([hidden])) .edge-compass{
-    top:calc(166px + env(safe-area-inset-top,0px))}
-  #screen-city:has(#destroyed-timer:not([hidden])) .hud-players{
+  #screen-city:has(#destroyed-timer:not([hidden]))   #screen-city:has(#destroyed-timer:not([hidden])) .hud-players{
     top:calc(166px + env(safe-area-inset-top,0px))}
 }
 
@@ -1143,8 +1133,6 @@ button.kc-play:active{transform:scale(.92)}
 #screen-city .city-sound-btn:active{transform:scale(.92)}
 #screen-city:has(#destroyed-timer:not([hidden])) .city-sound-btn{
   top:calc(104px + env(safe-area-inset-top,0px))}
-.edge-compass{left:calc(50% - 34px);max-width:calc(100vw - 96px);
-  overflow:hidden;text-overflow:ellipsis}
 .destroyed-timer{left:calc(50% - 40px);
   max-width:min(calc(100vw - 116px),560px)}
 @media(max-width:640px){
