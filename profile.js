@@ -1,11 +1,11 @@
-/* Kaiju World v1.15.4 — profile.js: flexible config document, colours,
+/* Kaiju World v1.15.5 — profile.js: flexible config document, colours,
    DP/levels, save data, generic species/cities, recovery + HP maths.
    The permanent world config is ONE nested JSON document served by
    GET /api/config. It deep-merges over DEFAULT_WORLD_CONFIG below:
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.15.4';
+const KW_VERSION='1.15.5';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {

@@ -1,4 +1,4 @@
-/* Kaiju World v1.15.4 — world.js: 3D globe (pinch zoom, idle turn 1 rev/min) + city scene */
+/* Kaiju World v1.15.5 — world.js: 3D globe (pinch zoom, idle turn 1 rev/min) + city scene */
 "use strict";
 function buildBoat(x,y,s,hull,sail){
   const g=new THREE.Group();
@@ -430,9 +430,11 @@ let globeStars=null;
    Untouched, the earth turns by itself: after a short pause it
    eases in to GLOBE_IDLE_SPEED rad/s = 6 deg/s, one full turn
    in 1 minute (v1.15.2; was ~0.8 deg/s / 7.5 min), pausing
-   while touched/pinched. */
+   while touched/pinched. v1.15.5: shorter delay + ramp so the
+   turn is clearly moving ~2s after hands-off (was 2.5s delay +
+   3s ramp = full speed only after 5.5s, easy to miss). */
 const GLOBE_ZOOM_MIN=.72,GLOBE_ZOOM_MAX=2.8;
-const GLOBE_IDLE_DELAY=2.5,GLOBE_IDLE_SPEED=Math.PI/30; /* 6 deg/s = 360deg/60s */
+const GLOBE_IDLE_DELAY=1.2,GLOBE_IDLE_SPEED=Math.PI/30; /* 6 deg/s = 360deg/60s */
 /* Direction (v1.15.4, verified): idle adds +yaw. yawToFaceLon(lon)
    = -90deg-lon, so +yaw walks the centred longitude WESTWARD and
    a fixed city drifts RIGHT across the face — surface moving
@@ -549,15 +551,24 @@ function globeUpdate(dt){
       Globe.idle=0;
     }else{
       /* untouched: brief pause, then ease into the 1 rev/min
-         turn (smoothstep ramp so it never lurches) */
+         turn (smoothstep ramp so it never lurches).
+         v1.15.5: NOT gated on REDUCED any more. Phones with
+         reduced-motion / animations-off (common Android setting)
+         had the idle turn frozen solid — "no visible rotation"
+         — while the user explicitly asked for 1 turn/minute.
+         The slow globe turn is the requested behaviour; other
+         reduced-motion handling elsewhere is unchanged. */
       Globe.idle+=dt;
-      if(Globe.idle>GLOBE_IDLE_DELAY&&!REDUCED){
-        const r=Math.min(1,(Globe.idle-GLOBE_IDLE_DELAY)/3);
+      if(Globe.idle>GLOBE_IDLE_DELAY){
+        const r=Math.min(1,(Globe.idle-GLOBE_IDLE_DELAY)/1.5);
         Globe.yaw+=dt*GLOBE_IDLE_SPEED*r*r*(3-2*r);
       }
     }
   }
   Globe.pitch=clamp(Globe.pitch,-.35,.78);
+  /* keep yaw bounded so a long session never loses float
+     precision (a precision-starved yaw would judder the pins) */
+  if(Globe.targetYaw==null)Globe.yaw=wrapAngle(Globe.yaw);
   if(globeGroup)globeGroup.rotation.y=Globe.yaw;
   /* pitch is camera elevation (see renderWorldGlobe), so the faced
      city stays centred instead of tipping toward the top limb */

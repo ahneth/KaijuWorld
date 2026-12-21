@@ -1,4 +1,4 @@
-/* Kaiju World v1.15.4 — app.js: title poster, globe, city game
+/* Kaiju World v1.15.5 — app.js: title poster, globe, city game
    (v1.15.0 globe pinch/wheel zoom + very slow idle turn;
     v1.14.0 distance mixing: opponent/world SFX mixed by distance)
    (host-authoritative + shadow host hot standby, CPU roamers) */
@@ -39,8 +39,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.4':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.4':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.5':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.5':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -443,7 +443,15 @@ function renderKaijuList(){
        the green ▶ button (it was a dead decorative span before).
        Delete below stops propagation, so it never triggers play. */
     const playKaiju=()=>{if(KW.titleTapAt&&performance.now()-KW.titleTapAt<900)return;
-      initAudio();enterWorld(k);};
+      /* audio unlock must never block entering the world */
+      try{initAudio();}catch(e){}
+      /* never fail silently: if entering the world breaks, say why */
+      Promise.resolve(enterWorld(k)).catch(err=>{
+        const st=$('select-status');
+        if(st){st.textContent='⚠️ Could not enter the world: '+
+          ((err&&err.message)||err||'unknown error')+' — tap again.';
+          st.classList.add('offline');}
+      });};
     main.addEventListener('click',ev=>{ev.stopPropagation();playKaiju();});
     const play=document.createElement('button');
     play.type='button';play.className='kc-play';play.textContent='▶';
@@ -1678,7 +1686,18 @@ async function ejectDestroyedCity(){
 }
 const CITY_SHORT={sf:'SF',nyc:'NEW YORK',rio:'RIO',london:'LONDON',paris:'PARIS',rome:'ROME',cairo:'CAIRO',moscow:'MOSCOW',delhi:'DELHI',hk:'HONG KONG',beijing:'BEIJING',seoul:'SEOUL',tokyo:'TOKYO',sydney:'SYDNEY',honolulu:'HONOLULU',dubai:'DUBAI',buenosaires:'B. AIRES',capetown:'CAPE TOWN',mexicocity:'MEXICO CITY',singapore:'SINGAPORE'};
 function buildPins(){
-  const layer=$('pin-layer');layer.innerHTML='';
+  const layer=$('pin-layer');
+  /* v1.15.5 SHAKE FIX: this runs on every periodic config
+     refresh. Destroying + recreating every pin made them all
+     reappear at the top-left corner and slide back into place
+     (the button transform transition) — every pin shaking a
+     little every few seconds. If the city set is unchanged,
+     keep the existing pin elements (and their projected
+     transforms) exactly as they are. */
+  const existing=[...layer.querySelectorAll('.city-pin')].map(b=>b.dataset.city);
+  if(existing.length===CITY_KEYS.length&&
+     existing.every((k,i)=>k===CITY_KEYS[i]))return;
+  layer.innerHTML='';
   for(const key of CITY_KEYS){
     const btn=document.createElement('button');
     btn.type='button';btn.className='city-pin pin-'+key;btn.dataset.city=key;
@@ -1715,12 +1734,18 @@ function refreshPinsAndCities(){
     btn.classList.toggle('locked',gate.blocked);
     const cdMs=cityCooldownMs();
     btn.classList.toggle('cooldown',cdMs>0);
-    btn.querySelector('.pin-fill').style.width=rec+'%';
-    btn.querySelector('.pin-name').textContent=cdMs>0
+    /* v1.15.5: only write label/fill when they actually change.
+       This runs every second + every heartbeat; rewriting the
+       same text reflows the pin and its centred label jitters. */
+    const fillEl=btn.querySelector('.pin-fill');
+    if(fillEl.style.width!==rec+'%')fillEl.style.width=rec+'%';
+    const pinLabel=cdMs>0
       ?(CITY_SHORT[key]||cityDef(key).name)+' ⏳'+fmtCountdown(cdMs)
       :(gate.blocked?'🔒 ':'')+
       (CITY_SHORT[key]||cityDef(key).name)+' '+rec+'%'+
       (occ.length?' · '+occ.length+'/'+MAX_CITY_PLAYERS:'');
+    const nameEl=btn.querySelector('.pin-name');
+    if(nameEl.textContent!==pinLabel)nameEl.textContent=pinLabel;
     fillOccupantIcons(btn.querySelector('.pin-icons'),occ);
   });
   const page=$('tab-cities');page.innerHTML='';
@@ -1770,14 +1795,18 @@ function refreshCityCard(){
     ?'FULL ('+MAX_CITY_PLAYERS+'/'+MAX_CITY_PLAYERS+')!'
     :occ.length?occ.length+' inside'+(cpuN?' ('+cpuN+' 🤖 CPU)':'')+' — join them!'
     :'Empty — first host! 👑');
-  const box=$('city-card-occupants');box.innerHTML='';
+  const box=$('city-card-occupants');
+  /* v1.15.5: rebuild occupant chips only when they change —
+     this runs every second and rebuilding reflowed the card */
+  const occSig=key+'|'+occ.map(r=>r.id+':'+(r.level||levelFromDP(r.dp||0))+':'+(r.cpu?1:0)).join('|');
+  if(box.dataset.sig!==occSig){box.dataset.sig=occSig;box.innerHTML='';
   for(const r of occ.slice(0,MAX_CITY_PLAYERS)){
     const chip=document.createElement('span');chip.className='occupant-chip';
     chip.appendChild(miniKaijuIcon(r.species,r.colour,r.name,r.cpu));
     const nm=document.createElement('span');nm.className='occ-name';
     nm.textContent=(r.cpu?'🤖 ':'')+r.name+' · Lv '+(r.level||levelFromDP(r.dp||0))+(r.cpu?' · CPU':'');
     chip.appendChild(nm);box.appendChild(chip);
-  }
+  }}
   const enter=$('btn-enter');
   const block=liveopsBlockReason('');
   const gate=cityEnterGate(key);

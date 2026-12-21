@@ -1226,6 +1226,14 @@ button.kc-play:active{transform:scale(.92)}
    spread apart on their own and labels grow slightly (JS scale).
    Pins never let the browser steal a pinch for page zoom. */
 .city-pin,.roamer-pin{touch-action:none}
+/* v1.15.5 SHAKE FIX: pins/roamers are <button>s, so the global
+   button{transition:transform .12s,opacity .15s} applied to
+   them — but projectPins() rewrites their transform EVERY
+   frame. Each frame restarted a .12s ease, so pins lagged,
+   juddered and never sat exactly on the globe surface while
+   it turned. Per-frame projected items get NO transition:
+   they are glued to the globe, frame for frame. */
+.city-pin,.roamer-pin{transition:none}
 .map-box.zoom-low .city-pin:not(.sel) .pin-bar,
 .map-box.zoom-low .city-pin:not(.sel) .pin-icons{display:none}
 .map-box.zoom-low .city-pin .pin-name{padding:1px 5px}
