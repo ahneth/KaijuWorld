@@ -1,5 +1,7 @@
-/* Kaiju World v1.16.0 — app.js: title poster, globe, city game
-   (v1.16.0 presence lease + one-instance lock + fail-closed ALONE
+/* Kaiju World v1.16.2 — app.js: title poster, globe, city game
+   (v1.16.2 roamer birth = level-spread tiers over ALL player
+   kaiju, online + offline; existing roamers unchanged;
+   v1.16.0 presence lease + one-instance lock + fail-closed ALONE
    sandbox + diagnostics + TURN-relay join retry;
    v1.15.10 wading kaiju (max 25% submerged) + wakes + land-only tanks;
    v1.15.9 chunky 3D buttons + city pinch/wheel zoom + swipe pitch;
@@ -1337,10 +1339,11 @@ function miniKaijuIcon(species,colourId,name,cpu){
 /* ================= v1.9.0 CPU ROAMERS =================
    6-8 wild CPU kaiju roam the world (config roamers.count,
    default 7), max 2 per city, city cap 4 kaiju TOTAL. Permanent
-   world: the server owns them (lazy tick, birth/rebirth DP
-   +/-30% of the average DP of PLAYERS online only — roamers
-   never count in that average, and existing roamers are never
-   rescaled when players come online; v1.10.0), empty-city
+   world: the server owns them (lazy tick, birth/rebirth by
+   slot level-spread tier over ALL player kaiju, online +
+   offline, DP +/-spread% — config roamers.birthDpSpreadPct,
+   default 30; roamers and deleted kaiju never count, and
+   existing roamers are never rescaled; v1.16.2), empty-city
    damage to a per-visit randomized floor (v1.15.0: rolled
    50-70% on entry/claim, kept for that whole visit, roamer
    leaves when the city reaches its rolled floor),
@@ -1464,30 +1467,72 @@ function localTravelMs(fromSlug,toSlug){
 }
 const localStayMs=()=>Math.round((roamerCfg().stayMinMinutes+
   Math.random()*(roamerCfg().stayMaxMinutes-roamerCfg().stayMinMinutes))*60000);
-/* Birth/rebirth DP (v1.10.0): +/-spread% of the average DP of
-   PLAYERS online only. Roamers are excluded entirely — they
-   must never drag their own birth average down — and existing
-   roamers are never rescaled; only a birth/rebirth rolls DP.
-   One entry per player kaiju, and my own DP is my current
-   local DP (the roster copy can lag a flush behind). */
-function onlinePlayerAvgDp(){
-  const byId=new Map();
-  for(const r of KW.roster||[]){
-    if(!r||!r.id||r.cpu||isCpuId(r.id))continue; /* players only */
-    byId.set(r.id,Math.max(0,r.dp||0));
-  }
-  if(KW.profile&&KW.profile.id&&!isCpuId(KW.profile.id))
-    byId.set(KW.profile.id,Math.max(0,KW.profile.dp||0));
-  if(!byId.size)return null;
-  let sum=0;for(const dp of byId.values())sum+=dp;
-  return sum/byId.size;
+/* Birth/rebirth DP (v1.16.2 level-spread tiers, replacing the
+   v1.16.1 median): Min level = the birthTierMinPercentile
+   (default 20th) percentile level of ALL player kaiju, online
+   + offline — the roamers worker reads every non-deleted kaiju
+   row in D1 — and Max level = the highest player level. Each
+   slot sits at Min + fraction x (Max-Min) LEVELS, fractions
+   from config roamers.birthTierSpreadFractions (default
+   [0,0,.2,.2,.4,.4,.6]: 2 weak, 2 medium, 2 medium-high,
+   1 high; slots past the list cycle it). Levels, not raw DP:
+   DP is quadratic, so a DP spread would leave no roamers where
+   most players actually are. The target level converts back
+   to DP on the progression curve, then rolls
+   +/-roamers.birthDpSpreadPct (default 30). Roamers are
+   excluded entirely and existing roamers are never rescaled;
+   only a birth/rebirth rolls, in its own slot's tier. Locally
+   (ALONE sandbox / roamers worker down) the same tiers are
+   taken over every player kaiju this phone knows: its own
+   kaiju list, the all-time leaderboard (online + offline
+   players) and the online roster, de-duplicated by name
+   (names are unique in the permanent world), freshest copy
+   winning, my current local DP last. Percentile = linear
+   interpolation between the nearest ranks. */
+function percentileLevelOf(levels,pct){
+  if(!levels.length)return null;
+  const s=levels.slice().sort((a,b)=>a-b);
+  const rank=(s.length-1)*clamp(pct,0,100)/100;
+  const lo=Math.floor(rank),hi=Math.ceil(rank);
+  return s[lo]+(s[hi]-s[lo])*(rank-lo);
 }
-function localBirthDp(){
+function localAllPlayerLevels(){
+  const byKey=new Map();
+  const add=(k,dp)=>{
+    if(!k||k.cpu||isCpuId(k.id)||k.deletedAt||k.deleted)return;
+    const key=k.name?'name:'+nameKeyOf(k.name):(k.id?'id:'+k.id:null);
+    if(key)byKey.set(key,Math.max(0,dp==null?k.dp||0:dp));
+  };
+  for(const k of loadKaijuList())add(k);
+  for(const r of KW.board||[])add(r);   /* all players, on+off */
+  for(const r of KW.roster||[])add(r);  /* online, fresher */
+  if(KW.profile)add(KW.profile,KW.profile.dp||0); /* freshest */
+  return [...byKey.values()].map(dp=>levelFromDP(dp));
+}
+function roamerBirthTier(slot,levels){
+  if(!levels||!levels.length)return null;
   const cfg=roamerCfg();
-  let avg=onlinePlayerAvgDp();
-  if(avg==null)avg=cfg.fallbackDp; /* nobody known online yet */
+  const minLevel=percentileLevelOf(levels,
+    cfg.birthTierMinPercentile==null?20:cfg.birthTierMinPercentile);
+  const maxLevel=Math.max.apply(null,levels);
+  const fractions=(cfg.birthTierSpreadFractions&&
+    cfg.birthTierSpreadFractions.length)
+    ?cfg.birthTierSpreadFractions:[0,0,.2,.2,.4,.4,.6];
+  const slotIndex=Math.abs(Math.trunc(slot||0))%fractions.length;
+  const fraction=clamp(fractions[slotIndex],0,1);
+  const targetLevel=clamp(minLevel+fraction*(maxLevel-minLevel),
+    1,LEVEL_CAP);
+  const curve=WORLD_CONFIG.progression.levelCurve;
+  const baseDp=curve.coefficient*
+    Math.pow(Math.max(0,targetLevel-1),curve.exponent);
+  return{minLevel,maxLevel,fraction,targetLevel,baseDp};
+}
+function localBirthDp(slot){
+  const cfg=roamerCfg();
+  const tier=roamerBirthTier(slot,localAllPlayerLevels());
+  const base=tier?tier.baseDp:cfg.fallbackDp; /* none known */
   const spread=cfg.birthDpSpreadPct/100;
-  return Math.max(0,Math.round(avg*(1+(Math.random()*2-1)*spread)));
+  return Math.max(0,Math.round(base*(1+(Math.random()*2-1)*spread)));
 }
 function localRoamerName(rows){
   const taken=new Set();
@@ -1540,7 +1585,7 @@ function localRoamerTick(){
       name:localRoamerName(rows),
       species:SPECIES_ORDER[irnd(0,SPECIES_ORDER.length-1)]||'godzilla',
       colour:COLOUR_ORDER[irnd(0,COLOUR_ORDER.length-1)]||'grey',
-      dp:localBirthDp(),hpPct:cfg.birthHpPct==null?100:cfg.birthHpPct,hpUpdatedAt:now,
+      dp:localBirthDp(slot),hpPct:cfg.birthHpPct==null?100:cfg.birthHpPct,hpUpdatedAt:now,
       state:dest?'city':'travel',citySlug:dest,
       fromSlug:dest,toSlug:dest?null:(CITY_KEYS[0]||null),
       departAt:dest?null:now,arriveAt:dest?null:now+(cfg.noDestinationRetryMinutes||1)*60000,
@@ -2732,13 +2777,11 @@ async function syncWorld(){
   updateNetStatus();
   return r;
 }
-/* v1.10.0 roamer birth-DP fix: register MY presence BEFORE the
-   world sync that ticks the roamers worker. The old order ticked
-   first, so a roamer reborn in that first tick after opening the
-   game (presence expired while away) saw nobody online and was
-   born from the leaderboard average of every kaiju on the phone
-   instead of the players actually online. Presence first, then
-   tick: a solo player's rebirth now averages that player. */
+/* Register MY presence BEFORE the world sync that ticks the
+   roamers worker (v1.10.0), so the roster/city occupants the
+   tick sees already include me. Roamer birth DP itself no
+   longer depends on who is online: since v1.16.2 it follows
+   the slot level-spread tiers over ALL player kaiju. */
 async function presenceThenSync(){
   /* Lease heartbeat first (registers presence before the roamer
      tick, v1.10.0), then the world/roster sync. No main-worker
@@ -6355,7 +6398,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   applyWorldConfig,loadWorldConfig,refreshConfigUI,refreshLiveopsBanner,
   localRoamerTick,claimCityRoamers,reportCityRoamers,roamerAI,aliveRoamers,cityRoamers,normalizeRoamer,spawnCityRoamer,rollEmptyCityFloor,ensureRoamerFloor,pruneStaleRoamers,resumePresence,reloadAuthoritativeState,setReconnectBanner,
   pickCityEntrySpawn,cityEntryAnchors,welcomePlayerStates,guestWelcome,
-  onlinePlayerAvgDp,localBirthDp,presenceThenSync,
+  localAllPlayerLevels,percentileLevelOf,roamerBirthTier,localBirthDp,presenceThenSync,
   speciesDef,cityDef,colourById,getConfig:()=>WORLD_CONFIG,
   getConfigMeta:()=>CONFIG_META,featureEnabled,liveopsBlockReason,
   get SPECIES_ORDER(){return SPECIES_ORDER;},

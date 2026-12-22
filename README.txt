@@ -1,81 +1,87 @@
-KAIJU WORLD v1.16.0 — PRESENCE LEASE + ONE-INSTANCE LOCK
+KAIJU WORLD v1.16.2 — ROAMER LEVEL-SPREAD TIERS
 ==================================================================
+
 DEPLOY (in this order):
-1. GAME: upload the WHOLE ROOT code files in this zip
+1. ROAMERS WORKER (separate auto-deploy package
+   KaijuRoamersAutoDeploy_*.zip): upload ONLY
+   workers/roamers/worker.js to GitHub, commit. The
+   deploy-roamers workflow auto-deploys it (green tick).
+   Verify: https://kaiju-roamers-api.kneth-vpn.workers.dev/api/health
+   returns version 1.4.0 + feature "level-spread-birth-tiers".
+   wrangler.toml + workflow in the package are UNCHANGED
+   reference copies — do not re-upload them.
+2. GAME: upload the WHOLE ROOT code files in this zip
    (index.html, style.css, app.js, world.js, profile.js, audio.js,
    data.js, city.js, landmarks.js, kaiju.js, army.js, effects.js,
    scene-setup.js, utils.js, net.js, world-config.js, three.min.js,
    peerjs.min.js, manifest.webmanifest, sw.js, README.txt).
    images/, bgm/ and sfx/ are UNCHANGED — skip those folders.
-   Until step 2 is done, permanent kaiju show ALONE sandbox
-   (fail-closed by design, nothing is saved or merged).
-2. PRESENCE WORKER: upload the separate auto-deploy package
-   (KaijuWorldPresenceAutoDeploy_*.zip): workers/presence/ whole
-   folder + github/workflows/deploy-presence.yml renamed to
-   .github/workflows/deploy-presence.yml on GitHub, then run the
-   "Deploy kaiju-presence-api" workflow (green tick).
-   Verify: https://kaiju-presence-api.kneth-vpn.workers.dev/api/health
-   returns version 1.0.0.
+   (Game first also works: old worker keeps the v1.16.1 median
+   rule until step 1 lands; help text describes the new rule.)
 3. Main kaiju-world-api (v1.2.0), kaiju-names-api and
-   kaiju-roamers-api are UNTOUCHED — do not upload them.
-   SQL: NONE. The presence worker self-migrates the shared D1.
+   kaiju-presence-api are UNTOUCHED — do not upload them.
+   SQL: NONE for defaults. Optional D1 tuning only:
+   roamers.birthTierMinPercentile = 20,
+   roamers.birthTierSpreadFractions =
+   [0, 0, 0.2, 0.2, 0.4, 0.4, 0.6],
+   roamers.birthDpSpreadPct = 30.
 
 CHANGE
-- Login handshake + session lease in D1 (new kaiju-presence-api
-  worker, shared D1, self-migrating): heartbeat every 10s,
-  inactive after 30s silent (greyed in Players, not a city
-  occupant), offline after 90s (off the roster). Logout marks
-  offline at once.
-- One-instance lock per kaiju AND per phone: a second live
-  instance gets "already online" + TAKE OVER; takeover kicks the
-  old instance on its next heartbeat/report. Stale-session
-  reports are rejected server-side; legacy presence/host rows
-  with no live lease are cleared.
-- Roster + city occupants + host are D1-authoritative. City host
-  claim is tied to the session; ghost host expires in 20s.
-- FAIL-CLOSED: lease/API not confirmed = ALONE offline sandbox
-  banner. Permanent DP/HP/city state is NOT saved or merged from
-  an offline instance; sandbox is a separate discarded clone.
-  Pre-1.16 builds are told to update (minimum version raised).
-- Background resume: returning to foreground forces a
-  reconnecting re-handshake BEFORE play, reloads authoritative
-  DP/HP/city state, discards stale local gains. Taken over =
-  kicked to selection. Lease expired inside a city = ejected to
-  the globe + 30s cooldown (also written server-side).
-- Diagnostics: tap the globe status pill — version, origin,
-  World/Names/Roamers/Presence API status, lease, peer mode,
-  last error, RETRY CONNECTION.
-- PeerJS join failure shows the exact reason + RETRY JOIN;
-  ICE/TURN config hardened (multiple STUN, TURN UDP/TCP/443,
-  relay-only retry) for Samsung Internet / VPN / NAT blocking.
-- Ghost roamers fixed: stay-expired roamers are pruned from the
-  globe at once, entry re-ticks roamers before counting
-  occupants, host claim heartbeats city presence first (the
-  claim tick no longer departs the roamer as if city empty),
-  claim result reconciles roster vs spawn (materialize or
-  remove ghost promptly), host re-claims every sync so arrivals
-  materialize. Roamers worker untouched.
-- Version 1.16.0 everywhere (?v=, sw.js, KW_VERSION, help).
-  Same root file list as v1.15.10, nothing to delete.
+- Roamer birth/rebirth (worker v1.4.0 + local sandbox) now
+  uses LEVEL-SPREAD TIERS, replacing the v1.16.1 median:
+  Min = 20th-percentile LEVEL of ALL player kaiju (online +
+  offline; quick ditchers below it ignored), Max = highest
+  player level. Slots ladder over the level spread:
+  2 weak at Min, 2 medium at Min + 20% of spread,
+  2 medium-high at +40%, 1 high at +60%.
+- Target level converts back to DP on the quadratic curve
+  (50 x (level-1)^2 by default; progression config honoured),
+  then DP rolls +/-roamers.birthDpSpreadPct (default 30%).
+  Example Min Lv 9 / Max Lv 150: tiers near Lv 9 / 37 / 65 /
+  94 before the roll — not raw-DP tiers, so the middle levels
+  where most players are actually get roamers.
+- Percentile = linear interpolation between nearest ranks.
+  Roamers (separate table) and deleted kaiju never count;
+  every living player kaiju counts once; births do not wait
+  for somebody to log in. Slots past the fraction list cycle
+  it if roamers.count is raised.
+- Existing living roamers are NEVER rescaled — they keep
+  their DP until death; rebirth rolls in the same slot's tier.
+- ALONE sandbox / roamers-worker-down local roamers use the
+  same tiers over the player kaiju the phone knows (own
+  kaiju + leaderboard + roster, de-duplicated by name).
+- Help text updated; version 1.16.2 everywhere (?v=, sw.js,
+  KW_VERSION, help). Same root file list, nothing to delete.
 
 RETEST (phone):
-1. Deploy game root, then presence auto-deploy; health = v1.0.0.
-2. Same kaiju on two instances: second shows "already online";
-   TAKE OVER kicks the first to selection.
-3. Samsung device appears in Players within ~10s; background it
-   30s+ = inactive grey, 90s+ = gone. Resume shows reconnecting
-   banner, then authoritative state; in-city expiry ejects to
-   globe with cooldown.
-4. Enter a city hosted by the Samsung: joins, or shows exact
-   reason — screenshot it and tap RETRY JOIN.
-5. Tap status pill, screenshot diagnostics if anything is alone.
-6. ALONE sandbox: smash, leave, log in properly — permanent DP
-   must be unchanged. Roamer shown in a city: enter — it is
-   there, or the globe no longer shows it.
+1. Upload workers/roamers/worker.js only; health = v1.4.0.
+2. Upload game root; title/selection shows v1.16.2.
+3. Players tab: existing roamers keep their DP. As roamers
+   die and rebirth (~10 min), the 7 slots should settle into
+   2 weak / 2 medium / 2 medium-high / 1 high by level.
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.16.1 — ROAMER DP = MEDIAN OF ALL PLAYERS (superseded)
+- Birth/rebirth DP was +/-30% of the median DP of ALL player
+  kaiju, online + offline (roamers worker v1.3.0); existing
+  roamers never rescaled. Replaced in v1.16.2 because a
+  mostly-inactive player base could freeze the median.
+
+v1.16.0 — PRESENCE LEASE + ONE-INSTANCE LOCK
+- Login handshake + D1 session lease (new kaiju-presence-api
+  worker, auto-deploy): heartbeat 10s, inactive 30s, offline
+  90s; roster/city occupants/host D1-authoritative, host
+  claim tied to session.
+- One live instance per kaiju + phone: "already online" +
+  TAKE OVER kicks the old instance; stale-session reports
+  rejected. No lease = ALONE sandbox, progress never merged.
+- Background resume forces re-handshake + authoritative
+  reload; in-city lease expiry ejects to globe + cooldown.
+- Diagnostics on status pill; PeerJS TURN-relay retry with
+  exact failure reason; ghost roamers fixed.
 
 v1.15.10 — WADING KAIJU + LAND-ONLY TANKS
 - Tanks land/road/bridge only; stop at shore and shell a kaiju

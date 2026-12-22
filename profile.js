@@ -5,7 +5,7 @@
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.16.0';
+const KW_VERSION='1.16.2';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -742,6 +742,8 @@ const DEFAULT_WORLD_CONFIG={
       },
       "birthHpPct": 100,
       "birthDpSpreadPct": 30,
+      "birthTierMinPercentile": 20,
+      "birthTierSpreadFractions": [0, 0, 0.2, 0.2, 0.4, 0.4, 0.6],
       "claimFreshSec": 60,
       "count": 7,
       "emptyCityDamagePctPerMin": 1.5,
@@ -1279,6 +1281,16 @@ function sanitizeClientConfig(input){
   rm.count=cfgInt(rm.count,rmDef.count,0,32);
   rm.maxPerCity=cfgInt(rm.maxPerCity,rmDef.maxPerCity,0,16);
   rm.birthDpSpreadPct=cfgNum(rm.birthDpSpreadPct,rmDef.birthDpSpreadPct,0,95);
+  /* v1.16.2 level-spread birth tiers: Min level is this
+     percentile of ALL player kaiju levels; each slot then sits
+     at Min + fraction x (Max-Min) levels (see app.js). */
+  rm.birthTierMinPercentile=cfgNum(rm.birthTierMinPercentile,
+    rmDef.birthTierMinPercentile,0,100);
+  rm.birthTierSpreadFractions=(Array.isArray(rm.birthTierSpreadFractions)
+    ?rm.birthTierSpreadFractions:rmDef.birthTierSpreadFractions)
+    .map(v=>cfgNum(v,0,0,1)).slice(0,32);
+  if(!rm.birthTierSpreadFractions.length)
+    rm.birthTierSpreadFractions=rmDef.birthTierSpreadFractions.slice();
   rm.fallbackDp=cfgNum(rm.fallbackDp,rmDef.fallbackDp,0,1000000000);
   rm.stayMinMinutes=cfgNum(rm.stayMinMinutes,rmDef.stayMinMinutes,.05,1440);
   rm.stayMaxMinutes=cfgNum(rm.stayMaxMinutes,rmDef.stayMaxMinutes,rm.stayMinMinutes,1440);

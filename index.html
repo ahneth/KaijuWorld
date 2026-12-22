@@ -9,20 +9,20 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.16.0"/>
-<link rel="stylesheet" href="style.css?v=1.16.0"/>
-<link rel="preload" as="image" href="images/title-poster.jpg?v=1.16.0"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.16.2"/>
+<link rel="stylesheet" href="style.css?v=1.16.2"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.16.2"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="images/title-poster.jpg?v=1.16.0" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.16.2" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
   <button id="btn-help-title" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
-  <div class="title-ver">v1.16.0</div>
+  <div class="title-ver">v1.16.2</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -30,7 +30,7 @@
 <section id="screen-start" class="screen" hidden>
   <button id="btn-help-select" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.16.0" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.16.2" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
@@ -62,7 +62,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.16.0</div>
+    <div class="ver">v1.16.2</div>
   </div>
 </section>
 
@@ -287,11 +287,12 @@
       <p><b>🤖 v1.9.0 CPU ROAMERS:</b> <b>7 wild CPU kaiju</b> now roam
       the world forever (config <b>roamers.count</b>, 6–8 by design), max
       <b>2 per city</b>, and a city holds <b>4 kaiju total</b> counting
-      players + CPU. A roamer is born with DP randomly within
-      <b>±30% of the average DP of players online</b> (one player online =
-      that player is the average; roamers never count in the
-      average and existing roamers are never rescaled — v1.10.0),
-      a random species and colour, and a
+      players + CPU. A roamer's birth level comes from its slot's
+      <b>level-spread tier</b> over ALL player kaiju, online and
+      offline together (roamers and deleted kaiju never count,
+      and existing roamers are never rescaled — v1.16.2), with
+      DP rolled <b>±30%</b> around that tier, a random species
+      and colour, and a
       fun/scary name that never collides with a player kaiju's name —
       look for the <b>🤖 CPU</b> badge on the globe, in the Players tab
       and in the city HUD. Roamers stay <b>5–10 minutes</b> per city,
@@ -603,7 +604,50 @@
       re-checked on entry and on every host sync — it either
       materializes in the city or is removed from the globe at once,
       never shown-but-empty.</p>
-      <p class="ver-line">Kaiju World v1.16.0</p>
+      <p><b>🤖 v1.16.1 fairer roamer DP (median of everyone):</b>
+      a newborn or reborn CPU roamer now rolls its DP within
+      <b>±30% of the median DP of ALL player kaiju</b> — every
+      kaiju in the permanent world, <b>online and offline</b>
+      together. The median is the middle kaiju of the whole
+      pack, so one giant outlier (hello, PapaGODZ! 👑) can no
+      longer drag roamers up to a level new players cannot
+      touch, and roamers no longer get weaker just because only
+      new players happen to be online. Roamers themselves and
+      deleted kaiju never count in the median, <b>existing
+      roamers keep their DP</b> until they die and are reborn,
+      and the spread stays tunable in the D1 config
+      (<b>roamers.birthDpSpreadPct</b> = 30). The ALONE sandbox
+      uses the same median over the kaiju it knows. Needs the
+      updated <b>kaiju-roamers-api</b> worker (v1.3.0, upload
+      <b>workers/roamers/worker.js</b> only — it auto-deploys);
+      the main, names and presence workers are untouched and
+      no SQL is needed.</p>
+      <p><b>⚖️ v1.16.2 roamer level-spread tiers:</b> the median
+      rule above lasted one version — it could freeze if most
+      players stopped progressing. Roamer birth/rebirth now uses
+      <b>levels, not raw DP</b>. <b>Min</b> is the
+      <b>20th-percentile level</b> of ALL player kaiju (online +
+      offline; quick ditchers below it do not drag roamers down)
+      and <b>Max</b> is the highest player level. The 7 slots are
+      a ladder over the level spread: <b>2 weak at Min, 2 medium
+      at Min + 20% of the spread, 2 medium-high at +40%, and
+      1 high at +60%</b>. That target level converts back to DP
+      on the quadratic curve, then rolls <b>±30%</b>
+      (<b>roamers.birthDpSpreadPct</b>). Example: Min Lv 9 and
+      Max Lv 150 gives tiers near <b>Lv 9 / 37 / 65 / 94</b> —
+      prey for new players, a real fight higher up, and nobody
+      born near PapaGODZ. A slot always rebirths in its own tier;
+      <b>existing roamers keep their DP</b> until death. The
+      percentile and slot fractions are D1-configurable
+      (<b>roamers.birthTierMinPercentile</b> = 20,
+      <b>roamers.birthTierSpreadFractions</b> =
+      [0, 0, 0.2, 0.2, 0.4, 0.4, 0.6]); no SQL is needed for the
+      defaults. The ALONE sandbox applies the same tiers over the
+      player kaiju it knows. Needs the updated
+      <b>kaiju-roamers-api</b> worker (v1.4.0, upload
+      <b>workers/roamers/worker.js</b> only — it auto-deploys);
+      the main, names and presence workers are untouched.</p>
+      <p class="ver-line">Kaiju World v1.16.2</p>
       
     </div>
     <button id="btn-help-done" class="ghost-btn" type="button">Got it! 🦖</button>
@@ -747,21 +791,21 @@
   <button id="btn-loading-cancel" class="loading-cancel" type="button">✖ Cancel</button>
 </div></div>
 
-<script src="three.min.js?v=1.16.0"></script>
-<script src="peerjs.min.js?v=1.16.0"></script>
-<script src="utils.js?v=1.16.0"></script>
-<script src="data.js?v=1.16.0"></script>
-<script src="profile.js?v=1.16.0"></script>
-<script src="scene-setup.js?v=1.16.0"></script>
-<script src="city.js?v=1.16.0"></script>
-<script src="landmarks.js?v=1.16.0"></script>
-<script src="kaiju.js?v=1.16.0"></script>
-<script src="army.js?v=1.16.0"></script>
-<script src="effects.js?v=1.16.0"></script>
-<script src="audio.js?v=1.16.0"></script>
-<script src="world.js?v=1.16.0"></script>
-<script src="world-config.js?v=1.16.0"></script>
-<script src="net.js?v=1.16.0"></script>
-<script src="app.js?v=1.16.0"></script>
+<script src="three.min.js?v=1.16.2"></script>
+<script src="peerjs.min.js?v=1.16.2"></script>
+<script src="utils.js?v=1.16.2"></script>
+<script src="data.js?v=1.16.2"></script>
+<script src="profile.js?v=1.16.2"></script>
+<script src="scene-setup.js?v=1.16.2"></script>
+<script src="city.js?v=1.16.2"></script>
+<script src="landmarks.js?v=1.16.2"></script>
+<script src="kaiju.js?v=1.16.2"></script>
+<script src="army.js?v=1.16.2"></script>
+<script src="effects.js?v=1.16.2"></script>
+<script src="audio.js?v=1.16.2"></script>
+<script src="world.js?v=1.16.2"></script>
+<script src="world-config.js?v=1.16.2"></script>
+<script src="net.js?v=1.16.2"></script>
+<script src="app.js?v=1.16.2"></script>
 </body>
 </html>
