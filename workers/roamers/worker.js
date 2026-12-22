@@ -1,4 +1,4 @@
-/* kaiju-roamers-api v1.2.1 (game v1.15.1)
+/* kaiju-roamers-api v1.4.0 (game v1.16.2)
 Deployed by GitHub Actions (wrangler) - do NOT paste into
 Cloudflare dashboard. Edit this file in GitHub, commit, and
 the deploy-roamers workflow ships it. D1 binding DB is
@@ -9,7 +9,7 @@ Do NOT touch kaiju-world-api or kaiju-names-api. */
 /* ===== roamers-api/http.js ===== */
 /* Tiny shared HTTP helpers (duplicated per worker on purpose:
 each worker must paste/deploy on its own). */
-const VERSION = '1.2.1';
+const VERSION = '1.4.0';
 const GAME_ORIGIN = 'https://ahneth.github.io';
 function corsHeaders(request) {
 const origin = request.headers.get('Origin');
@@ -72,7 +72,10 @@ return d === 0;
 worker serves (config table, key 'world'), deep-merged over
 small built-in defaults. Only the fields roamers need are
 defaulted/sanitised here; species/cities/colours added in the
-document are picked up automatically. v1.2.1: EVERY roamer
+document are picked up automatically. v1.4.0: birth/rebirth
+uses level-spread tiers over ALL player kaiju, online +
+offline, DP +/- roamers.birthDpSpreadPct (see tick.js).
+v1.2.1: EVERY roamer
 tunable is in the document — "roamers" (count, caps, timers,
 travel shape, floor range/step, damage, DP spread, regen,
 claim/report limits, name pool shape, enabled), "rules"
@@ -295,6 +298,14 @@ const DEFAULTS = {
 "enabled": true
 }
 ],
+"progression": {
+"levelCap": 200,
+"levelCurve": {
+"coefficient": 50,
+"exponent": 2,
+"type": "quadratic"
+}
+},
 "rules": {
 "maxPlayersPerCity": 4,
 "minEnterRecoveryPct": 25
@@ -309,6 +320,8 @@ const DEFAULTS = {
 "roamers": {
 "aggroRange": 1600,
 "birthDpSpreadPct": 30,
+"birthTierMinPercentile": 20,
+"birthTierSpreadFractions": [0, 0, 0.2, 0.2, 0.4, 0.4, 0.6],
 "birthHpPct": 100,
 "claimFreshSec": 60,
 "count": 7,
@@ -431,6 +444,18 @@ lat: clampNum(c.lat, 0, -90, 90), lon: clampNum(c.lon, 0, -180, 180) }));
 if (!cfg.species.length) cfg.species = clone(DEFAULTS.species);
 if (!cfg.colours.length) cfg.colours = clone(DEFAULTS.colours);
 if (!cfg.cities.length) cfg.cities = clone(DEFAULTS.cities);
+cfg.progression = isPlainObject(cfg.progression)
+? cfg.progression : {};
+cfg.progression.levelCap =
+clampInt(cfg.progression.levelCap, 200, 1, 1000);
+cfg.progression.levelCurve =
+isPlainObject(cfg.progression.levelCurve)
+? cfg.progression.levelCurve : {};
+cfg.progression.levelCurve.coefficient = clampNum(
+cfg.progression.levelCurve.coefficient, 50, 0.0001, 1000000);
+cfg.progression.levelCurve.exponent = clampNum(
+cfg.progression.levelCurve.exponent, 2, 0.1, 10);
+cfg.progression.levelCurve.type = 'quadratic';
 cfg.rules = isPlainObject(cfg.rules) ? cfg.rules : {};
 cfg.rules.maxPlayersPerCity =
 clampInt(cfg.rules.maxPlayersPerCity, 4, 1, 16);
@@ -452,6 +477,15 @@ rm.enabled = cleanBool(rm.enabled, true);
 rm.count = clampInt(rm.count, d.count, 0, 32);
 rm.maxPerCity = clampInt(rm.maxPerCity, d.maxPerCity, 0, 16);
 rm.birthDpSpreadPct = clampNum(rm.birthDpSpreadPct, d.birthDpSpreadPct, 0, 95);
+/* v1.4.0 level-spread birth tiers (see tick.js) */
+rm.birthTierMinPercentile = clampNum(rm.birthTierMinPercentile,
+d.birthTierMinPercentile, 0, 100);
+rm.birthTierSpreadFractions =
+(Array.isArray(rm.birthTierSpreadFractions)
+? rm.birthTierSpreadFractions : d.birthTierSpreadFractions)
+.map(v => clampNum(v, 0, 0, 1)).slice(0, 32);
+if (!rm.birthTierSpreadFractions.length)
+rm.birthTierSpreadFractions = d.birthTierSpreadFractions.slice();
 rm.fallbackDp = clampNum(rm.fallbackDp, d.fallbackDp, 0, 1000000000);
 rm.stayMinMinutes = clampNum(rm.stayMinMinutes, d.stayMinMinutes, 0.05, 1440);
 rm.stayMaxMinutes = clampNum(rm.stayMaxMinutes, d.stayMaxMinutes,
@@ -651,9 +685,11 @@ to a per-visit randomized floor (v1.2.0: rolled 50-70% on
 entry/claim, persisted in roamers.attrs for that visit,
 roamer leaves at its rolled floor), HP regen — timestamp
 maths, no cron, almost
-no processing cost. Birth DP is random within +/- spread of
-the average DP of players online (leaderboard average, then
-fallback, when nobody is online). */
+no processing cost. Birth/rebirth follows level-spread tiers
+over ALL player kaiju (online + offline, v1.4.0): Min is the
+20th-percentile level, Max the highest level, slots ladder
+Min / +20% / +40% / +60% of the level spread, DP then rolls
++/- spread. Nobody needs to be online for a birth. */
 /* claim lease freshness: config roamers.claimFreshSec (60) */
 const claimFreshMs = cfg =>
 ((cfg.roamers && cfg.roamers.claimFreshSec) || 60) * 1000;
@@ -728,38 +764,90 @@ async function loadRoamerRows(env) {
 return (await env.DB.prepare('SELECT * FROM roamers ORDER BY slot ASC')
 .all()).results || [];
 }
-/* Average DP of PLAYERS online right now, or null when nobody
-is online. Players only: this reads presence + kaiju, never
-the roamers table, so roamers cannot drag their own birth
-average down. One kaiju per phone: if a player switched
-kaiju inside the presence window, only their most recent
-presence counts, not every kaiju on the device. One player
-online = that player is the average. */
-async function onlinePlayerAvgDp(env, now, cfg) {
-const rows = (await env.DB.prepare(
-`SELECT p.kaiju_id, p.last_seen, k.dp, k.device_id
-FROM presence p JOIN kaiju k ON k.id = p.kaiju_id
-WHERE p.last_seen > ? AND k.deleted_at IS NULL
-ORDER BY p.last_seen DESC`)
-.bind(now - cfg.world.presenceExpirySec * 1000).all()).results || [];
-const seen = new Set();
-let sum = 0, count = 0;
-for (const r of rows) {
-const key = r.device_id || r.kaiju_id;
-if (seen.has(key)) continue;
-seen.add(key);
-sum += Math.max(0, r.dp || 0); count++;
+/* LEVEL-SPREAD BIRTH TIERS over ALL player kaiju, online +
+offline (v1.4.0, replacing the v1.3.0 median), or null when
+the world has no player kaiju at all. Players only: this
+reads the kaiju table, never the roamers table, so roamers
+cannot drag their own birth tiers around, and deleted kaiju
+(deleted_at set) never count. Min level = the
+roamers.birthTierMinPercentile (default 20th) percentile
+level of every living player kaiju, so quick ditchers below
+it do not drag roamers down; Max level = the highest player
+level. Each slot sits at Min + fraction x (Max-Min) LEVELS
+(fractions: roamers.birthTierSpreadFractions, default
+[0,0,.2,.2,.4,.4,.6] = 2 weak, 2 medium, 2 medium-high,
+1 high; slots past the list cycle it). Levels, not raw DP:
+DP is quadratic, so a DP spread would leave no roamers where
+most players actually are. The target level converts back
+to DP on the progression curve, then rolls
++/-roamers.birthDpSpreadPct (default 30). Percentile =
+linear interpolation between the nearest ranks; only the
+percentile rank row(s) and the top row are fetched, however
+big the world grows (DP order = level order). */
+function dpThresholdForLevel(level, cfg) {
+const curve = cfg.progression.levelCurve;
+return Math.round(curve.coefficient *
+Math.pow(Math.max(0, level - 1), curve.exponent));
 }
-return count ? sum / count : null;
+function levelFromDpValue(dp, cfg) {
+const cap = cfg.progression.levelCap;
+const curve = cfg.progression.levelCurve;
+const value = Math.max(0, Number(dp) || 0);
+if (value <= 0) return 1;
+let level = 1 + Math.floor(Math.pow(value / curve.coefficient,
+1 / curve.exponent));
+level = Math.max(1, Math.min(cap, level));
+while (level < cap && dpThresholdForLevel(level + 1, cfg) <= value)
+level++;
+while (level > 1 && dpThresholdForLevel(level, cfg) > value)
+level--;
+return level;
 }
-/* Birth/rebirth DP: random within +/-spread% of the online
-player average. Null average (nobody online) = no birth
-this tick; the slot waits for a player. */
-function birthDpFromAvg(avg, cfg) {
-if (avg == null) return null;
+async function allPlayerBirthTierLevels(env, cfg) {
+const cnt = await env.DB.prepare(
+'SELECT COUNT(*) AS n FROM kaiju WHERE deleted_at IS NULL')
+.first();
+const n = cnt ? Number(cnt.n) || 0 : 0;
+if (!n) return null;
+const pct = cfg.roamers.birthTierMinPercentile == null
+? 20 : cfg.roamers.birthTierMinPercentile;
+const rank = (n - 1) * Math.max(0, Math.min(100, pct)) / 100;
+const lo = Math.floor(rank), hi = Math.ceil(rank);
+const offsets = [...new Set([lo, hi, n - 1])];
+const levelByOffset = new Map();
+await Promise.all(offsets.map(async offset => {
+const row = await env.DB.prepare(
+`SELECT COALESCE(dp, 0) AS dp FROM kaiju
+WHERE deleted_at IS NULL
+ORDER BY COALESCE(dp, 0) ASC LIMIT 1 OFFSET ?`)
+.bind(offset).first();
+levelByOffset.set(offset,
+levelFromDpValue(row ? row.dp : 0, cfg));
+}));
+const minLevel = levelByOffset.get(lo) +
+(levelByOffset.get(hi) - levelByOffset.get(lo)) * (rank - lo);
+return { minLevel, maxLevel: levelByOffset.get(n - 1), count: n };
+}
+/* Birth/rebirth DP for one slot's tier. Null tier levels (no
+player kaiju exist yet) = no birth this tick; the slot waits
+for the first player kaiju. */
+function birthDpForSlot(slot, tierLevels, cfg) {
+if (!tierLevels) return null;
+const fractions = (cfg.roamers.birthTierSpreadFractions &&
+cfg.roamers.birthTierSpreadFractions.length)
+? cfg.roamers.birthTierSpreadFractions
+: [0, 0, 0.2, 0.2, 0.4, 0.4, 0.6];
+const fraction = Math.max(0, Math.min(1,
+fractions[Math.abs(Math.trunc(slot || 0)) % fractions.length]));
+const targetLevel = Math.max(1, Math.min(cfg.progression.levelCap,
+tierLevels.minLevel +
+fraction * (tierLevels.maxLevel - tierLevels.minLevel)));
+const curve = cfg.progression.levelCurve;
+const baseDp = curve.coefficient *
+Math.pow(Math.max(0, targetLevel - 1), curve.exponent);
 const spread = cfg.roamers.birthDpSpreadPct / 100;
 const factor = 1 + (Math.random() * 2 - 1) * spread;
-return Math.max(0, Math.round(avg * factor));
+return Math.max(0, Math.round(baseDp * factor));
 }
 async function roamerName(env, cfg, takenKeys) {
 const pool = cfg.roamers.names.slice();
@@ -909,11 +997,11 @@ await save(row);
 };
 
 /* ---- births / rebirths (slots 0..count-1) ----
-Only a birth/rebirth rolls DP, from the players online at
-that moment. Nobody online = wait (no leaderboard
-fallback). Existing living roamers keep their DP exactly
-as it is, however strong the players online are. */
-const birthAvg = await onlinePlayerAvgDp(env, now, cfg);
+Only a birth/rebirth rolls DP, in its own slot's level tier
+(+/-spread% around the tier DP). Existing living roamers
+keep their DP exactly as it is - never rescaled, however
+the tiers move. No player kaiju at all = wait. */
+const birthTierLevels = await allPlayerBirthTierLevels(env, cfg);
 const bySlot = new Map(rows.map(r => [r.slot, r]));
 /* name_key is self-migrated in db.js; fall back to name-only so
 this can never crash the tick again (v1.0.1) */
@@ -941,7 +1029,7 @@ for (let slot = 0; slot < cfg.roamers.count; slot++) {
 let row = bySlot.get(slot);
 const due = !row || (row.state === 'dead' &&
 (row.respawn_at == null || row.respawn_at <= now));
-if (!due || birthAvg == null) continue;
+if (!due || birthTierLevels == null) continue;
 const ctx = buildCtx();
 const dest = pickRoamerCity(cfg, ctx, null);
 const name = await roamerName(env, cfg, takenKeys);
@@ -950,7 +1038,7 @@ const born = {
 id: row ? row.id : 'cpu' + crypto.randomUUID().replace(/-/g, '').slice(0, 20),
 slot, name, name_key: nameKeyOf(name),
 species: randOf(speciesPool).id, colour: randOf(colourPool).id,
-dp: birthDpFromAvg(birthAvg, cfg),
+dp: birthDpForSlot(slot, birthTierLevels, cfg),
 hp_pct: cfg.roamers.birthHpPct == null ? 100 : cfg.roamers.birthHpPct,
 hp_updated_at: now,
 state: dest ? 'city' : 'travel',
@@ -1227,7 +1315,7 @@ configVersion: cfgState.version });
 }
 
 /* ===== roamers-api/index.js ===== */
-/* kaiju-roamers-api v1.2.1 (game v1.15.1) — CPU roamers ONLY.
+/* kaiju-roamers-api v1.4.0 (game v1.16.2) — CPU roamers ONLY.
 Separate worker beside kaiju-world-api (untouched v1.2.0),
 sharing the same D1 database bound as DB.
 GET  /api/health
@@ -1245,7 +1333,7 @@ return new Response(null, { status: 204, headers: corsHeaders(request) });
 if (!env.DB) return fail(request, 500, 'D1 binding DB is missing');
 if (path === '/api/health' || path === '/')
 return ok(request, { service: 'kaiju-roamers-api', version: VERSION,
-features: ['roamers'] });
+features: ['roamers', 'level-spread-birth-tiers'] });
 await ensureSchema(env);
 const cfgState = await loadConfig(env);
 if (path === '/api/roamers') {
