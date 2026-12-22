@@ -1,0 +1,35 @@
+name: Deploy kaiju-presence-api
+
+on:
+  push:
+    paths:
+      - "workers/presence/**"
+      - ".github/workflows/deploy-presence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-kaiju-presence-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inject D1 database ID from secret
+        env:
+          D1_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
+        run: |
+          if [ -z "$D1_ID" ]; then echo "Missing secret CLOUDFLARE_D1_DATABASE_ID"; exit 1; fi
+          sed -i "s/REPLACE_WITH_D1_ID/$D1_ID/" workers/presence/wrangler.toml
+          grep -q REPLACE_WITH_D1_ID workers/presence/wrangler.toml && exit 1 || true
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: workers/presence
+          command: deploy
