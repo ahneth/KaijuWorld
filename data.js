@@ -1405,6 +1405,63 @@ function distLine(x,y,pts){
   for(let i=0;i<pts.length-1;i++)d=Math.min(d,distSeg(x,y,pts[i][0],pts[i][1],pts[i+1][0],pts[i+1][1]));
   return d;
 }
+/* ---- v1.15.10 water: kaiju wading depth + tank ground ----
+   Water is everything that is not a land polygon, plus the river
+   ribbons (waterLines) cut through the land — exactly how the
+   ground texture is painted. A bridge deck or a road causeway
+   over water is dry ground for whoever is centred on it.
+   shoreDist = how far into the water the point sits (distance
+   to the nearest coastline, or to the river bank). Depth grows
+   smoothly with shoreDist and NEVER passes 25% of body height:
+   ankle-deep at the waterline, ~16% at 110 units out, ~22% at
+   250, easing to the 25% cap far offshore. */
+const WATER_MAX_DEPTH_FRAC=.25;
+function onBridgeOrRoad(city,x,y){
+  for(const br of city.bridges||[])
+    if(distSeg(x,y,br.a[0],br.a[1],br.b[0],br.b[1])<26)return true;
+  for(const r of city.roads||[])
+    if(distLine(x,y,r.pts)<(r.w||28)/2+4)return true;
+  return false;
+}
+function waterInfoAt(city,x,y){
+  if(!city)return{inWater:false,shoreDist:0,depthFrac:0};
+  let shoreDist=0;
+  if(!inLand(city,x,y)){
+    let d=1e9;
+    for(const poly of city.land)
+      for(let i=0,j=poly.length-1;i<poly.length;j=i++)
+        d=Math.min(d,distSeg(x,y,poly[j][0],poly[j][1],poly[i][0],poly[i][1]));
+    shoreDist=d===1e9?600:d;
+  }
+  for(const r of city.waterLines||[]){
+    const bank=(r.w||60)/2-distLine(x,y,r.pts);
+    if(bank>shoreDist)shoreDist=bank;
+  }
+  if(shoreDist<=0||onBridgeOrRoad(city,x,y))
+    return{inWater:false,shoreDist:0,depthFrac:0};
+  return{inWater:true,shoreDist,
+    depthFrac:WATER_MAX_DEPTH_FRAC*(1-Math.exp(-shoreDist/110))};
+}
+const inWaterAt=(city,x,y)=>waterInfoAt(city,x,y).inWater;
+/* dry land for spawning: on a land polygon and not in a river
+   (a bridge/causeway over water does not count as a spawn) */
+function dryLandAt(city,x,y){
+  if(!inLand(city,x,y))return false;
+  for(const r of city.waterLines||[])
+    if(distLine(x,y,r.pts)<(r.w||60)/2+10)return false;
+  return true;
+}
+/* ground a tank may drive on: land (with a small shore margin so
+   its tracks stay out of the water), never a river, but bridge
+   decks and road causeways over water are fair game */
+function tankGroundAt(city,x,y){
+  if(x<50||y<50||x>WORLD.w-50||y>WORLD.h-50)return false;
+  if(onBridgeOrRoad(city,x,y))return true;
+  if(!dryLandAt(city,x,y))return false;
+  const margin=18;
+  return dryLandAt(city,x-margin,y)&&dryLandAt(city,x+margin,y)&&
+    dryLandAt(city,x,y-margin)&&dryLandAt(city,x,y+margin);
+}
 /* true when a building/tree should NOT sit here: water, park, river or main road */
 function blockedSpot(city,x,y,pad){
   pad=pad||0;

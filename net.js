@@ -1,4 +1,12 @@
-/* Kaiju World v1.11.2 — net.js: PeerJS presence (world lobby) + city host links.
+/* Kaiju World v1.16.0 — net.js: presence lease (kaiju-presence-api)
+   + PeerJS world lobby (offline fallback) + city host links.
+   v1.16.0: login handshake session lease (heartbeat 10s, inactive
+   30s, offline 90s), one-instance lock with takeover/kick,
+   D1-authoritative roster, session-tied city host claim, robust
+   ICE/TURN with relay-only retry, visible join-failure reasons.
+   FAIL-CLOSED: a permanent kaiju only plays/saves with a
+   confirmed lease; otherwise the game offers an ALONE offline
+   sandbox whose progress is never saved or merged.
    GitHub static hosting, no own server: PeerJS Cloud is only the phone book
    (signaling); all game data travels peer-to-peer over WebRTC.
    The shared meeting point is a deterministic PeerJS ID: the first player
@@ -69,21 +77,47 @@ function netLog(){if(NET_DEBUG)console.log.apply(console,arguments);}
    public demo TURN (openrelayproject — published demo credentials,
    not a secret) as extra fallback paths on ports 80/443. */
 const NET_ICE_SERVERS=[
-  {urls:'stun:stun.l.google.com:19302'},
-  {urls:'stun:stun1.l.google.com:19302'},
-  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],
+  {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302',
+         'stun:stun2.l.google.com:19302','stun:stun3.l.google.com:19302',
+         'stun:stun4.l.google.com:19302']},
+  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478',
+         'turn:eu-0.turn.peerjs.com:3478?transport=tcp',
+         'turn:us-0.turn.peerjs.com:3478?transport=tcp'],
    username:'peerjs',credential:'peerjsp'},
   {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443',
-         'turn:openrelay.metered.ca:443?transport=tcp'],
+         'turn:openrelay.metered.ca:443?transport=tcp',
+         'turns:openrelay.metered.ca:443?transport=tcp'],
    username:'openrelayproject',credential:'openrelayproject'}];
-const peerOpts=()=>({debug:0,config:{iceServers:NET_ICE_SERVERS}});
+/* relay=true forces TURN-only candidates: the retry path when a
+   direct/UDP route is blocked (strict NAT, carrier, Samsung
+   Internet tracking protection / Private DNS / VPN). */
+const peerOpts=relay=>({debug:0,config:{iceServers:NET_ICE_SERVERS,
+  iceTransportPolicy:relay?'relay':'all',iceCandidatePoolSize:4,
+  bundlePolicy:'max-bundle',rtcpMuxPolicy:'require'}});
+let NET_ICE_MODE='direct'; /* direct | relay (diagnostics) */
+const peerErrorText=e=>{
+  const t=(e&&e.type)||'error';
+  return {'peer-unavailable':'host not found (ghost or already left)',
+    'unavailable-id':'that id is already held by another instance',
+    timeout:'timed out waiting for an answer',
+    'ice-failed':'WebRTC connection blocked (NAT/firewall) — TURN relay retry',
+    'no-peerjs':'PeerJS library did not load',
+    network:'signaling network unreachable',
+    server:'signaling server error',
+    'socket-error':'signaling socket error',
+    'socket-closed':'signaling socket closed',
+    'browser-incompatible':'browser does not support WebRTC',
+    'invalid-id':'invalid peer id',
+    'invalid-key':'invalid PeerJS key',
+    disconnected:'signaling disconnected'}[t]||t;
+};
 /* Create a Peer claiming a fixed id. Resolves {peer} or rejects {type}.
    'unavailable-id' means somebody alive holds the id — the caller must
    then CONNECT to them, never host a second copy. */
-function claimPeer(id,timeoutMs,onPeer){
+function claimPeer(id,timeoutMs,onPeer,relay){
   return new Promise((resolve,reject)=>{
     if(typeof Peer==='undefined'){reject({type:'no-peerjs'});return;}
-    let done=false;const peer=new Peer(id,peerOpts());
+    let done=false;const peer=new Peer(id,peerOpts(relay));
     if(onPeer)onPeer(peer); /* caller can destroy it on cancel */
     const to=setTimeout(()=>{if(!done){done=true;try{peer.destroy();}catch(e){}reject({type:'timeout'});}},timeoutMs||9000);
     peer.on('open',()=>{if(!done){done=true;clearTimeout(to);resolve(peer);}});
@@ -91,10 +125,10 @@ function claimPeer(id,timeoutMs,onPeer){
       reject({type:(err&&err.type)||'error'});}});
   });
 }
-function randomPeer(timeoutMs,onPeer){
+function randomPeer(timeoutMs,onPeer,relay){
   return new Promise((resolve,reject)=>{
     if(typeof Peer==='undefined'){reject({type:'no-peerjs'});return;}
-    let done=false;const peer=new Peer(undefined,peerOpts());
+    let done=false;const peer=new Peer(undefined,peerOpts(relay));
     if(onPeer)onPeer(peer);
     const to=setTimeout(()=>{if(!done){done=true;try{peer.destroy();}catch(e){}reject({type:'timeout'});}},timeoutMs||9000);
     peer.on('open',()=>{if(!done){done=true;clearTimeout(to);resolve(peer);}});
@@ -109,6 +143,18 @@ function connectTo(peer,id,timeoutMs){
     const to=setTimeout(()=>{if(!done){done=true;try{conn.close();}catch(e){}reject({type:'timeout'});}},timeoutMs||9000);
     conn.on('open',()=>{if(!done){done=true;clearTimeout(to);resolve(conn);}});
     conn.on('error',err=>{if(!done){done=true;clearTimeout(to);reject({type:(err&&err.type)||'error'});}});
+    /* ICE failure (blocked UDP/NAT) fails fast with a real reason
+       instead of hanging to the timeout */
+    try{
+      const pc=conn.peerConnection;
+      if(pc)pc.addEventListener('iceconnectionstatechange',()=>{
+        if(!done&&(pc.iceConnectionState==='failed'||
+           pc.iceConnectionState==='closed')){
+          done=true;clearTimeout(to);try{conn.close();}catch(e){}
+          reject({type:'ice-failed'});
+        }
+      });
+    }catch(e){}
     /* PeerJS reports a missing peer on the Peer, not the connection:
        fail fast instead of hanging until the timeout */
     peer.on('error',err=>{
@@ -133,7 +179,7 @@ const Presence={
   roster:[],joinOrder:[],cities:{},roamers:[],hostConns:new Map(),seq:0,stopped:false,
   networkDown:false,mode:'idle',gen:0,hostName:null,mismatch:null,
   lastHostMsgAt:0,heartbeat:null,retryTimer:null,ackWaiter:null,
-  disconnectSince:0,lastReconnectTry:0,
+  disconnectSince:0,lastReconnectTry:0,lastError:null,iceMode:'direct',
   publicProfile(){
     const p=this.profile;if(!p)return null;
     return{id:p.id,name:p.name,species:p.species,colour:p.colour,dp:p.dp,
@@ -179,7 +225,7 @@ const Presence={
       if(!quiet)this.status(attempt
         ?'Finding world… (try '+(attempt+1)+') 🌍'
         :'Finding world… 🌍',false,{mode:'finding'});
-      const res=await this.tryJoinOnce(gen);
+      const res=await this.tryJoinOnce(gen,attempt>=2);
       if(this.stopped||gen!==this.gen)return;
       if(res==='host'||res==='guest')return;
       if(res==='version'||res==='duplicate'){
@@ -212,27 +258,30 @@ const Presence={
       }
     },20000);
   },
-  async tryJoinOnce(gen){
+  async tryJoinOnce(gen,relay){
+    this.iceMode=relay?'relay':'direct';NET_ICE_MODE=this.iceMode;
     let peer;
     try{
-      peer=await claimPeer(LOBBY_ID,9000);
+      peer=await claimPeer(LOBBY_ID,9000,null,relay);
     }catch(e){
+      this.lastError=e;
       if(e.type!=='unavailable-id')return'retry'; /* signaling unreachable/slow */
-      return this.tryGuest(gen); /* a host is alive: join them */
+      return this.tryGuest(gen,relay); /* a host is alive: join them */
     }
     if(this.stopped||gen!==this.gen){try{peer.destroy();}catch(e){}return'retry';}
     this.becomeHost(peer);
     return'host';
   },
-  async tryGuest(gen){
+  async tryGuest(gen,relay){
     let peer;
-    try{peer=await randomPeer(9000);}catch(e){return'retry';}
+    try{peer=await randomPeer(9000,null,relay);}
+    catch(e){this.lastError=e;return'retry';}
     if(this.stopped||gen!==this.gen){try{peer.destroy();}catch(e){}return'retry';}
     this.peer=peer;this.isHost=false;
     peer.on('error',()=>{});
     let conn;
     try{conn=await connectTo(peer,LOBBY_ID,10000);}
-    catch(e){this.destroyLink();return'retry';}
+    catch(e){this.lastError=e;this.destroyLink();return'retry';}
     if(this.stopped||gen!==this.gen){this.destroyLink();return'retry';}
     this.conn=conn;this.lastHostMsgAt=Date.now();
     conn.on('data',msg=>this.onHostMsg(msg));
@@ -528,6 +577,7 @@ const CityLink={
   shadowInputs:{},shadowActions:[],actionSeq:0,seenActions:new Set(),
   lastShadowMsgAt:0,pingTimer:null,claimTimer:null,awaitingShadowSince:0,
   shadowStandbyAt:0,lastSnapAt:0,promotedAt:0,mismatchVersion:null,
+  lastJoinError:null,hostPeerTarget:null,iceMode:'direct',
   get isShadow(){return !this.isHost&&!!this.profile&&
     this.shadowId===this.profile.id;},
   shadowActive(){return !!this.shadowId;},
@@ -553,7 +603,10 @@ const CityLink={
     clearInterval(this.pingTimer);this.pingTimer=null;
     clearTimeout(this.claimTimer);this.claimTimer=null;
   },
-  async enter(cityKey,profile,handlers){
+  async enter(cityKey,profile,handlers,opts){
+    opts=opts||{};
+    this.hostPeerTarget=opts.hostPeerId||null;
+    this.lastJoinError=null;this.iceMode='direct';
     this.gen++;this.migGen++;
     this.cityKey=cityKey;this.profile=profile;this.handlers=handlers||{};
     this.conns=new Map();this.leaving=false;this.offline=false;this.standby=null;
@@ -624,17 +677,38 @@ const CityLink={
       /* kaiju players are already inside: somebody hosts this city
          (maybe a promoted shadow still claiming the city id), so
          CONNECT first instead of claiming the id and splitting
-         the city in two. */
-      this.enterProgress('Joining the kaiju inside…');
-      const ok=await this.raceCancel(this.connectAsGuest(5000));
-      if(ok==='__cancelled__'||this.leaving)return{role:'cancelled'};
-      if(ok){
-        const proof=await this.raceCancel(this.waitProof(6000));
-        if(proof==='__cancelled__'||this.leaving)return{role:'cancelled'};
-        if(proof==='version'){this.destroyGuestPeer();
-          return{role:'version',hostVersion:this.mismatchVersion};}
-        if(proof)return{role:'guest'};
-        this.destroyGuestPeer();
+         the city in two. Presence gives the host's real peer id;
+         try it direct, then TURN-relay-only (blocked UDP/NAT),
+         then the deterministic city id if that differs. */
+      const targets=[];
+      if(this.hostPeerTarget)targets.push(this.hostPeerTarget);
+      if(!targets.includes(cityPeerId(cityKey)))
+        targets.push(cityPeerId(cityKey));
+      for(const relay of[false,true]){
+        for(const target of targets){
+          this.enterProgress(relay
+            ?'Joining via TURN relay…':'Joining the kaiju inside…');
+          const ok=await this.raceCancel(
+            this.connectAsGuest(5000,target,relay));
+          if(ok==='__cancelled__'||this.leaving)return{role:'cancelled'};
+          if(!ok)continue;
+          const proof=await this.raceCancel(this.waitProof(6000));
+          if(proof==='__cancelled__'||this.leaving)return{role:'cancelled'};
+          if(proof==='version'){this.destroyGuestPeer();
+            return{role:'version',hostVersion:this.mismatchVersion};}
+          if(proof)return{role:'guest'};
+          this.lastJoinError={type:'no-welcome',stage:'welcome',
+            detail:'host found but never answered (old version, '+
+              'backgrounded, or WebRTC blocked)'};
+          this.destroyGuestPeer();
+        }
+      }
+      /* A live host is confirmed inside: never split the city by
+         hosting a second copy. Fail visibly with the reason. */
+      if(this.hostPeerTarget||humans.length){
+        const e=this.lastJoinError||{type:'timeout'};
+        return{role:'failed',reason:peerErrorText(e),
+          detail:e.detail||null,type:e.type};
       }
     }
     const attempts=humans.length?3:1;
@@ -653,6 +727,7 @@ const CityLink={
         return{role:'host'};
       }catch(e){
         this.pendingPeer=null;
+        this.lastJoinError={type:(e&&e.type)||'error',stage:'claim'};
         if(this.leaving)return{role:'cancelled'};
         if(e.type!=='unavailable-id'){
           /* no network: host a solo city so the game still plays */
@@ -685,8 +760,9 @@ const CityLink={
       /* join as guest, but only count it once the host actually
          answers (welcome/full). A host mid-migration may hold
          the id briefly and never answer — then retry the claim. */
-      this.enterProgress('Joining the host…');
-      const ok=await this.raceCancel(this.connectAsGuest(5000));
+      this.enterProgress(attempt?'Joining via TURN relay…':'Joining the host…');
+      const ok=await this.raceCancel(this.connectAsGuest(5000,
+        this.hostPeerTarget||cityPeerId(cityKey),attempt>0));
       if(ok==='__cancelled__'||this.leaving)return{role:'cancelled'};
       if(ok){
         const proof=await this.raceCancel(this.waitProof(6000));
@@ -694,13 +770,17 @@ const CityLink={
         if(proof==='version'){this.destroyGuestPeer();
           return{role:'version',hostVersion:this.mismatchVersion};}
         if(proof)return{role:'guest'};
+        this.lastJoinError={type:'no-welcome',stage:'welcome',
+          detail:'host found but never answered'};
         this.destroyGuestPeer();
       }
       const slept=await this.raceCancel(sleep(1600));
       if(slept==='__cancelled__'||this.leaving)return{role:'cancelled'};
     }
     if(this.leaving)return{role:'cancelled'};
-    return{role:'failed'};
+    const e=this.lastJoinError||{type:'timeout'};
+    return{role:'failed',reason:peerErrorText(e),
+      detail:e.detail||null,type:e.type};
   },
   /* peer = the peer guests connect to. isCityPeer: it holds the
      deterministic city id (fresh host). A promoted shadow keeps its
@@ -728,18 +808,19 @@ const CityLink={
     try{if(this.peer)this.peer.destroy();}catch(e){}
     this.peer=null;this.conn=null;this.shadowConn=null;
   },
-  async connectAsGuest(timeoutMs){
+  async connectAsGuest(timeoutMs,targetId,relay){
     if(this.leaving)return false;
     const gen=this.gen;
+    this.iceMode=relay?'relay':'direct';NET_ICE_MODE=this.iceMode;
     try{
-      const peer=await randomPeer(6000,p=>{this.pendingPeer=p;});
+      const peer=await randomPeer(6000,p=>{this.pendingPeer=p;},relay);
       if(gen!==this.gen){try{peer.destroy();}catch(e){}return false;}
       this.pendingPeer=peer;
       peer.on('error',()=>{});
       /* a guest peer must also ACCEPT links: if I become the shadow,
          the other guests connect to me on this same peer */
       this.acceptConnections(peer);
-      const conn=await connectTo(peer,cityPeerId(this.cityKey),timeoutMs||4000);
+      const conn=await connectTo(peer,targetId||cityPeerId(this.cityKey),timeoutMs||4000);
       if(this.leaving||gen!==this.gen){try{peer.destroy();}catch(e){}return false;}
       this.pendingPeer=null;
       this.peer=peer;this.conn=conn;this.isHost=false;
@@ -750,7 +831,11 @@ const CityLink={
       conn.on('error',()=>{if(this.conn===conn)this.onHostGone();});
       conn.send({t:'join',version:WIRE_VERSION,gameVersion:GAME_VERSION,profile:Presence.publicProfile()});
       return true;
-    }catch(e){return false;}
+    }catch(e){
+      this.lastJoinError={type:(e&&e.type)||'error',stage:'connect',
+        relay:!!relay};
+      return false;
+    }
   },
   /* connect (or reconnect) my second link to the shadow host */
   async ensureShadowConn(){
@@ -1533,6 +1618,10 @@ const WorldAPI={
   namesBase:'',namesConfigured:false,namesOnline:false,namesChecked:false,
   roamersBase:'',roamersConfigured:false,roamersOnline:false,
   roamersChecked:false,lastRoamersError:null,
+  /* v1.16.0 presence lease worker (kaiju-presence-api) */
+  presenceBase:'',presenceConfigured:false,presenceOnline:false,
+  presenceChecked:false,lastPresenceError:null,
+  apiState:{}, /* per-api {online,checked,version,error,status,at} */
   lastWorld:null,lastError:null,lastConfig:null,configChecked:false,
   /* v1.5.4: deviceEnsured caches the /api/device round trip (it was
      repeated before EVERY list/create/delete call, doubling the
@@ -1551,6 +1640,9 @@ const WorldAPI={
     const rraw=(typeof window!=='undefined'&&window.KAIJU_ROAMERS_API)||'';
     this.roamersBase=String(rraw).replace(/\/+$/,'');
     this.roamersConfigured=/^https:\/\//.test(this.roamersBase);
+    const praw=(typeof window!=='undefined'&&window.KAIJU_PRESENCE_API)||'';
+    this.presenceBase=String(praw).replace(/\/+$/,'');
+    this.presenceConfigured=/^https:\/\//.test(this.presenceBase);
     this.device=loadDevice();
     return this.configured;
   },
@@ -1558,9 +1650,11 @@ const WorldAPI={
     opts=opts||{};
     const api=opts.api||'main';
     const base=api==='names'?this.namesBase
-      :api==='roamers'?this.roamersBase:this.base;
+      :api==='roamers'?this.roamersBase
+      :api==='presence'?this.presenceBase:this.base;
     const configured=api==='names'?this.namesConfigured
-      :api==='roamers'?this.roamersConfigured:this.configured;
+      :api==='roamers'?this.roamersConfigured
+      :api==='presence'?this.presenceConfigured:this.configured;
     if(!configured)return null;
     const ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
     /* v1.5.4: 15s, not 7s — a slow route to the Worker must not
@@ -1586,20 +1680,31 @@ const WorldAPI={
         ?(path.includes('?')?'&':'?')+'_kw='+Date.now().toString(36)+
           Math.random().toString(36).slice(2,8):'');
       const res=await fetch(url,{
-        method,headers,cache:'no-store',
+        method,headers,cache:'no-store',keepalive:!!opts.keepalive,
         body:opts.body!=null?JSON.stringify(opts.body):undefined,
         signal:ctrl?ctrl.signal:undefined});
       let data=null;
       try{data=await res.json();}catch(e){}
       this.lastStatus=res.status;
       if(res.ok&&data&&data.ok){
+        this.apiState[api]={online:true,checked:true,
+          version:data.version||null,error:null,status:res.status,
+          at:Date.now()};
         if(api==='names'){this.namesOnline=true;this.namesChecked=true;}
         else if(api==='roamers'){this.roamersOnline=true;
           this.roamersChecked=true;this.lastRoamersError=null;}
+        else if(api==='presence'){this.presenceOnline=true;
+          this.presenceChecked=true;this.lastPresenceError=null;}
         else{this.online=true;this.checked=true;this.lastError=null;}
         return data;}
       this.lastError=(data&&data.error)||('HTTP '+res.status);
       this.lastErrorCode=(data&&data.code)||null;
+      this.lastErrorData=data||null;
+      this.apiState[api]={online:!!data,checked:true,
+        version:(data&&data.version)||
+          (this.apiState[api]&&this.apiState[api].version)||null,
+        error:this.lastError,code:this.lastErrorCode,
+        status:res.status,at:Date.now()};
       /* auth rejected: forget the cached device registration so
          the next call re-registers before retrying */
       if(res.status===401&&opts.auth!==false)this.deviceEnsured=false;
@@ -1607,12 +1712,23 @@ const WorldAPI={
       if(api==='names'){if(data)this.namesOnline=true;this.namesChecked=true;}
       else if(api==='roamers'){if(data)this.roamersOnline=true;
         this.roamersChecked=true;this.lastRoamersError=this.lastError;}
+      else if(api==='presence'){if(data)this.presenceOnline=true;
+        else this.presenceOnline=false;
+        this.presenceChecked=true;this.lastPresenceError=this.lastError;}
       else{if(data)this.online=true;this.checked=true;}
+      if(opts.returnErrorData&&data){
+        data._httpStatus=res.status;return data;}
       return null;
     }catch(e){
+      this.lastErrorData=null;
+      this.apiState[api]={online:false,checked:true,
+        version:(this.apiState[api]&&this.apiState[api].version)||null,
+        error:'unreachable',code:'unreachable',status:null,at:Date.now()};
       if(api==='names'){this.namesOnline=false;this.namesChecked=true;}
       else if(api==='roamers'){this.roamersOnline=false;
         this.roamersChecked=true;this.lastRoamersError='unreachable';}
+      else if(api==='presence'){this.presenceOnline=false;
+        this.presenceChecked=true;this.lastPresenceError='unreachable';}
       else{this.online=false;this.checked=true;this.lastError='unreachable';}
       this.lastStatus=null;
       return null;
@@ -1786,10 +1902,282 @@ const WorldAPI={
     return this.request('/api/roamers/release',{api:'roamers',method:'POST',
       body:{kaijuId,citySlug,reports:reports||[]}});
   },
+  /* v1.16.0 presence lease (kaiju-presence-api). Login/heartbeat
+     return the authoritative roster; conflict/kicked answers are
+     returned as data (returnErrorData) so the game can show the
+     takeover prompt / kick screen instead of guessing. */
+  async health(api){
+    return this.request('/api/health',
+      {api:api||'main',auth:false,timeout:6000});
+  },
+  async presenceLogin(kaijuId,instanceId,location,peerId,takeover){
+    if(!this.presenceConfigured)return null;
+    if(!await this.ensureDevice())return null;
+    return this.request('/api/presence/login',{api:'presence',
+      method:'POST',timeout:10000,returnErrorData:true,
+      body:{kaijuId,instanceId,location:location||'world',
+        peerId:peerId||null,gameVersion:GAME_VERSION,
+        takeover:!!takeover}});
+  },
+  async presenceHeartbeat(kaijuId,sessionId,location,peerId,hpPct,attrs,host){
+    if(!this.presenceConfigured)return null;
+    return this.request('/api/presence/heartbeat',{api:'presence',
+      method:'POST',timeout:10000,returnErrorData:true,
+      body:{kaijuId,sessionId,location:location||'world',
+        peerId:peerId||null,gameVersion:GAME_VERSION,
+        hpPct:hpPct==null?undefined:hpPct,attrs:attrs||undefined,
+        host:host||undefined}});
+  },
+  async presenceLogout(kaijuId,sessionId,keepalive){
+    if(!this.presenceConfigured||!sessionId)return null;
+    return this.request('/api/presence/logout',{api:'presence',
+      method:'POST',timeout:6000,keepalive:!!keepalive,
+      body:{kaijuId,sessionId}});
+  },
+  async presenceRoster(){
+    if(!this.presenceConfigured)return null;
+    return this.request('/api/presence/roster',
+      {api:'presence',timeout:10000});
+  },
+  async presenceClaimHost(kaijuId,sessionId,citySlug,peerId,epoch,reason){
+    if(!this.presenceConfigured)return null;
+    return this.request('/api/presence/host/claim',{api:'presence',
+      method:'POST',timeout:10000,returnErrorData:true,
+      body:{kaijuId,sessionId,citySlug,peerId:peerId||null,
+        epoch:epoch||1,reason:reason||undefined}});
+  },
+  async presenceHostHeartbeat(kaijuId,sessionId,citySlug,peerId,epoch){
+    if(!this.presenceConfigured)return null;
+    return this.request('/api/presence/host/heartbeat',{api:'presence',
+      method:'POST',timeout:10000,returnErrorData:true,
+      body:{kaijuId,sessionId,citySlug,peerId:peerId||null,
+        epoch:epoch||1}});
+  },
+  async presenceReleaseHost(kaijuId,sessionId,citySlug,standingPct,empty){
+    if(!this.presenceConfigured)return null;
+    return this.request('/api/presence/host/release',{api:'presence',
+      method:'POST',timeout:8000,
+      body:{kaijuId,sessionId,citySlug,
+        standingPct:standingPct==null?undefined:standingPct,
+        empty:!!empty}});
+  },
   async progress(kaijuId,citySlug,entries,standingPct,peerId,cityAttrs){
     if(!this.configured)return null;
     return this.request('/api/progress',{method:'POST',
       body:{kaijuId,citySlug,entries,standingPct,peerId:peerId||null,cityAttrs:cityAttrs||undefined}});
   }
 };
+
+/* ================= PRESENCE LEASE (v1.16.0) =================
+   Login handshake with kaiju-presence-api: the server creates a
+   session lease for this kaiju+device. Heartbeat every 10s;
+   30s silent = inactive, 90s = offline. One live instance only:
+   a second login gets session_conflict (takeover prompt), and a
+   takeover kicks the old session (its next heartbeat/report is
+   rejected with session_kicked).
+   FAIL-CLOSED: `confirmed` is true only while a heartbeat/login
+   answer is fresh. Permanent progress/DP/city saving is gated
+   on it in app.js; without it the game is an ALONE sandbox. */
+const PresenceLease={
+  sessionId:null,kaijuId:null,instanceId:null,handlers:{},
+  timer:null,confirmed:false,lastConfirmedAt:0,leaseExpiresAt:0,
+  status:'offline',location:'world',lastError:null,conflict:null,
+  kicked:false,loginPromise:null,heartbeatPromise:null,
+  instanceReady:null,duplicateTab:false,
+  /* One instance id per tab: sessionStorage survives a reload of
+     THIS tab (lease resumes) but a new tab gets its own. A
+     duplicated tab can copy sessionStorage, so a Web Lock held
+     for the page's life detects that and forces a fresh id —
+     the server lock then shows the takeover prompt. */
+  ensureInstance(){
+    if(this.instanceReady)return this.instanceReady;
+    this.instanceReady=(async()=>{
+      let id=null;
+      try{id=sessionStorage.getItem('kaiju-world-instance-v1');}catch(e){}
+      if(!id||!/^[A-Za-z0-9_-]{8,64}$/.test(id)){
+        id='inst-'+((typeof randomHex==='function')
+          ?randomHex(10)
+          :Math.random().toString(36).slice(2,14));
+        try{sessionStorage.setItem('kaiju-world-instance-v1',id);}catch(e){}
+      }
+      this.instanceId=id;
+      try{
+        if(navigator.locks&&navigator.locks.request){
+          const held=await new Promise(resolve=>{
+            let settled=false;
+            navigator.locks.request('kaiju-world-instance',
+              {ifAvailable:true},lock=>{
+                if(!settled){settled=true;resolve(!!lock);}
+                if(lock)return new Promise(()=>{}); /* hold for life */
+                return undefined;
+              }).catch(()=>{if(!settled){settled=true;resolve(true);}});
+            setTimeout(()=>{if(!settled){settled=true;resolve(true);}},600);
+          });
+          if(!held){
+            this.duplicateTab=true;
+            this.instanceId='inst-'+((typeof randomHex==='function')
+              ?randomHex(10)
+              :Math.random().toString(36).slice(2,14));
+            try{sessionStorage.setItem('kaiju-world-instance-v1',
+              this.instanceId);}catch(e){}
+          }
+        }
+      }catch(e){}
+      return this.instanceId;
+    })();
+    return this.instanceReady;
+  },
+  setConfirmed(session){
+    this.sessionId=session.sessionId;
+    this.kaijuId=session.kaijuId;
+    this.status=session.status||'online';
+    this.location=session.location||this.location;
+    this.leaseExpiresAt=session.leaseExpiresAt||0;
+    this.lastConfirmedAt=Date.now();
+    this.confirmed=true;this.kicked=false;this.conflict=null;
+    this.lastError=null;
+  },
+  /* true only while the lease answer is fresh enough that the
+     server still counts us online (heartbeat 10s, inactive 30s;
+     saving pauses well before the lease lapses) */
+  isConfirmed(){
+    return !!(this.confirmed&&this.sessionId&&!this.kicked&&
+      Date.now()-this.lastConfirmedAt<20000);
+  },
+  async login(profile,opts){
+    opts=opts||{};
+    if(!profile||!profile.server||profile.sandbox)
+      return{ok:false,unavailable:true,error:'not a permanent kaiju'};
+    await this.ensureInstance();
+    if(this.loginPromise)return this.loginPromise;
+    const run=(async()=>{
+      const r=await WorldAPI.presenceLogin(profile.id,this.instanceId,
+        opts.location||profile.location||'world',
+        opts.peerId||null,opts.takeover);
+      if(r&&r.ok&&r.session){
+        this.setConfirmed(r.session);
+        this.kaijuId=profile.id;
+        if(this.handlers.onRoster)this.handlers.onRoster(r);
+        return{ok:true,session:r.session,roster:r,
+          tookOver:!!r.tookOver,resumed:!!r.resumed};
+      }
+      this.confirmed=false;
+      if(r&&r.code==='session_conflict'){
+        this.conflict=r.existing||null;
+        this.lastError=r.error||'already online';
+        return{ok:false,conflict:true,existing:r.existing||null,
+          error:this.lastError};
+      }
+      this.lastError=(r&&r.error)||WorldAPI.lastPresenceError||
+        'presence API unreachable';
+      return{ok:false,unavailable:true,error:this.lastError,
+        code:(r&&r.code)||'unreachable'};
+    })();
+    this.loginPromise=run;
+    try{return await run;}
+    finally{if(this.loginPromise===run)this.loginPromise=null;}
+  },
+  start(profile,handlers){
+    this.handlers=handlers||this.handlers||{};
+    this.kaijuId=profile?profile.id:this.kaijuId;
+    this.stopTimer();
+    this.timer=setInterval(()=>{this.heartbeatNow();},10000);
+  },
+  stopTimer(){
+    if(this.timer)clearInterval(this.timer);
+    this.timer=null;
+  },
+  /* Immediate heartbeat (location/host changed, retry button).
+     getState() from app.js supplies location/peer/hp/attrs/host. */
+  async heartbeatNow(){
+    if(!this.sessionId||!this.kaijuId||this.kicked)return null;
+    if(this.heartbeatPromise)return this.heartbeatPromise;
+    const run=(async()=>{
+      const st=(this.handlers.getState&&this.handlers.getState())||{};
+      const r=await WorldAPI.presenceHeartbeat(this.kaijuId,
+        this.sessionId,st.location||this.location,st.peerId||null,
+        st.hpPct,st.attrs,st.host||null);
+      if(r&&r.ok&&r.session){
+        this.setConfirmed(r.session);
+        if(this.handlers.onRoster)this.handlers.onRoster(r);
+        if(r.host&&r.host.replaced&&this.handlers.onHostReplaced)
+          this.handlers.onHostReplaced(r.host);
+        return r;
+      }
+      const code=r&&r.code;
+      this.lastError=(r&&r.error)||WorldAPI.lastPresenceError||
+        'presence heartbeat failed';
+      if(code==='session_kicked'){
+        this.kicked=true;this.confirmed=false;this.status='offline';
+        this.stopTimer();
+        if(this.handlers.onKicked)this.handlers.onKicked(r);
+        return r;
+      }
+      if(code==='session_expired'||code==='session_ejected'){
+        this.confirmed=false;this.sessionId=null;this.status='offline';
+        if(this.handlers.onExpired)this.handlers.onExpired(r);
+        return r;
+      }
+      /* Transient failure: lease may still be live server-side,
+         but saving pauses (isConfirmed goes stale) and the next
+         10s heartbeat retries. Expiry is handled by app.js. */
+      if(this.handlers.onHeartbeatFailed)
+        this.handlers.onHeartbeatFailed(r);
+      return r;
+    })();
+    this.heartbeatPromise=run;
+    try{return await run;}
+    finally{if(this.heartbeatPromise===run)this.heartbeatPromise=null;}
+  },
+  async claimHost(citySlug,peerId,epoch,reason){
+    if(!this.isConfirmed())return null;
+    const r=await WorldAPI.presenceClaimHost(this.kaijuId,
+      this.sessionId,citySlug,peerId,epoch,reason);
+    if(r&&r.ok&&r.host){
+      this.lastConfirmedAt=Date.now();this.confirmed=true;
+      if(this.handlers.onRoster&&r.roster)this.handlers.onRoster(r);
+    }else if(r&&(r.code==='session_kicked'||r.code==='session_expired')){
+      this.confirmed=false;
+      if(r.code==='session_kicked'){
+        this.kicked=true;this.stopTimer();
+        if(this.handlers.onKicked)this.handlers.onKicked(r);
+      }else if(this.handlers.onExpired)this.handlers.onExpired(r);
+    }
+    return r;
+  },
+  async hostHeartbeat(citySlug,peerId,epoch){
+    if(!this.sessionId)return null;
+    const r=await WorldAPI.presenceHostHeartbeat(this.kaijuId,
+      this.sessionId,citySlug,peerId,epoch);
+    if(r&&r.ok){this.lastConfirmedAt=Date.now();this.confirmed=true;}
+    else if(r&&(r.code==='session_kicked'||r.code==='session_expired')){
+      this.confirmed=false;
+      if(r.code==='session_kicked'){
+        this.kicked=true;this.stopTimer();
+        if(this.handlers.onKicked)this.handlers.onKicked(r);
+      }else if(this.handlers.onExpired)this.handlers.onExpired(r);
+    }
+    return r;
+  },
+  async releaseHost(citySlug,standingPct,empty){
+    if(!this.sessionId)return null;
+    return WorldAPI.presenceReleaseHost(this.kaijuId,this.sessionId,
+      citySlug,standingPct,empty);
+  },
+  async logout(keepalive){
+    const kaijuId=this.kaijuId,sessionId=this.sessionId;
+    this.stopTimer();
+    this.sessionId=null;this.confirmed=false;this.status='offline';
+    if(kaijuId&&sessionId)
+      return WorldAPI.presenceLogout(kaijuId,sessionId,keepalive);
+    return null;
+  },
+  reset(){
+    this.stopTimer();
+    this.sessionId=null;this.kaijuId=null;this.confirmed=false;
+    this.status='offline';this.conflict=null;this.kicked=false;
+    this.lastError=null;this.leaseExpiresAt=0;this.lastConfirmedAt=0;
+  }
+};
+
 WorldAPI.init();

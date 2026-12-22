@@ -1,35 +1,97 @@
-KAIJU WORLD v1.15.9 — 3D BUTTONS + CITY CAMERA ZOOM/TILT
+KAIJU WORLD v1.16.0 — PRESENCE LEASE + ONE-INSTANCE LOCK
 ==================================================================
-DEPLOY (game): upload the WHOLE ROOT code files in this zip
-(index.html, style.css, app.js, world.js, profile.js, audio.js,
-data.js, city.js, landmarks.js, kaiju.js, army.js, effects.js,
-scene-setup.js, utils.js, net.js, world-config.js, three.min.js,
-peerjs.min.js, manifest.webmanifest, sw.js, README.txt).
-images/, bgm/ and sfx/ are UNCHANGED — skip those folders.
-No Worker change, no SQL. Do NOT touch any kaiju-*-api worker.
+DEPLOY (in this order):
+1. GAME: upload the WHOLE ROOT code files in this zip
+   (index.html, style.css, app.js, world.js, profile.js, audio.js,
+   data.js, city.js, landmarks.js, kaiju.js, army.js, effects.js,
+   scene-setup.js, utils.js, net.js, world-config.js, three.min.js,
+   peerjs.min.js, manifest.webmanifest, sw.js, README.txt).
+   images/, bgm/ and sfx/ are UNCHANGED — skip those folders.
+   Until step 2 is done, permanent kaiju show ALONE sandbox
+   (fail-closed by design, nothing is saved or merged).
+2. PRESENCE WORKER: upload the separate auto-deploy package
+   (KaijuWorldPresenceAutoDeploy_*.zip): workers/presence/ whole
+   folder + github/workflows/deploy-presence.yml renamed to
+   .github/workflows/deploy-presence.yml on GitHub, then run the
+   "Deploy kaiju-presence-api" workflow (green tick).
+   Verify: https://kaiju-presence-api.kneth-vpn.workers.dev/api/health
+   returns version 1.0.0.
+3. Main kaiju-world-api (v1.2.0), kaiju-names-api and
+   kaiju-roamers-api are UNTOUCHED — do not upload them.
+   SQL: NONE. The presence worker self-migrates the shared D1.
 
 CHANGE
-- Every button is 3D raised: thick bottom edge, top highlight,
-  big soft shadow. Press and hold: it sinks in, edge collapses,
-  inner shadow — ENTER, BEAM/HIT/ROAR/STOMP diamond, tabs,
-  selection and popup buttons. Cards/panels stay flat; disabled
-  or cooling-down buttons sit flat. Joystick unchanged.
-- City camera: pinch/spread two fingers on the empty city view
-  to zoom in/out (mouse wheel or +/- keys on desktop).
-- Swipe up/down on the empty city view to tilt viewing angle:
-  drag down = higher top-down, drag up = flatter. Joystick and
-  buttons never join the gestures. Zoom + angle remembered for
-  the session, city to city. Press 0 to reset camera.
-- Version 1.15.9 everywhere (?v=, sw.js, KW_VERSION, help).
-  Same file list as v1.15.8, nothing to delete.
+- Login handshake + session lease in D1 (new kaiju-presence-api
+  worker, shared D1, self-migrating): heartbeat every 10s,
+  inactive after 30s silent (greyed in Players, not a city
+  occupant), offline after 90s (off the roster). Logout marks
+  offline at once.
+- One-instance lock per kaiju AND per phone: a second live
+  instance gets "already online" + TAKE OVER; takeover kicks the
+  old instance on its next heartbeat/report. Stale-session
+  reports are rejected server-side; legacy presence/host rows
+  with no live lease are cleared.
+- Roster + city occupants + host are D1-authoritative. City host
+  claim is tied to the session; ghost host expires in 20s.
+- FAIL-CLOSED: lease/API not confirmed = ALONE offline sandbox
+  banner. Permanent DP/HP/city state is NOT saved or merged from
+  an offline instance; sandbox is a separate discarded clone.
+  Pre-1.16 builds are told to update (minimum version raised).
+- Background resume: returning to foreground forces a
+  reconnecting re-handshake BEFORE play, reloads authoritative
+  DP/HP/city state, discards stale local gains. Taken over =
+  kicked to selection. Lease expired inside a city = ejected to
+  the globe + 30s cooldown (also written server-side).
+- Diagnostics: tap the globe status pill — version, origin,
+  World/Names/Roamers/Presence API status, lease, peer mode,
+  last error, RETRY CONNECTION.
+- PeerJS join failure shows the exact reason + RETRY JOIN;
+  ICE/TURN config hardened (multiple STUN, TURN UDP/TCP/443,
+  relay-only retry) for Samsung Internet / VPN / NAT blocking.
+- Ghost roamers fixed: stay-expired roamers are pruned from the
+  globe at once, entry re-ticks roamers before counting
+  occupants, host claim heartbeats city presence first (the
+  claim tick no longer departs the roamer as if city empty),
+  claim result reconciles roster vs spawn (materialize or
+  remove ghost promptly), host re-claims every sync so arrivals
+  materialize. Roamers worker untouched.
+- Version 1.16.0 everywhere (?v=, sw.js, KW_VERSION, help).
+  Same root file list as v1.15.10, nothing to delete.
 
-RETEST: version reads v1.15.9. Hold ENTER and diamond buttons:
-raised -> pressed-in. In a city, pinch zoom + swipe tilt work
-without moving the joystick; buttons still fire while zoomed.
+RETEST (phone):
+1. Deploy game root, then presence auto-deploy; health = v1.0.0.
+2. Same kaiju on two instances: second shows "already online";
+   TAKE OVER kicks the first to selection.
+3. Samsung device appears in Players within ~10s; background it
+   30s+ = inactive grey, 90s+ = gone. Resume shows reconnecting
+   banner, then authoritative state; in-city expiry ejects to
+   globe with cooldown.
+4. Enter a city hosted by the Samsung: joins, or shows exact
+   reason — screenshot it and tap RETRY JOIN.
+5. Tap status pill, screenshot diagnostics if anything is alone.
+6. ALONE sandbox: smash, leave, log in properly — permanent DP
+   must be unchanged. Roamer shown in a city: enter — it is
+   there, or the globe no longer shows it.
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.15.10 — WADING KAIJU + LAND-ONLY TANKS
+- Tanks land/road/bridge only; stop at shore and shell a kaiju
+  in the sea, never drive on water.
+- Kaiju submerge by distance from shore, max 25%; wake rings,
+  bow foam, footstep splashes; Mothra flies, ripple only.
+- Corner entry prefers dry-land corners.
+
+v1.15.9 — 3D BUTTONS + CITY CAMERA ZOOM/TILT
+- Every button raised with thick bottom edge + top highlight;
+  press/hold sinks in, edge collapses, inner shadow. Cards/
+  panels flat; disabled/cooldown buttons sit flat.
+- City camera: pinch/spread (wheel or +/-) zoom 0.55-2x,
+  swipe up/down tilt 18-57 deg, remembered for the session,
+  press 0 to reset. Joystick/buttons never join gestures.
+
 
 v1.15.8 — CLEAN GLOBE: DOT + PLAIN NAME, DETAIL POPUP
 - Globe pins: dot + plain city name above only. No tag/%/bars/

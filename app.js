@@ -1,5 +1,8 @@
-/* Kaiju World v1.15.9 — app.js: title poster, globe, city game
-   (v1.15.9 chunky 3D buttons + city pinch/wheel zoom + swipe pitch;
+/* Kaiju World v1.16.0 — app.js: title poster, globe, city game
+   (v1.16.0 presence lease + one-instance lock + fail-closed ALONE
+   sandbox + diagnostics + TURN-relay join retry;
+   v1.15.10 wading kaiju (max 25% submerged) + wakes + land-only tanks;
+   v1.15.9 chunky 3D buttons + city pinch/wheel zoom + swipe pitch;
    v1.15.7 roamer-only entry fix + no edge banner + entering progress/cancel;
    v1.15.6 random corner city entry for players + CPU roamers;
     v1.15.0 globe pinch/wheel zoom + very slow idle turn;
@@ -10,7 +13,11 @@ const $=id=>document.getElementById(id);
 const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],roamers:[],localRoamers:null,roamerTimer:null,
   selectedCity:'hk',muted:false,selSpecies:'godzilla',selColour:'grey',
   peerStatus:'',peerOpts:{},deleteTarget:null,createBusy:false,worldTimer:null,cityDetailOpen:false,
-  lastEntryCorners:{}};
+  lastEntryCorners:{},
+  /* v1.16.0 presence lease / fail-closed sandbox */
+  sandbox:false,joinFailure:null,leaseSnapshot:null,
+  pendingSessionProfile:null,sessionModalMode:null,
+  leaseLostAt:0,lastJoinError:null,resumeGate:false,bgAt:0,bgCityKey:null,resumePromise:null};
 let CS=null; /* city session */
 let enterSeq=0; /* v1.15.7: cancels an in-flight city entry */
 /* v1.15.0: a pinch that starts/ends on a city pin must not also
@@ -113,7 +120,11 @@ function addDP(amount,reason,x,y){
   if(!amount)return;
   const before=myLevel();
   KW.profile.dp=Math.max(0,KW.profile.dp+amount);
-  saveProfile(KW.profile);
+  /* FAIL-CLOSED: permanent DP is only persisted locally while the
+     presence lease is confirmed; unconfirmed gains are rolled
+     back on kick/lease loss and never merged. Sandbox DP is
+     never saved at all (saveProfile guard). */
+  if(KW.profile.sandbox||leaseConfirmed())saveProfile(KW.profile);
   const after=myLevel();
   if(x!=null)floater(x,240,y,(amount>0?'+':'')+fmtDP(amount)+' DP',amount>0?'#ffd23f':'#ff8a80',26);
   if(after>before){
@@ -236,11 +247,16 @@ function setSelectStatus(){
       'did not load ('+(WorldAPI.lastMyKaijuError||'unreachable')+
       ') — cards below may be out of date. Retrying…';
     el.classList.add('offline');
+  }else if(WorldAPI.presenceChecked&&!WorldAPI.presenceOnline){
+    el.textContent='🏝️ ALONE — presence lease unavailable. Permanent '+
+      'progress will NOT be saved; sandbox play only until it returns.';
+    el.classList.add('offline');
   }else if(WorldAPI.online){
-    el.textContent='🌍 Permanent world — your kaiju and DP are saved online';
+    el.textContent='🌍 Permanent world — presence lease locks one '+
+      'instance; tap a kaiju to log in';
     el.classList.remove('offline');
   }else if(!WorldAPI.configured||WorldAPI.checked){
-    el.textContent='Offline world (peer mode) — kaiju saved on this phone';
+    el.textContent='🏝️ ALONE — permanent world unreachable. Sandbox only; progress NOT saved.';
     el.classList.add('offline');
   }else{
     el.textContent='Finding world… 🌍';
@@ -275,14 +291,15 @@ function mergeServerKaiju(serverKaiju){
   }
   const merged=serverKaiju.map(k=>{
     const local=localById.get(k.id);
+    /* FAIL-CLOSED: server DP is the truth at selection. Local DP
+       ahead of the server was never confirmed by a lease/flush,
+       so it is discarded, never merged into the permanent kaiju. */
     const p={id:k.id,name:k.name,species:k.species,
-      colour:k.colour,dp:local?local.dp:k.dp,
-      dpServer:local?local.dpServer:null,
+      colour:k.colour,dp:k.dp,dpServer:k.dp,
       server:true,pendingSync:false,syncError:'',
       createdAt:k.createdAt,
       hpPct:k.hpPct==null?100:k.hpPct,hpUpdatedAt:k.hpUpdatedAt||Date.now(),
       worldPos:(local&&local.worldPos)||{x:.74,y:.52},attrs:k.attrs||{}};
-    /* never let a stale server value wipe unsynced local DP */
     reconcileServerDP(p,k.dp,true);
     return p;
   }).concat(localOnly);
@@ -319,6 +336,10 @@ function syncSelection(){
   syncSelectionPromise=(async()=>{
     setSelectStatus();renderKaijuList();
     if(!WorldAPI.configured)return;
+    /* FAIL-CLOSED: know whether the presence lease service is
+       reachable before offering permanent play/create/delete */
+    await WorldAPI.health('presence');
+    setSelectStatus();
     await loadWorldConfig();
     const serverKaiju=await WorldAPI.fetchMyKaiju();
     if(Array.isArray(serverKaiju)){
@@ -350,6 +371,13 @@ function syncSelection(){
    a clear message, instead of disappearing. */
 async function retryPendingKaiju(){
   if(!WorldAPI.configured)return;
+  /* FAIL-CLOSED: registering a phone-only kaiju is a permanent
+     write — only while the presence service is confirmed, and
+     offline DP/HP is NOT carried over (see adopted below). */
+  if(!WorldAPI.presenceOnline){
+    const h=await WorldAPI.health('presence');
+    if(!h||!h.ok)return;
+  }
   for(const k of loadKaijuList().filter(x=>x.pendingSync||!x.server)){
     if(k.server){
       /* was once server-confirmed but missing from the list:
@@ -366,12 +394,14 @@ async function retryPendingKaiju(){
     const cur=loadKaijuList().find(x=>x.id===k.id);
     if(!cur)continue; /* deleted while retrying */
     if(sk){
+      /* Sandbox/phone-only progress never merges: the permanent
+         kaiju starts from the server record (0 DP, full HP). */
       const adopted={id:sk.id,name:sk.name,species:sk.species,
-        colour:sk.colour,dp:Math.max(cur.dp||0,sk.dp||0),
+        colour:sk.colour,dp:sk.dp||0,
         dpServer:sk.dp||0,server:true,pendingSync:false,syncError:'',
-        hpPct:cur.hpPct,hpUpdatedAt:cur.hpUpdatedAt,
-        createdAt:cur.createdAt||sk.createdAt,
-        worldPos:cur.worldPos||{x:.74,y:.52},attrs:sk.attrs||cur.attrs||{}};
+        hpPct:sk.hpPct==null?100:sk.hpPct,hpUpdatedAt:Date.now(),
+        createdAt:sk.createdAt||cur.createdAt,
+        worldPos:cur.worldPos||{x:.74,y:.52},attrs:sk.attrs||{}};
       saveKaijuList(loadKaijuList().map(x=>x.id===k.id?adopted:x));
       try{if(localStorage.getItem(SELECTED_KEY)===k.id)
         localStorage.setItem(SELECTED_KEY,sk.id);}catch(e){}
@@ -440,9 +470,9 @@ function renderKaijuList(){
       colourById(k.colour).name+' · Lv '+lv+(lv>=LEVEL_CAP?' MAX':'')+
       ' · '+fmtDP(k.dp)+' DP';
     const where=document.createElement('div');where.className='kc-where';
-    where.textContent=k.server&&!k.pendingSync?'🌍 Permanent world'
-      :k.pendingSync?'📱 This phone only · ⏳ unsynced'
-      :'📱 This phone only';
+    where.textContent=k.server&&!k.pendingSync?'🌍 Permanent world · 🔐 lease login'
+      :k.pendingSync?'🏝️ Phone only · sandbox progress not saved'
+      :'🏝️ Phone only · sandbox';
     const hpPct=hpPctNow(k);
     const hpRow=document.createElement('div');hpRow.className='kc-hp';
     const hpBar=document.createElement('div');hpBar.className='hp-bar';
@@ -518,6 +548,16 @@ async function confirmDeleteKaiju(){
   const block=liveopsBlockReason('delete');
   if(block){$('delete-sub').textContent=block;return;}
   const yes=$('btn-delete-yes');yes.disabled=true;
+  if(k.server){
+    /* FAIL-CLOSED: permanent delete needs the presence service */
+    const h=await WorldAPI.health('presence');
+    if(!h||!h.ok){
+      $('delete-sub').textContent='🏝️ ALONE — presence lease unavailable, so '+
+        k.name+' was NOT deleted. Retry when the permanent world returns.';
+      yes.disabled=false;setSelectStatus();
+      return;
+    }
+  }
   if(k.server||k.pendingSync){
     const done=await WorldAPI.deleteKaiju(k.id);
     /* "not found" means it is already gone server-side — the slot
@@ -766,6 +806,19 @@ async function createKaijuFlow(){
   KW.createBusy=true;
   const btn=$('btn-create');btn.disabled=true;btn.textContent='🥚 HATCHING…';
   try{
+    /* FAIL-CLOSED: permanent creation needs the presence lease
+       service confirmed. Without it, hatch a temporary sandbox
+       kaiju only — nothing is saved or merged later. */
+    const presenceHealth=WorldAPI.presenceConfigured
+      ?await WorldAPI.health('presence'):null;
+    if(!presenceHealth||!presenceHealth.ok){
+      const p=newProfile(name,KW.selSpecies,KW.selColour);
+      $('create-box').hidden=true;warn.hidden=true;
+      showSessionModal('alone',p,
+        'Presence lease unavailable ('+
+        (WorldAPI.lastPresenceError||'unreachable')+').');
+      return;
+    }
     if(WorldAPI.configured){
       const sk=await WorldAPI.createKaiju(name,KW.selSpecies,KW.selColour);
       if(sk){
@@ -794,17 +847,10 @@ async function createKaijuFlow(){
              the new kaiju. It syncs automatically once the world
              config knows the species. */
           const p=newProfile(name,KW.selSpecies,KW.selColour);
-          p.syncError='⚠️ The permanent world does not know '+
-            speciesDef(p.species).name+' yet — the world config needs '+
-            'updating (run the species SQL). '+p.name+' is safe on this '+
-            'phone and will sync after that.';
-          upsertLocalKaiju(p);
           $('create-box').hidden=true;warn.hidden=true;
-          setSelectStatus();renderKaijuList();
-          $('select-status').textContent='📱 '+p.name+' hatched on this '+
-            'phone only — the world config does not know '+
-            speciesDef(p.species).name+' yet. Tap the card to play!';
-          $('select-status').classList.add('offline');
+          showSessionModal('alone',p,
+            'The permanent world does not know '+
+            speciesDef(p.species).name+' yet (world config needs updating).');
           return;
         }
         if(/already has \d+ kaiju/i.test(err)){
@@ -865,33 +911,365 @@ async function createKaijuFlow(){
         warn.textContent='⚠️ The permanent world said no: '+(err||'try again');
         warn.hidden=false;setSelectStatus();return;
       }
-      /* configured but unreachable: hatch locally, say so honestly,
-         and let the player tap the card to play in peer mode */
+      /* configured but unreachable: sandbox only, never a
+         pending permanent kaiju with mergeable progress */
       const p=newProfile(name,KW.selSpecies,KW.selColour);
-      upsertLocalKaiju(p);
-      $('create-box').hidden=true;
-      warn.hidden=true;
-      setSelectStatus();renderKaijuList();
-      $('select-status').textContent='⚠️ Permanent world unreachable — '+
-        p.name+' hatched on this phone only 📱 Tap the card to play!';
-      $('select-status').classList.add('offline');
+      $('create-box').hidden=true;warn.hidden=true;
+      showSessionModal('alone',p,'Permanent world unreachable.');
       return;
     }
     const p=newProfile(name,KW.selSpecies,KW.selColour);
-    upsertLocalKaiju(p);
-    enterWorld(p);
+    showSessionModal('alone',p,'Permanent world is not configured.');
   }finally{
     KW.createBusy=false;btn.disabled=!!liveopsBlockReason('create');btn.textContent='🥚 CREATE & PLAY';
     if(KW.screen==='world'){$('input-name').value='';$('create-box').hidden=true;}
   }
 }
-/* globe -> back to kaiju selection, leaving presence cleanly */
+/* ================= v1.16.0 PRESENCE LEASE / FAIL-CLOSED =================
+   Permanent play requires a confirmed session lease from
+   kaiju-presence-api (login handshake, heartbeat 10s, inactive
+   30s, offline 90s, one instance per kaiju+phone). Without it:
+   ALONE offline sandbox — a clone whose DP/HP/city damage is
+   discarded, never saved and never merged. Stale-session
+   reports are rejected by the presence worker, and host/progress
+   saving stops the moment the lease is unconfirmed. */
+function leaseConfirmed(){
+  return !!(KW.profile&&KW.profile.server&&!KW.profile.sandbox&&
+    PresenceLease.isConfirmed()&&
+    PresenceLease.kaijuId===KW.profile.id);
+}
+function isSandbox(){return !!(KW.profile&&KW.profile.sandbox);}
+function snapshotLeaseState(){
+  if(!KW.profile||KW.profile.sandbox)return;
+  KW.leaseSnapshot={id:KW.profile.id,dp:KW.profile.dp,
+    dpServer:KW.profile.dpServer,hpPct:KW.profile.hpPct,
+    hpUpdatedAt:KW.profile.hpUpdatedAt,
+    attrs:JSON.parse(JSON.stringify(KW.profile.attrs||{})),
+    cities:JSON.parse(JSON.stringify(KW.cities||{}))};
+}
+function rollbackLeaseState(){
+  const snap=KW.leaseSnapshot;
+  if(!snap||!KW.profile||KW.profile.id!==snap.id)return;
+  KW.profile.dp=snap.dp;KW.profile.dpServer=snap.dpServer;
+  KW.profile.hpPct=snap.hpPct;KW.profile.hpUpdatedAt=snap.hpUpdatedAt;
+  KW.profile.attrs=JSON.parse(JSON.stringify(snap.attrs||{}));
+  KW.cities=JSON.parse(JSON.stringify(snap.cities||{}));
+  saveProfile(KW.profile);saveCityCache(KW.cities);
+}
+function actualHostPeerId(){
+  return (CityLink.cityPeer&&CityLink.cityPeer.id)||
+    (CityLink.peer&&CityLink.peer.id)||
+    (CS?cityPeerId(CS.key):null);
+}
+function presenceHeartbeatState(){
+  const loc=(KW.profile&&KW.profile.location)||'world';
+  const host=(CS&&CS.role==='host'&&CS.serverHost)
+    ?{citySlug:CS.key,peerId:actualHostPeerId(),epoch:CS.epoch||1}
+    :null;
+  return{location:loc,
+    peerId:CS&&CS.role==='host'?actualHostPeerId()
+      :(CityLink.peer&&CityLink.peer.id)||null,
+    hpPct:CS&&CS.me?Math.round(clamp(CS.me.hp/CS.me.maxhp*100,0,100)*10)/10
+      :(KW.profile?hpPctNow(KW.profile):undefined),
+    attrs:KW.profile?KW.profile.attrs:undefined,host};
+}
+function presenceLocationChanged(){
+  if(isSandbox()||!KW.profile||!KW.profile.server)return null;
+  if(PresenceLease.sessionId)return PresenceLease.heartbeatNow();
+  return null; /* no main-worker fallback: fail-closed */
+}
+function applyPresenceRoster(r){
+  if(!r||!Array.isArray(r.roster)||isSandbox())return;
+  KW.roster=r.roster.map(p=>({id:p.id,name:p.name,species:p.species,
+    colour:p.colour,dp:p.dp,level:levelFromDP(p.dp||0),
+    location:p.location||'world',status:p.status||'online',
+    peerId:p.peerId||null,lastSeen:p.lastSeen,ageSec:p.ageSec,
+    attrs:p.attrs||{}}));
+  if(KW.profile&&!KW.roster.some(p=>p.id===KW.profile.id)&&
+      leaseConfirmed()){
+    const me=Presence.publicProfile();
+    if(me){me.status='online';KW.roster.unshift(me);}
+  }
+  if(r.cities)for(const key of Object.keys(r.cities)){
+    const c=r.cities[key];if(!c)continue;
+    const cur=KW.cities[key]||{recoveryBase:100,emptySince:null,attrs:{}};
+    cur.occupantCount=c.occupantCount||0;
+    cur.hostKaijuId=c.hostKaijuId||null;
+    cur.hostName=c.hostName||null;
+    cur.hostPeerId=c.hostPeerId||null;
+    cur.hostEpoch=c.hostEpoch||null;
+    cur.hostLeaseExpiresAt=c.hostLeaseExpiresAt||null;
+    KW.cities[key]=cur;
+  }
+  /* cities with no presence host/occupants clear stale host info */
+  for(const key of Object.keys(KW.cities)){
+    if(r.cities&&!r.cities[key]){
+      KW.cities[key].hostKaijuId=null;KW.cities[key].hostName=null;
+      KW.cities[key].hostPeerId=null;
+      if(KW.screen==='world')KW.cities[key].occupantCount=0;
+    }
+  }
+  forceOwnPresence();
+  refreshRoster();refreshPinsAndCities();updateNetStatus();
+}
+function leaseHandlers(){
+  return{
+    getState:presenceHeartbeatState,
+    onRoster(r){applyPresenceRoster(r);},
+    onKicked(){forceSessionExit('kicked');},
+    onExpired(){forceSessionExit('expired');},
+    onHostReplaced(){
+      if(CS)CS.serverHost=false;
+      showToast('👑 City host claim was replaced — progress saving paused.',4200);
+    },
+    onHeartbeatFailed(){
+      if(!KW.leaseLostAt)KW.leaseLostAt=Date.now();
+      updateNetStatus();
+      /* lease lapses at 30s silent: exit permanent play before
+         the server counts us inactive, discarding unsaved gains */
+      if(Date.now()-PresenceLease.lastConfirmedAt>25000)
+        forceSessionExit('expired');
+    }
+  };
+}
+async function forceSessionExit(mode,opts){
+  if(KW.sessionExiting)return;
+  KW.sessionExiting=true;
+  try{
+    const profile=KW.profile;
+    const wasCityKey=CS?CS.key:(opts&&opts.cityKey)||KW.bgCityKey;
+    setReconnectBanner(null);
+    rollbackLeaseState();
+    /* kicked/expired out of a city = eject: globe cooldown applies
+       (also written server-side by the presence worker on takeover) */
+    if(wasCityKey&&profile&&!profile.sandbox){
+      KW.profile=profile;
+      beginCityCooldown('ejected',wasCityKey);
+    }
+    stopWorldSync();
+    PresenceLease.stopTimer();
+    if(CS){
+      const session=CS,wasHost=session.role==='host';
+      const state=wasHost?standbyState():null;
+      stopHostDuties(session);
+      CS=null;
+      try{stopAllFlyLoops();}catch(e){}
+      await CityLink.leave(state);
+    }
+    Presence.stop();
+    KW.profile=null;KW.roster=[];KW.board=[];KW.sandbox=false;
+    KW.joinFailure=null;KW.leaseSnapshot=null;KW.leaseLostAt=0;KW.resumeGate=false;KW.bgAt=0;KW.bgCityKey=null;
+    $('screen-world').hidden=true;$('screen-city').hidden=true;
+    $('screen-title').hidden=true;$('screen-start').hidden=false;
+    KW.screen='start';
+    setLoading(null);
+    menuBGM();renderKaijuList();setSelectStatus();
+    if(profile)showSessionModal(mode,profile,null);
+    syncSelection();
+  }finally{KW.sessionExiting=false;}
+}
+
+function setReconnectBanner(txt){
+  const el=$('reconnect-banner');if(!el)return;
+  if(txt){el.textContent=txt;el.hidden=false;}
+  else el.hidden=true;
+}
+/* Authoritative reload after a background re-handshake: DP/HP/
+   attrs from my-kaiju, city standing/host/occupants from world +
+   presence roster, roamers from roamers worker. Local stale
+   copies are discarded, never merged (fail-closed). */
+async function reloadAuthoritativeState(){
+  const profile=KW.profile;if(!profile)return false;
+  const [mine,world,pres,roam]=await Promise.all([
+    WorldAPI.fetchMyKaiju(),
+    WorldAPI.configured?WorldAPI.fetchWorld():null,
+    WorldAPI.presenceRoster(),
+    leaseConfirmed()?WorldAPI.fetchRoamers():null]);
+  let ok=false;
+  if(Array.isArray(mine)){
+    const k=mine.find(x=>x.id===profile.id);
+    if(k){
+      profile.name=k.name;profile.species=k.species;
+      profile.colour=k.colour;
+      profile.dp=k.dp;profile.dpServer=k.dp;
+      profile.hpPct=k.hpPct;profile.hpUpdatedAt=k.hpUpdatedAt||Date.now();
+      profile.attrs=k.attrs||{};
+      if(profile.attrs.cityCooldownUntil)
+        adoptCityCooldown(profile.id,profile.attrs.cityCooldownUntil,
+          profile.attrs.cityCooldownReason,
+          profile.attrs.cityCooldownStartedAt);
+      saveProfile(profile);ok=true;
+    }
+  }
+  KW.cities={}; /* stale local city state discarded wholesale */
+  if(world){
+    if(roam&&Array.isArray(roam.roamers))world.roamers=roam.roamers;
+    applyServerWorld(world);ok=true;
+  }else if(roam&&Array.isArray(roam.roamers)){
+    KW.roamers=roam.roamers.map(normalizeRoamer).filter(Boolean);
+    KW.localRoamers=null;
+  }
+  if(pres&&pres.ok){applyPresenceRoster(pres);ok=true;}
+  pruneStaleRoamers();
+  return ok;
+}
+/* Background inactive lease expiry: returning to foreground
+   forces a presence re-handshake BEFORE play resumes (input/sim
+   gated, reconnecting banner up). Stale local DP/HP/city state
+   is rolled back and reloaded authoritatively. Taken over =
+   kicked to selection. Was in a city and the lease went
+   inactive/offline while away = ejected to globe + cooldown,
+   never resumed into a stale city. */
+function resumePresence(reason){
+  if(KW.resumePromise)return KW.resumePromise;
+  if(!KW.profile||KW.profile.sandbox||!KW.profile.server)
+    return Promise.resolve(false);
+  KW.resumePromise=(async()=>{
+    const profile=KW.profile;
+    const wasCityKey=CS?CS.key:KW.bgCityKey;
+    const hiddenMs=KW.bgAt?Date.now()-KW.bgAt:0;
+    const silentMs=PresenceLease.lastConfirmedAt
+      ?Date.now()-PresenceLease.lastConfirmedAt:Infinity;
+    const stale=hiddenMs>30000||silentMs>30000||
+      !PresenceLease.sessionId;
+    KW.resumeGate=true;
+    setReconnectBanner('🔐 Reconnecting — presence re-handshake…');
+    updateNetStatus();
+    try{
+      rollbackLeaseState(); /* discard stale local gains first */
+      const res=await PresenceLease.login(profile,{
+        location:(wasCityKey&&!stale)?wasCityKey:'world',
+        handlers:leaseHandlers()});
+      if(!res||!res.ok){
+        setReconnectBanner(null);
+        if(res&&res.conflict){
+          await forceSessionExit('kicked',{cityKey:wasCityKey});
+        }else{
+          await forceSessionExit('expired',{cityKey:wasCityKey});
+        }
+        return false;
+      }
+      PresenceLease.start(profile,leaseHandlers());
+      KW.leaseLostAt=0;
+      if(res.roster)applyPresenceRoster(res);
+      setReconnectBanner('🔐 Reconnecting — reloading world state…');
+      await reloadAuthoritativeState();
+      if(wasCityKey&&stale&&CS){
+        /* lease expired in a city: eject to globe + cooldown.
+           No stale progress flush: ledger discarded. */
+        const session=CS,wasHost=session.role==='host';
+        const state=wasHost?standbyState():null;
+        stopHostDuties(session);
+        CS=null;
+        try{stopAllFlyLoops();}catch(e){}
+        await CityLink.leave(state);
+        if(wasHost)PresenceLease.releaseHost(wasCityKey,null,false);
+        profile.location='world';
+        beginCityCooldown('ejected',wasCityKey);
+        snapshotLeaseState();
+        backToWorld(wasCityKey);
+        showToast('💤 Lease expired while away — ejected to the globe. '+
+          'City cooldown '+fmtCountdown(cityCooldownMs())+'.',4600);
+      }else if(wasCityKey&&stale&&!CS){
+        profile.location='world';
+        beginCityCooldown('ejected',wasCityKey);
+        snapshotLeaseState();
+        if(KW.screen==='city')backToWorld(wasCityKey);
+      }else{
+        if(CS)profile.location=CS.key;
+        snapshotLeaseState();
+        await PresenceLease.heartbeatNow();
+        if(KW.screen==='world'){
+          refreshMyCard();refreshRoster();refreshPinsAndCities();
+        }
+        if(CS&&CS.role==='host')claimCityRoamers(CS);
+      }
+      updateNetStatus();
+      return true;
+    }finally{
+      KW.resumeGate=false;KW.bgAt=0;KW.bgCityKey=null;
+      setReconnectBanner(null);
+      KW.resumePromise=null;
+    }
+  })();
+  return KW.resumePromise;
+}
+function showSessionModal(mode,profile,detail){
+  KW.sessionModalMode=mode;
+  KW.pendingSessionProfile=profile;
+  const modal=$('session-modal');if(!modal)return;
+  const title=$('session-title'),sub=$('session-sub');
+  const primary=$('btn-session-primary');
+  const sandboxBtn=$('btn-session-sandbox');
+  const cancel=$('btn-session-cancel');
+  const name=profile?profile.name:'Your kaiju';
+  if(mode==='conflict'){
+    const ex=detail||{};
+    $('session-emoji').textContent='🔐';
+    title.textContent=name+' is already online';
+    sub.textContent='Another instance is live'+
+      (ex.location&&ex.location!=='world'
+        ?' in '+cityDef(ex.location).name:' on the world map')+
+      ' (seen '+Math.max(0,ex.ageSec||0)+'s ago). Only one instance '+
+      'can play. Take over here and the other instance is kicked, '+
+      'or play a separate offline sandbox whose progress is not saved.';
+    primary.textContent='👑 TAKE OVER HERE';primary.hidden=false;
+    sandboxBtn.hidden=false;cancel.textContent='Cancel';
+  }else if(mode==='kicked'){
+    $('session-emoji').textContent='👢';
+    title.textContent='Taken over elsewhere';
+    sub.textContent=name+' was taken over by another instance, so '+
+      'this instance was kicked. Unsaved progress from this '+
+      'instance was discarded — the permanent kaiju is unchanged.';
+    primary.textContent='↻ LOG IN AGAIN';primary.hidden=false;
+    sandboxBtn.hidden=false;cancel.textContent='Back to kaiju list';
+  }else if(mode==='expired'){
+    $('session-emoji').textContent='⌛';
+    title.textContent='Presence lease lost';
+    sub.textContent='The session lease for '+name+' could not be '+
+      'confirmed, so permanent play stopped fail-closed. Unsaved '+
+      'progress was discarded, not merged.';
+    primary.textContent='↻ LOG IN AGAIN';primary.hidden=false;
+    sandboxBtn.hidden=false;cancel.textContent='Back to kaiju list';
+  }else{ /* alone */
+    $('session-emoji').textContent='🏝️';
+    title.textContent='ALONE — offline sandbox';
+    sub.textContent=(detail?detail+' ':'')+
+      'Without a confirmed presence lease, permanent progress '+
+      'will NOT be saved or merged. Sandbox play is separate: '+
+      'DP, HP and city damage are discarded when you leave.';
+    primary.textContent='↻ RETRY LEASE LOGIN';primary.hidden=false;
+    sandboxBtn.hidden=false;cancel.textContent='Cancel';
+  }
+  modal.hidden=false;
+  try{SFX.pop();}catch(e){}
+}
+function hideSessionModal(){
+  const modal=$('session-modal');if(modal)modal.hidden=true;
+  KW.sessionModalMode=null;
+}
+function enterSandbox(profile){
+  hideSessionModal();
+  const clone=Object.assign({},profile,{
+    sandbox:true,server:false,pendingSync:false,syncError:'',
+    location:'world',
+    attrs:JSON.parse(JSON.stringify(profile.attrs||{}))});
+  KW.sandbox=true;KW.joinFailure=null;
+  enterWorldInner(clone,{sandbox:true});
+}
+
+/* globe -> back to kaiju selection, leaving presence cleanly.
+   Permanent: logout marks the lease offline at once. Sandbox:
+   the clone is simply discarded. */
 function backToSelection(){
   if(CS)return;
   Presence.stop();
   stopWorldSync();
-  WorldAPI.presence(null,null,null);
-  KW.profile=null;KW.roster=[];KW.board=[];
+  if(!isSandbox())PresenceLease.logout(false);
+  else PresenceLease.reset();
+  KW.profile=null;KW.roster=[];KW.board=[];KW.sandbox=false;
+  KW.joinFailure=null;KW.leaseSnapshot=null;KW.leaseLostAt=0;
+  KW.cities=loadCityCache(); /* discard any sandbox city view */
   $('screen-world').hidden=true;$('screen-city').hidden=true;
   $('screen-title').hidden=true;$('screen-start').hidden=false;
   KW.screen='start';
@@ -1007,11 +1385,32 @@ function normalizeRoamer(r){
     toSlug:r.toSlug||null,departAt:r.departAt||null,arriveAt:r.arriveAt||null,
     stayUntil:r.stayUntil||null,respawnAt:r.respawnAt||null,
     emptyCityFloorPct:r.emptyCityFloorPct==null?null:clamp(r.emptyCityFloorPct,0,100),
+    claimedBy:r.claimedBy||null,claimed:r.claimed==null?null:!!r.claimed,
     floorCitySlug:r.floorCitySlug||null,cpu:true,
     location:r.state==='city'?r.citySlug:'world'};
 }
 const aliveRoamers=()=>(KW.roamers||[]).filter(r=>r.state!=='dead');
-const cityRoamers=key=>aliveRoamers().filter(r=>r.state==='city'&&r.citySlug===key);
+/* Ghost-roamer prune: a roamer whose stay timer already expired
+   (and no live host claim holds it) has departed on the server's
+   next tick — showing it in the city is a ghost. Mark it
+   travelling at once so pins/occupants/Players stop claiming
+   it is inside; the next authoritative fetch replaces the row.
+   Same for a travel arrival already due: not in the city until
+   the server tick lands it, so it never counts as an occupant. */
+function pruneStaleRoamers(now){
+  now=now||Date.now();
+  let changed=false;
+  for(const r of KW.roamers||[]){
+    if(r.state==='city'&&r.stayUntil&&r.stayUntil<=now&&!r.claimedBy){
+      r.state='travel';r.fromSlug=r.citySlug;r.citySlug=null;
+      r.toSlug=null;r.departAt=r.stayUntil;r.arriveAt=null;
+      r.stayUntil=null;r.location='world';changed=true;
+    }
+  }
+  return changed;
+}
+const cityRoamers=key=>{pruneStaleRoamers();
+  return aliveRoamers().filter(r=>r.state==='city'&&r.citySlug===key);};
 
 /* ---- local (offline peer mode) roamer authority ---- */
 function localRoamerAuthority(){
@@ -1116,6 +1515,10 @@ function localDepart(r,rows,now){
   r.lastTickAt=now;
 }
 function localRoamerTick(){
+  /* FAIL-CLOSED: local roamers only in sandbox, or permanent
+     play with a confirmed lease (roamers worker down fallback) */
+  if(KW.profile&&KW.profile.server&&!KW.profile.sandbox&&
+      !leaseConfirmed())return;
   const cfg=roamerCfg();
   if(!cfg.enabled||cfg.count<=0){KW.roamers=[];return;}
   if(!localRoamerAuthority())return;
@@ -1186,8 +1589,8 @@ function localRoamerTick(){
     const cpuHere=rows.filter(x=>x.state==='city'&&x.citySlug===r.citySlug).length;
     const newSt={recoveryBase:Math.round(standing*10)/10,emptySince:null,
       occupantCount:cpuHere,hostName:null,updatedAt:now,attrs:st.attrs||{}};
-    KW.cities[r.citySlug]=newSt;saveCityCache(KW.cities);
-    Presence.reportCity(r.citySlug,newSt);
+    KW.cities[r.citySlug]=newSt;
+    if(!isSandbox())saveCityCache(KW.cities);
     r.lastTickAt=now;
     if(standing<=floor+.001||now>=r.stayUntil)
       localDepart(r,rows,now);
@@ -1240,7 +1643,8 @@ function startRoamerTimer(){
    entries do not repeat the same corner back-to-back. Each
    city's authored corner anchors (BATTLE_SPAWNS, on land in
    the corner districts) are nudged to the nearest safe spot:
-   inset from the map edge, on land, clear of standing
+   inset from the map edge, on dry land (v1.15.10: a land
+   corner always beats a water corner), clear of standing
    buildings/landmarks. Facing is always toward the centre. */
 function cityEntryAnchors(key){
   const authored=(typeof BATTLE_SPAWNS!=='undefined'&&BATTLE_SPAWNS[key])||null;
@@ -1263,7 +1667,10 @@ function pickCityEntrySpawn(key,avoidCorner){
       for(const dy of offsets){
         const x=clamp(anchor.x+dx,inset,WORLD.w-inset);
         const y=clamp(anchor.y+dy,inset,WORLD.h-inset);
-        const land=typeof inLand!=='function'||inLand(city,x,y);
+        /* v1.15.10: dry land only counts — not sea, not a river,
+           not a bridge over water (kaiju may wade in later, but
+           nobody spawns swimming) */
+        const land=typeof dryLandAt!=='function'||dryLandAt(city,x,y);
         const blocked=typeof blockedSpot==='function'&&blockedSpot(city,x,y,18);
         let buildingDist=320;
         if(CS&&CS.key===key&&CS.buildings&&CS.buildings.length)
@@ -1297,7 +1704,11 @@ function pickCityEntrySpawn(key,avoidCorner){
     const j=Math.floor(Math.random()*(i+1));
     [order[i],order[j]]=[order[j],order[i]];
   }
-  const ranked=order.map(i=>options[i]);
+  let ranked=order.map(i=>options[i]);
+  /* v1.15.10: land corners first — a water corner is only ever
+     picked when every corner's best spot is water */
+  const landRanked=ranked.filter(o=>o.land);
+  if(landRanked.length)ranked=landRanked;
   let pool=ranked.filter(o=>!o.anchorOccupied&&o.occupantDist>=clearOfKaiju);
   if(pool.length>1&&avoidCorner!=null){
     const fresh=pool.filter(o=>o.corner!==avoidCorner);
@@ -1341,15 +1752,48 @@ function spawnCityRoamer(roamer,arriving){
 async function claimCityRoamers(session){
   session=session||CS;
   if(!session||session.role!=='host'||!roamerCfg().enabled)return;
-  let list=[];
-  if(WorldAPI.roamersOnline&&KW.profile&&KW.profile.server){
-    const r=await WorldAPI.claimRoamers(KW.profile.id,session.key);
+  if(session.claimingRoamers)return;
+  session.claimingRoamers=true;
+  try{
+  const shownBefore=cityRoamers(session.key);
+  let list=null,authoritative=false;
+  if(WorldAPI.roamersOnline&&leaseConfirmed()){
+    /* Presence heartbeat with location=city FIRST: the roamers
+       worker tick on claim counts players in the city from
+       legacy presence. Claiming before our city presence lands
+       let the tick depart a stay-expired roamer as if the city
+       were empty — shown on the globe, gone on entry (ghost). */
+    if(KW.profile)KW.profile.location=session.key;
+    await PresenceLease.heartbeatNow();
     if(CS!==session||session.role!=='host')return;
-    if(r&&Array.isArray(r.roamers))list=r.roamers.map(normalizeRoamer).filter(Boolean);
-    else list=cityRoamers(session.key); /* older server: globe list */
+    let r=await WorldAPI.claimRoamers(KW.profile.id,session.key);
+    if(CS!==session||session.role!=='host')return;
+    if(!r||!Array.isArray(r.roamers)){
+      /* claim failed: one retry, then a fresh authoritative list.
+         Materialize only roamers the fresh list still places in
+         this city; anything else is a ghost and is removed. */
+      await new Promise(res=>setTimeout(res,1200));
+      if(CS!==session||session.role!=='host')return;
+      r=await WorldAPI.claimRoamers(KW.profile.id,session.key);
+      if(CS!==session||session.role!=='host')return;
+    }
+    if(r&&Array.isArray(r.roamers)){
+      list=r.roamers.map(normalizeRoamer).filter(Boolean);
+      authoritative=true;
+    }else{
+      const fresh=await WorldAPI.fetchRoamers();
+      if(CS!==session||session.role!=='host')return;
+      if(fresh&&Array.isArray(fresh.roamers)){
+        KW.roamers=fresh.roamers.map(normalizeRoamer).filter(Boolean);
+        KW.localRoamers=null;pruneStaleRoamers();
+        list=cityRoamers(session.key);
+        authoritative=true;
+      }else list=shownBefore; /* roamers worker unreachable: materialize shown, report later */
+    }
   }else{
     localRoamerTick();
     list=cityRoamers(session.key);
+    authoritative=true;
     if(localRoamerAuthority()&&KW.localRoamers)
       for(const r of KW.localRoamers)
         if(r.state==='city'&&r.citySlug===session.key){
@@ -1357,11 +1801,49 @@ async function claimCityRoamers(session){
           r.claimedBy=KW.profile.id;r.stayUntil=null;r.lastTickAt=Date.now();
         }
   }
+  if(authoritative){
+    /* Roster vs spawn authoritative: merge the claim result into
+       the globe list at once. Roamers shown here but absent from
+       the claim have departed — remove the ghost promptly
+       (entity + pins + Players), never leave it displayed. */
+    const claimedIds=new Set(list.map(r=>r.id));
+    const ghosts=shownBefore.filter(r=>!claimedIds.has(r.id));
+    for(const g of ghosts){
+      const row=(KW.roamers||[]).find(r=>r.id===g.id);
+      if(row&&row.state==='city'&&row.citySlug===session.key){
+        row.state='travel';row.fromSlug=session.key;row.citySlug=null;
+        row.toSlug=null;row.stayUntil=null;row.claimedBy=null;
+        row.location='world';
+      }
+      const ent=CS.players.get(g.id);
+      if(ent&&ent.isCpu&&!ent.dead){
+        CS.players.delete(g.id);
+        CS.events.push({k:'toast',txt:'🤖 '+g.name+' already left the city'});
+      }
+    }
+    for(const r of list){
+      const row=(KW.roamers||[]).find(x=>x.id===r.id);
+      if(row)Object.assign(row,r);else KW.roamers.push(r);
+    }
+    if(ghosts.length&&!list.length)
+      showToast('🤖 '+ghosts.map(g=>g.name).join(', ')+
+        ' already left — the city is empty.',4200);
+    refreshRoster();refreshPinsAndCities();
+  }
   let spawned=0;
   for(const roamer of list){
     if(roamer.state!=='city')continue;
+    if(roamer.claimed===false)continue; /* another live host owns it */
     if(!CS.players.has(roamer.id)){
       if(spawnCityRoamer(roamer,session.welcomed&&spawned>=0&&CS.time>5))spawned++;
+      else if(CS.players.size>=MAX_CITY_PLAYERS&&
+          WorldAPI.roamersOnline&&leaseConfirmed()){
+        /* city full of players: release the claim so the roamer
+           is not held as a ghost occupant nobody can see */
+        WorldAPI.releaseRoamers(KW.profile.id,session.key,[]);
+        const row=(KW.roamers||[]).find(r=>r.id===roamer.id);
+        if(row)row.claimedBy=null;
+      }
     }
   }
   if(spawned){
@@ -1372,6 +1854,7 @@ async function claimCityRoamers(session){
   }
   refreshHudPlayers();updateHudSub();
   if(CS&&CS.role==='host')reportCityState(CS.players.size,KW.profile.name,false);
+  }finally{session.claimingRoamers=false;}
 }
 function buildRoamerReports(session){
   const reports=[];
@@ -1397,7 +1880,7 @@ async function reportCityRoamers(session,release){
   const reports=session.roamerOutbox;
   if(!reports.length)return true;
   let ack=false;
-  if(WorldAPI.roamersOnline&&KW.profile&&KW.profile.server){
+  if(WorldAPI.roamersOnline&&leaseConfirmed()){
     const r=release
       ?await WorldAPI.releaseRoamers(KW.profile.id,session.key,reports)
       :await WorldAPI.reportRoamers(KW.profile.id,session.key,reports);
@@ -1564,15 +2047,18 @@ function forceOwnPresence(){
   const loc=KW.profile.location||'world';
   let mine=null;
   for(const r of (KW.roster||[]))if(r&&r.id===KW.profile.id){mine=r;break;}
-  if(mine)mine.location=loc;
+  if(mine){mine.location=loc;mine.status='online';}
   else if(KW.roster&&KW.roster.length){
-    const me=Presence.publicProfile();if(me){me.location=loc;KW.roster.unshift(me);}
+    const me=Presence.publicProfile();
+    if(me){me.location=loc;me.status='online';KW.roster.unshift(me);}
   }
 }
 /* who is inside a city right now: players + CPU roamers (cap 4 total) */
 function cityOccupants(key){
   forceOwnPresence();
-  const players=(KW.roster||[]).filter(r=>r&&r.location===key);
+  /* inactive leases (30-90s silent) are not city occupants */
+  const players=(KW.roster||[]).filter(r=>r&&r.location===key&&
+    r.status!=='inactive');
   const cpu=cityRoamers(key).map(r=>({id:r.id,name:r.name,species:r.species,
     colour:r.colour,dp:r.dp,level:r.level,location:key,cpu:true}));
   return players.concat(cpu);
@@ -1617,7 +2103,7 @@ function cityCooldownText(ms){
 /* mirror the deadline into server attrs (presence carries attrs),
    so the permanent world remembers it even if local storage goes */
 function syncCooldownAttrs(){
-  if(!KW.profile)return;
+  if(!KW.profile||KW.profile.sandbox)return;
   KW.profile.attrs=KW.profile.attrs||{};
   const until=cityCooldownUntilFor(KW.profile.id);
   if(until>Date.now()){
@@ -1637,7 +2123,7 @@ function syncCooldownAttrs(){
   saveProfile(KW.profile);
 }
 function beginCityCooldown(reason,cityKey){
-  if(!KW.profile)return 0;
+  if(!KW.profile||KW.profile.sandbox)return 0; /* sandbox: no merge */
   const until=startCityCooldown(KW.profile.id,reason,cityKey);
   syncCooldownAttrs();
   refreshCooldownPill();
@@ -2030,12 +2516,13 @@ function locationLabel(loc){
 function refreshRoster(){
   forceOwnPresence();
   const roster=KW.roster.length?KW.roster:[Presence.publicProfile()].filter(Boolean);
-  $('player-count').textContent='('+roster.length+')';
+  $('player-count').textContent='('+
+    roster.filter(r=>r.status!=='inactive').length+')';
   /* leaderboard: all-time from the permanent world when it answers,
      otherwise players online now (peer mode) */
   const board=$('tab-board');board.innerHTML='';
   const note=document.createElement('div');note.className='board-note';
-  note.textContent=(WorldAPI.online?'🏆 All-time · permanent world 🌍':'🏆 Online now · offline world (peer mode)')+
+  note.textContent=(WorldAPI.online?'🏆 All-time · permanent world 🌍':'🏆 Online now · ALONE sandbox')+
     ' · 🤖 CPU roamers never rank';
   board.appendChild(note);
   const sorted=(WorldAPI.online&&KW.board.length?KW.board:roster)
@@ -2059,14 +2546,17 @@ function refreshRoster(){
   const page=$('tab-players');page.innerHTML='';
   for(const r of roster){
     const row=document.createElement('div');
-    row.className='player-row'+(KW.profile&&r.id===KW.profile.id?' me':'');
+    row.className='player-row'+(KW.profile&&r.id===KW.profile.id?' me':'')+
+      (r.status==='inactive'?' inactive':'');
     const chip=miniKaijuIcon(r.species,r.colour,r.name);chip.classList.add('row-kaiju-icon');
     const nm=document.createElement('span');nm.className='p-name';
     nm.textContent=r.name+' · Lv '+(r.level||1);
     const loc=document.createElement('span');loc.className='p-loc';
     if(r.location&&r.location!=='world'&&cityIconSrc(r.location))
       loc.appendChild(cityIconEl(r.location,'p-city-icon'));
-    const loct=document.createElement('span');loct.textContent=locationLabel(r.location);
+    const loct=document.createElement('span');
+    loct.textContent=locationLabel(r.location)+
+      (r.status==='inactive'?' · 💤 inactive':'');
     loc.appendChild(loct);
     row.append(chip,nm,loc);page.appendChild(row);
   }
@@ -2111,15 +2601,39 @@ function updateNetStatus(){
   const el=$('net-status');if(!el)return;
   const rb=$('btn-net-retry');
   refreshLiveopsBanner();
+  el.classList.toggle('alone',isSandbox()||
+    !!(KW.profile&&KW.profile.server&&!leaseConfirmed()));
+  el.classList.toggle('join-failed',!!KW.joinFailure);
   const block=liveopsBlockReason('');
   if(block){
     el.textContent=block;
     if(rb)rb.hidden=true;
     return;
   }
+  if(isSandbox()){
+    el.textContent='🏝️ ALONE — offline sandbox · progress NOT saved · tap for diagnostics';
+    if(rb)rb.hidden=true;
+    return;
+  }
+  if(KW.joinFailure){
+    el.textContent='😖 Join failed: '+KW.joinFailure.reason+
+      (KW.joinFailure.detail?' — '+KW.joinFailure.detail:'');
+    if(rb){rb.hidden=false;rb.textContent='↻ RETRY JOIN';}
+    return;
+  }
+  if(KW.profile&&KW.profile.server&&!leaseConfirmed()){
+    el.textContent='🏝️ ALONE — presence lease not confirmed · saving paused';
+    if(rb){rb.hidden=false;rb.textContent='↻ RETRY LEASE';}
+    return;
+  }
   const cdMs=cityCooldownMs();
   if(cdMs>0&&KW.screen==='world'){
     el.textContent=cityCooldownText(cdMs);
+    if(rb)rb.hidden=true;
+    return;
+  }
+  if(leaseConfirmed()){
+    el.textContent='🌍 Permanent world · 🔐 lease locked';
     if(rb)rb.hidden=true;
     return;
   }
@@ -2132,9 +2646,9 @@ function updateNetStatus(){
   if(peer.indexOf('⚠️')===0||peer.indexOf('😖')===0){
     el.textContent=peer; /* version mismatch / unreachable: say it plainly */
   }else if(peer.indexOf('Connected')===0){
-    el.textContent=!featureEnabled('multiplayer')?'Solo world — multiplayer switched off':'Offline world (peer mode) — '+peer.replace(' 🌍','').toLowerCase();
+    el.textContent=!featureEnabled('multiplayer')?'Solo world — multiplayer switched off':'🏝️ ALONE — offline sandbox · progress NOT saved';
   }else if(!WorldAPI.configured||WorldAPI.checked){
-    el.textContent='Offline world (peer mode)';
+    el.textContent='🏝️ ALONE — offline sandbox · progress NOT saved';
   }else{
     el.textContent='Finding world… 🌍';
   }
@@ -2175,7 +2689,7 @@ function applyServerWorld(r){
     const myPres=(r.presence||[]).find(p=>p.id===KW.profile.id);
     const serverDp=mine?mine.dp:(myPres?myPres.dp:null);
     if(reconcileServerDP(KW.profile,serverDp,KW.screen==='world')){
-      saveProfile(KW.profile);
+      if(leaseConfirmed())saveProfile(KW.profile);
       if(KW.screen==='world')refreshMyCard();
     }
     /* v1.11.0: permanent world remembers the cooldown in attrs —
@@ -2187,24 +2701,34 @@ function applyServerWorld(r){
          cdAttrs.cityCooldownStartedAt))syncCooldownAttrs();
     if(KW.screen==='world'&&myPres&&myPres.hpPct!=null){
       KW.profile.hpPct=myPres.hpPct;KW.profile.hpUpdatedAt=Date.now();
-      saveProfile(KW.profile);refreshMyHp();
+      if(leaseConfirmed())saveProfile(KW.profile);
+      refreshMyHp();
     }
   }
   refreshRoster();refreshPinsAndCities();
 }
 async function syncWorld(){
+  if(isSandbox()){localRoamerTick();updateNetStatus();return null;}
   if(!WorldAPI.configured&&!WorldAPI.roamersConfigured){
     localRoamerTick();updateNetStatus();return null;}
-  const [r,roam]=await Promise.all([
+  const [r,roam,pres]=await Promise.all([
     WorldAPI.configured?WorldAPI.fetchWorld():null,
-    WorldAPI.fetchRoamers()]); /* roamers tick + list */
+    /* roamer tick only counts players with a confirmed lease;
+       without one, local roamers keep the sandbox separate */
+    leaseConfirmed()?WorldAPI.fetchRoamers():null,
+    WorldAPI.presenceRoster()]); /* D1 roster is authoritative */
   if(roam&&Array.isArray(roam.roamers)){
     if(r)r.roamers=roam.roamers;
     else{KW.roamers=roam.roamers.map(normalizeRoamer).filter(Boolean);
       KW.localRoamers=null;refreshRoster();refreshPinsAndCities();}
   }
   if(r)applyServerWorld(r);
-  if(!WorldAPI.roamersOnline)localRoamerTick(); /* graceful fallback */
+  if(pres&&pres.ok)applyPresenceRoster(pres);
+  if(!leaseConfirmed()||!WorldAPI.roamersOnline)localRoamerTick();
+  pruneStaleRoamers();
+  /* host: claim-reconcile every sync so a roamer arriving while
+     we are inside materializes, and a departed ghost is removed */
+  if(CS&&CS.role==='host'&&leaseConfirmed())claimCityRoamers(CS);
   updateNetStatus();
   return r;
 }
@@ -2216,32 +2740,73 @@ async function syncWorld(){
    instead of the players actually online. Presence first, then
    tick: a solo player's rebirth now averages that player. */
 async function presenceThenSync(){
-  if(KW.profile)await WorldAPI.presence(KW.profile.id,
-    KW.profile.location,
-    CS&&CS.role==='host'?cityPeerId(CS.key):null,null,KW.profile.attrs);
+  /* Lease heartbeat first (registers presence before the roamer
+     tick, v1.10.0), then the world/roster sync. No main-worker
+     presence fallback — fail-closed. */
+  if(KW.profile&&KW.profile.server&&!KW.profile.sandbox&&
+      PresenceLease.sessionId)
+    await PresenceLease.heartbeatNow();
   return syncWorld();
 }
 function startWorldSync(){
   stopWorldSync();
+  if(isSandbox()){updateNetStatus();return;}
   if(!WorldAPI.configured){updateNetStatus();return;}
   presenceThenSync();
   let tick=0;
-  const heartbeatMs=Math.max(1000,WORLD_CONFIG.world.heartbeatSec*1000);
+  /* presence heartbeat is exactly 10s (lease timings) */
   KW.worldTimer=setInterval(()=>{
     tick++;
     if(tick%4===0&&KW.screen!=='city')loadWorldConfig();
-    if(KW.screen==='world'||tick%2===0)presenceThenSync();
-    /* v1.9.1: every heartbeat on the globe, every 2nd in a city */
-    else if(KW.profile)WorldAPI.presence(KW.profile.id,KW.profile.location,
-      CS&&CS.role==='host'?cityPeerId(CS.key):null,null,KW.profile.attrs);
-  },heartbeatMs);
+    presenceThenSync();
+  },10000);
 }
 function stopWorldSync(){
   if(KW.worldTimer)clearInterval(KW.worldTimer);
   KW.worldTimer=null;
 }
 
-async function enterWorld(profile){
+/* FAIL-CLOSED entry: permanent kaiju must confirm the presence
+   lease first. Conflict -> takeover prompt. Unavailable ->
+   ALONE sandbox offer. Phone-only kaiju are sandbox-only. */
+async function enterWorld(profile,opts){
+  opts=opts||{};
+  const block=liveopsBlockReason('');
+  if(block){
+    $('select-status').textContent=block;
+    refreshLiveopsBanner();
+    return;
+  }
+  if(profile.sandbox){enterSandbox(profile);return;}
+  if(!profile.server){
+    showSessionModal('alone',profile,
+      profile.name+' is not in the permanent world.');
+    return;
+  }
+  const st=$('select-status');
+  if(st){st.textContent='🔐 Logging in — presence lease handshake…';
+    st.classList.remove('offline');}
+  const res=await PresenceLease.login(profile,
+    {location:'world',takeover:!!opts.takeover});
+  if(res.ok){
+    hideSessionModal();
+    KW.sandbox=false;KW.joinFailure=null;KW.leaseLostAt=0;
+    enterWorldInner(profile,{});
+    snapshotLeaseState();
+    if(res.roster)applyPresenceRoster(res.roster);
+    return;
+  }
+  if(res.conflict){
+    showSessionModal('conflict',profile,res.existing);
+    setSelectStatus();
+    return;
+  }
+  showSessionModal('alone',profile,
+    'Presence lease unavailable ('+(res.error||'unreachable')+').');
+  setSelectStatus();
+}
+function enterWorldInner(profile,opts){
+  opts=opts||{};
   const block=liveopsBlockReason('');
   if(block){
     $('select-status').textContent=block;
@@ -2249,14 +2814,17 @@ async function enterWorld(profile){
     return;
   }
   KW.profile=profile;selKaiju=profile.species;
+  KW.sandbox=!!profile.sandbox;
   profile.location='world';
-  /* v1.11.0: app killed/reloaded inside a city counts as leaving */
-  recoverInterruptedCity();
-  if(profile.attrs&&profile.attrs.cityCooldownUntil)
-    adoptCityCooldown(profile.id,profile.attrs.cityCooldownUntil,
-      profile.attrs.cityCooldownReason,
-      profile.attrs.cityCooldownStartedAt);
-  syncCooldownAttrs();
+  if(!profile.sandbox){
+    /* v1.11.0: app killed/reloaded inside a city counts as leaving */
+    recoverInterruptedCity();
+    if(profile.attrs&&profile.attrs.cityCooldownUntil)
+      adoptCityCooldown(profile.id,profile.attrs.cityCooldownUntil,
+        profile.attrs.cityCooldownReason,
+        profile.attrs.cityCooldownStartedAt);
+    syncCooldownAttrs();
+  }
   $('screen-title').hidden=true;$('screen-start').hidden=true;
   $('screen-city').hidden=true;$('screen-world').hidden=false;
   KW.screen='world';
@@ -2267,26 +2835,21 @@ async function enterWorld(profile){
   KW.roster=[];refreshRoster();refreshPinsAndCities();
   saveProfile(profile);
   KW.peerStatus='';KW.peerOpts={};
-  updateNetStatus();
-  if(featureEnabled('multiplayer')){
-    Presence.start(profile,{
-      onRoster(roster){if(!WorldAPI.online){KW.roster=roster;refreshRoster();}},
-      onCities(cities){if(!WorldAPI.online){KW.cities=cities;refreshPinsAndCities();}},
-      onRoamers(roamers){if(!WorldAPI.roamersOnline){
-        KW.roamers=(roamers||[]).map(normalizeRoamer).filter(Boolean);
-        refreshRoster();refreshPinsAndCities();}},
-      onRoamerReport(msg){applyLocalRoamerReport(msg);},
-      onStatus(txt,online,opts){
-        KW.peerStatus=txt;KW.peerOpts=opts||{};
-        updateNetStatus();
-      }
-    });
-  }else{
-    Presence.profile=profile;
-    KW.peerStatus='Solo world — multiplayer switched off';
-    KW.roster=[Presence.publicProfile()].filter(Boolean);
-    refreshRoster();
+  /* v1.16.0: no peer-lobby roster any more. Permanent roster is
+     D1-authoritative via the lease; sandbox is ALONE by design.
+     Presence.profile still feeds publicProfile() for city joins. */
+  Presence.profile=profile;
+  KW.peerStatus=profile.sandbox?'ALONE — offline sandbox'
+    :featureEnabled('multiplayer')?'Presence lease locked'
+    :'Solo world — multiplayer switched off';
+  KW.roster=[Presence.publicProfile()].filter(Boolean);
+  if(KW.roster[0])KW.roster[0].status='online';
+  refreshRoster();
+  if(!profile.sandbox){
+    PresenceLease.handlers=leaseHandlers();
+    PresenceLease.start(profile,PresenceLease.handlers);
   }
+  updateNetStatus();
   startWorldSync();startRoamerTimer();localRoamerTick();
   refreshRoster();refreshPinsAndCities();
   try{SFX.roar(profile.species,.9);}catch(e){}
@@ -2312,8 +2875,7 @@ function backToWorld(fromCityKey){
   refreshMyCard();refreshRoster();refreshPinsAndCities();
   globeFaceCity(KW.selectedCity,false);
   Presence.update();localRoamerTick();
-  const presenceDone=WorldAPI.presence(KW.profile.id,'world',null,
-    hpPctNow(KW.profile),KW.profile.attrs);
+  const presenceDone=presenceLocationChanged();
   refreshMyHp();
   Promise.resolve(presenceDone).then(()=>syncWorld());
   setTimeout(()=>{if(KW.screen==='world')syncWorld();},1800);
@@ -2342,6 +2904,12 @@ const atkMulFor=p=>dmgMulForLevel(levelFromDP(p.dpLive))*
 /* Mothra hovers above the street (config special.hoverHeight) */
 const hoverH=p=>p.profile.species==='mothra'&&!p.dead?
   ((speciesDef('mothra').config.special||{}).hoverHeight||64):0;
+/* city geometry for the live session, cached (water depth, tank
+   ground and wakes ask every frame; a config-only city's layout
+   is generated, so do not rebuild it per frame) */
+function sessionCity(){
+  return CS._cityDef||(CS._cityDef=cityDef(CS.key));
+}
 function maxHpFor(profile,dp){
   /* Config baseHp is the level-1 battle HP (defaults: Godzilla 13000,
      Ghidorah 9500, Mecha 11500, Gamera 12000, Mothra 6800, Kong 8200). */
@@ -2390,9 +2958,12 @@ function reportCityState(occupantCount,hostName,empty){
   const st={recoveryBase:cityLiveRecovery(),
     emptySince:empty?Date.now():null,occupantCount,hostName:hostName||null,
     updatedAt:Date.now(),attrs:(KW.cities[CS.key]&&KW.cities[CS.key].attrs)||{}};
-  KW.cities[CS.key]=st;saveCityCache(KW.cities);
-  Presence.reportCity(CS.key,st);
-  if(CS.role==='host'&&KW.profile&&KW.profile.server)
+  KW.cities[CS.key]=st;
+  /* FAIL-CLOSED: sandbox / unconfirmed-lease city damage stays
+     in memory only — never cached, reported or merged. */
+  if(isSandbox()||!leaseConfirmed())return st;
+  saveCityCache(KW.cities);
+  if(CS.role==='host'&&CS.serverHost)
     WorldAPI.cityState(KW.profile.id,CS.key,st.recoveryBase,!!empty,st.attrs);
   return st;
 }
@@ -2524,6 +3095,10 @@ async function flushProgressOnce(session){
 async function flushProgress(session){
   session=session||CS;
   if(!session||session.role!=='host'||!KW.profile||!KW.profile.server)return false;
+  /* FAIL-CLOSED: DP only flushes with a confirmed lease AND a
+     session-tied host claim. Stale hosts are rejected server-side
+     too (host mirror cleared on takeover/expiry). */
+  if(!leaseConfirmed()||!session.serverHost)return false;
   if(!WorldAPI.configured)return false;
   /* one flush at a time: the interval flush and the leave-city
      final flush must never send the same ledger twice */
@@ -2548,13 +3123,11 @@ async function flushProgress(session){
    final flush that failed) so the leaderboard catches up. A fresh
    world snapshot first, so already-flushed DP is never re-sent. */
 async function seedPendingDP(session){
-  if(!KW.profile||!KW.profile.server||!WorldAPI.configured)return;
+  /* FAIL-CLOSED v1.16.0: local DP ahead of the server is never
+     seeded into the ledger — unconfirmed progress is discarded,
+     not merged. Just refresh the authoritative snapshot. */
+  if(!leaseConfirmed())return;
   await syncWorld();
-  if(CS!==session||session.role!=='host'||!KW.profile)return;
-  if(KW.profile.dpServer==null)return;
-  const inLedger=(session.dpLedger&&session.dpLedger[KW.profile.id])||0;
-  const diff=KW.profile.dp-KW.profile.dpServer-inLedger;
-  if(diff)ledgerDP(KW.profile.id,diff);
 }
 function cityLiveRecoveryFor(session){
   if(!session||!session.buildings||!session.buildings.length)return 100;
@@ -2563,8 +3136,8 @@ function cityLiveRecoveryFor(session){
 }
 function startHostDuties(session){
   stopHostDuties(session);
-  if(!KW.profile||!KW.profile.server||!WorldAPI.configured){
-    /* offline peer mode: still claim + report local roamers */
+  if(isSandbox()||!KW.profile||!KW.profile.server||!WorldAPI.configured){
+    /* ALONE sandbox: local roamers only, nothing reported */
     claimCityRoamers(session);
     session.flushTimer=setInterval(()=>{
       reportCityRoamers(session).then(()=>claimCityRoamers(session));
@@ -2575,20 +3148,37 @@ function startHostDuties(session){
     session.seededPendingDp=true;
     seedPendingDP(session);
   }
-  /* claim (or re-claim after migration: the old lease may need time
-     to expire, so keep trying until the server says host) */
+  /* Session-tied host claim (presence worker). Re-claim after
+     migration: shadow promotion carries a higher epoch and
+     steals the claim at once; a ghost claim expires in 20s.
+     No main-worker claim fallback — fail-closed. */
   const claim=async()=>{
     if(CS!==session||session.role!=='host')return;
-    const r=await WorldAPI.claimHost(KW.profile.id,session.key,cityPeerId(session.key),
-      (KW.cities[session.key]&&KW.cities[session.key].attrs)||{});
-    session.serverHost=!!(r&&r.host);
+    if(!leaseConfirmed()){session.serverHost=false;return;}
+    const r=await PresenceLease.claimHost(session.key,
+      actualHostPeerId(),session.epoch||CityLink.epoch||1,
+      session.promotedShadow?'shadow-promotion':null);
+    if(r&&r.ok&&r.host){
+      session.serverHost=true;
+      if(r.epoch){session.epoch=r.epoch;CityLink.epoch=r.epoch;}
+      snapshotLeaseState();
+    }else{
+      session.serverHost=false;
+      if(r&&r.code==='host_taken'&&!session.hostTakenToast){
+        session.hostTakenToast=true;
+        showToast('👑 Host claim held by '+(r.hostName||'another kaiju')+
+          ' — progress saving paused until it expires.',4600);
+      }
+    }
   };
+  session.claimHostNow=claim;
   claim();claimCityRoamers(session);
   session.hostTimer=setInterval(async()=>{
     if(CS!==session||session.role!=='host')return;
     if(session.serverHost){
-      const r=await WorldAPI.hostHeartbeat(KW.profile.id,session.key,cityPeerId(session.key));
-      if(!r&&WorldAPI.online)session.serverHost=false;
+      const r=await PresenceLease.hostHeartbeat(session.key,
+        actualHostPeerId(),session.epoch||CityLink.epoch||1);
+      if(!r||!r.ok)session.serverHost=false;
     }
     if(!session.serverHost)claim();
   },Math.max(1000,WORLD_CONFIG.world.hostHeartbeatSec*1000));
@@ -2605,8 +3195,9 @@ function stopHostDuties(session){
 }
 
 async function enterCity(key){
-  if(CS)return;
-  if(cityCooldownActive()){
+  if(CS||KW.resumeGate)return;
+  KW.joinFailure=null;
+  if(!isSandbox()&&cityCooldownActive()){
     KW.selectedCity=key;refreshPinsAndCities();updateNetStatus();
     try{SFX.pop();}catch(e){}
     return;
@@ -2624,11 +3215,47 @@ async function enterCity(key){
     $('net-status').textContent=cityDef(key).name+' is closed right now.';
     return;
   }
-  if(WorldAPI.configured)await syncWorld(); /* registry first: fresh occupants/host */
+  if(!isSandbox()){
+    /* FAIL-CLOSED: permanent city entry needs a confirmed lease.
+       One heartbeat/login retry, then ALONE modal — never a
+       silent offline instance in the permanent city. */
+    if(!leaseConfirmed()){
+      if(PresenceLease.sessionId)await PresenceLease.heartbeatNow();
+      if(!leaseConfirmed()&&KW.profile&&KW.profile.server){
+        const res=await PresenceLease.login(KW.profile,{location:'world'});
+        if(res.conflict){
+          setLoading(null);
+          showSessionModal('conflict',KW.profile,res.existing);
+          return;
+        }
+      }
+    }
+    if(seq!==enterSeq)return;
+    if(!leaseConfirmed()){
+      setLoading(null);
+      showSessionModal('alone',KW.profile,
+        'Presence lease not confirmed ('+
+        (PresenceLease.lastError||'unreachable')+').');
+      updateNetStatus();
+      return;
+    }
+    if(WorldAPI.configured)await syncWorld(); /* D1 roster/host first */
+    /* fresh roamer tick before counting occupants: a stay-expired
+       roamer departs server-side now, not after we enter an
+       apparently-occupied-but-empty city */
+    if(WorldAPI.roamersOnline){
+      const fresh=await WorldAPI.fetchRoamers();
+      if(fresh&&Array.isArray(fresh.roamers)){
+        KW.roamers=fresh.roamers.map(normalizeRoamer).filter(Boolean);
+        KW.localRoamers=null;pruneStaleRoamers();
+        refreshRoster();refreshPinsAndCities();
+      }
+    }
+  }
   if(seq!==enterSeq)return; /* cancelled */
-  if(!WorldAPI.roamersOnline)localRoamerTick();
+  if(isSandbox()||!WorldAPI.roamersOnline)localRoamerTick();
   if(CS){setLoading(null);return;}
-  if(cityCooldownActive()){ /* server attrs may have restored it */
+  if(!isSandbox()&&cityCooldownActive()){ /* server attrs may have restored it */
     setLoading(null);
     KW.selectedCity=key;refreshPinsAndCities();updateNetStatus();
     try{SFX.pop();}catch(e){}
@@ -2655,7 +3282,8 @@ async function enterCity(key){
     reportT:0,shake:0,camYaw:0,camPos:null,hitStop:0,localCds:{},deadHandled:false,armySeq:0,
     recoveryAtEnter,welcomed:false,migrating:false,dpLedger:{},serverHost:false,hostTimer:null,flushTimer:null,
     destroyedDeadline:null,destroyedWarn60:false,destroyedWarn10:false,ejecting:false,
-    shadowId:null,shadowReadyId:null,epoch:0,shadowLedger:null};
+    shadowId:null,shadowReadyId:null,epoch:0,shadowLedger:null,
+    promotedShadow:false,hostTakenToast:false};
   CS=session;
   const handlers={
     onStatus(txt){showToast(txt,4200);},
@@ -2684,7 +3312,7 @@ async function enterCity(key){
       setLoading(null);CS=null;
       CityLink.leave(null); /* drop the link, back to the globe, no hang */
       KW.profile.location='world';forceOwnPresence();refreshRoster();
-      WorldAPI.presence(KW.profile.id,'world',null);
+      presenceLocationChanged();
       if(msg&&msg.reason==='cooldown'){
         KW.selectedCity=k;refreshPinsAndCities();updateNetStatus();
         try{SFX.pop();}catch(e){}
@@ -2724,7 +3352,7 @@ async function enterCity(key){
         ' is now host!',3600);
       refreshHudPlayers();updateHudSub();
       Presence.update();
-      WorldAPI.presence(KW.profile.id,CS.key,null);
+      presenceLocationChanged();
     },
     onStepDown(info){
       /* split-brain loser: I am a guest again, winner runs the city */
@@ -2737,15 +3365,17 @@ async function enterCity(key){
       showToast('👑 Host crown passed — keep stomping!',3600);
       refreshHudPlayers();updateHudSub();
       Presence.update();
-      WorldAPI.presence(KW.profile.id,CS.key,null);
+      presenceLocationChanged();
     }
   };
   let res;
-  if(!featureEnabled('multiplayer')){
+  if(isSandbox()||!featureEnabled('multiplayer')){
     res={role:'host',offline:true,solo:true};
   }else{
-    try{res=await CityLink.enter(key,KW.profile,handlers);}
-    catch(e){res={role:'failed'};}
+    const hostPeerId=(KW.cities[key]&&KW.cities[key].hostPeerId)||null;
+    try{res=await CityLink.enter(key,KW.profile,handlers,{hostPeerId});}
+    catch(e){res={role:'failed',reason:'unexpected join error',
+      detail:(e&&e.message)||String(e)};}
   }
   if(!CS)return; /* full / cancelled */
   if(res.role==='cancelled'){
@@ -2755,7 +3385,14 @@ async function enterCity(key){
   }
   if(res.role==='failed'){
     CS=null;setLoading(null);
-    $('net-status').textContent='Could not reach that city. Check your connection and try again.';
+    /* Visible reason + RETRY JOIN (net-status pill / diagnostics) */
+    KW.joinFailure={key,reason:res.reason||'could not reach that city',
+      detail:res.detail||null,type:res.type||null,at:Date.now()};
+    KW.lastJoinError=KW.joinFailure;
+    KW.profile.location='world';forceOwnPresence();refreshRoster();
+    presenceLocationChanged();
+    updateNetStatus();
+    try{SFX.pop();}catch(e){}
     return;
   }
   if(res.role==='version'){
@@ -2780,7 +3417,10 @@ async function enterCity(key){
     session.joinOrder=[session.me.id];
     CityLink.joinOrder=session.joinOrder;
     ensurePlayerModel(session.me);
-    finishEnterCity(res.solo?'Solo city — multiplayer switched off 👑':res.offline?'Offline solo city — you are the host 👑':'You are the city host 👑');
+    finishEnterCity(isSandbox()?'🏝️ ALONE sandbox city — progress NOT saved'
+      :res.solo?'Solo city — multiplayer switched off 👑'
+      :res.offline?'Offline solo city — you are the host 👑'
+      :'You are the city host 👑');
     reportCityState(1,KW.profile.name,false);
     startHostDuties(session);
   }
@@ -2855,7 +3495,7 @@ function refreshHudName(){
   el.appendChild(t);
 }
 function finishEnterCity(toast){
-  markInCity(KW.profile.id,CS.key); /* v1.11.0 reload = leaving */
+  if(!isSandbox())markInCity(KW.profile.id,CS.key); /* reload = leaving */
   setLoading(null);
   const pill=$('migrating-pill');if(pill)pill.hidden=true;
   const fail=$('migration-fail');if(fail)fail.hidden=true;
@@ -2887,7 +3527,7 @@ function finishEnterCity(toast){
   CS.hintUntil=performance.now()+7000;
   refreshHudDp();refreshHudPlayers();updateHudSub();
   Presence.update();
-  WorldAPI.presence(KW.profile.id,CS.key,CS.role==='host'?cityPeerId(CS.key):null);
+  presenceLocationChanged();
   if(toast)showToast(toast);
   updateDestroyedHud();
   try{SFX.enterCity();}catch(e){}
@@ -2995,6 +3635,8 @@ function standbyState(){
 function becomeCityHost(state,opts){
   if(!CS)return;
   CS.role='host';CS.migrating=false;
+  CS.promotedShadow=!!(opts&&opts.viaShadow);
+  CS.hostTakenToast=false;
   const pill=$('migrating-pill');if(pill)pill.hidden=true;
   const fail=$('migration-fail');if(fail)fail.hidden=true;
   opts=opts||{};
@@ -3121,7 +3763,7 @@ function guestWelcome(data){
   CS.shadowId=CityLink.shadowId;CS.shadowReadyId=CityLink.shadowReadyId;
   CS.epoch=CityLink.epoch;
   if('destroyedInMs' in data)applyDestroyedInMs(data.destroyedInMs);
-  WorldAPI.presence(KW.profile.id,CS.key,null);
+  presenceLocationChanged();
   finishEnterCity('Entered '+cityDef(CS.key).name+' — host is '+
     ((CS.players.get(CS.joinOrder[0])||{}).profile||{}).name+' 👑');
   const cpuHere=[...CS.players.values()].filter(q=>q.isCpu);
@@ -3165,7 +3807,7 @@ function guestRejoined(data){
   showToast('👑 '+(hostP?hostP.profile.name:'New host')+' is now host!',3600);
   refreshHudPlayers();updateHudSub();
   Presence.update();
-  WorldAPI.presence(KW.profile.id,CS.key,null);
+  presenceLocationChanged();
 }
 function guestSnapshot(msg){
   if(!CS||CS.role!=='guest')return;
@@ -3342,13 +3984,13 @@ async function leaveCity(fromDeath,opts){
   const state=wasHost?standbyState():null;
   const leftKey=session.key;
   stopHostDuties(session);
-  if(wasHost&&KW.profile.server){
+  if(wasHost&&KW.profile.server&&!isSandbox()){
     /* final DP + city state to the permanent world, then release
        the host lease so the successor can claim at once */
     await Promise.race([Promise.all([flushProgress(session),
       reportCityRoamers(session,true)]),
       new Promise(r=>setTimeout(r,2500))]);
-    WorldAPI.releaseHost(KW.profile.id,leftKey,cityLiveRecoveryFor(session),others<=0);
+    PresenceLease.releaseHost(leftKey,cityLiveRecoveryFor(session),others<=0);
   }else if(wasHost){
     await Promise.race([reportCityRoamers(session,true),
       new Promise(r=>setTimeout(r,1200))]);
@@ -3359,16 +4001,21 @@ async function leaveCity(fromDeath,opts){
   forceOwnPresence();
   await CityLink.leave(state);
   /* v1.11.0/v1.11.1: 30s city cooldown starts on landing on the globe —
-     leave, death and ejection all count; no city-hopping */
-  beginCityCooldown(fromDeath?'death':ejected?'ejected':'left',leftKey);
+     leave, death and ejection all count; no city-hopping.
+     Sandbox leaving starts no cooldown and saves nothing. */
+  if(!isSandbox()){
+    beginCityCooldown(fromDeath?'death':ejected?'ejected':'left',leftKey);
+    snapshotLeaseState();
+  }
   backToWorld(leftKey);
   if(ejected)$('net-status').textContent=
     '🏚️ City destroyed — everyone out! DP & HP kept. '+
     (cityCooldownActive()?cityCooldownText(cityCooldownMs())
       :'It regrows while empty.');
-  else if(cityCooldownActive())updateNetStatus();
+  else if(!isSandbox()&&cityCooldownActive())updateNetStatus();
+  else updateNetStatus();
   if(fromDeath)showToast('💀 Revived on the globe at '+HP_REVIVE_PCT+'% HP — regenerating +'+HP_REGEN_PER_MIN+'%/min. '+
-    (cityCooldownActive()?'City cooldown '+fmtCountdown(cityCooldownMs())+' — then take revenge!':'Take revenge!'),4600);
+    (!isSandbox()&&cityCooldownActive()?'City cooldown '+fmtCountdown(cityCooldownMs())+' — then take revenge!':'Take revenge!'),4600);
   return true;
 }
 
@@ -3931,13 +4578,28 @@ function randomAlivePlayer(){
 function spawnTank(tgt){
   tgt=tgt||randomAlivePlayer();if(!tgt)return;
   const city=cityDef(CS.key);
-  let x=tgt.x+700,y=tgt.y;
-  for(let i=0;i<14;i++){
-    const ang=rnd(0,Math.PI*2),d=rnd(640,840);
-    x=clamp(tgt.x+Math.cos(ang)*d,80,WORLD.w-80);
-    y=clamp(tgt.y+Math.sin(ang)*d,120,WORLD.h-60);
-    if(typeof inLand!=='function'||inLand(city,x,y))break;
+  /* v1.15.10: tanks are land/road vehicles — they only ever
+     spawn on dry ground (land, bridge deck or road causeway),
+     never in the sea or a river. If the kaiju is far offshore,
+     the search ring widens toward the shore; if no ground is
+     found at all, skip this spawn and retry next army tick. */
+  let x=null,y=null;
+  for(let i=0;i<48&&x==null;i++){
+    const ang=rnd(0,Math.PI*2),d=rnd(640,840)+Math.floor(i/16)*420;
+    const cx=clamp(tgt.x+Math.cos(ang)*d,80,WORLD.w-80);
+    const cy=clamp(tgt.y+Math.sin(ang)*d,120,WORLD.h-60);
+    if(tankGroundAt(city,cx,cy)){x=cx;y=cy;}
   }
+  if(x==null){ /* deterministic shore scan: nearest ground to target */
+    let bd=1e12;
+    for(let gx=140;gx<WORLD.w-80;gx+=140)
+      for(let gy=140;gy<WORLD.h-80;gy+=140){
+        if(!tankGroundAt(city,gx,gy))continue;
+        const d=dist2(gx,gy,tgt.x,tgt.y);
+        if(d<bd){bd=d;x=gx;y=gy;}
+      }
+  }
+  if(x==null)return;
   const u=spawnArmyUnit('tank',x,y);u.fireT=rnd(armyCfg('tank').fireIntervalMinSec,armyCfg('tank').fireIntervalMaxSec);
 }
 function spawnHeli(tgt){
@@ -3966,6 +4628,69 @@ function moveVector(mx,my,camYaw){
   mx/=Math.max(1,mm);my/=Math.max(1,mm);
   const fx=Math.sin(camYaw),fz=Math.cos(camYaw),rx=-fz,rz=fx;
   return{vx:fx*(-my)+rx*mx,vz:fz*(-my)+rz*mx,mag:Math.min(1,mm)};
+}
+/* v1.15.10 tank driving: land/road only, never water.
+   Advance to preferred range, retreat when crowded. If the way
+   ahead is sea/river, slide along the shore: candidate spots a
+   tank-length away in 16 directions, dry ground only, best
+   progress toward (or away from) the kaiju wins — this also
+   finds bridge decks and road causeways, and escapes the
+   margin pocket a diagonal shoreline makes for tiny steps.
+   No candidate = water all ahead: hold at the waterline and
+   let the firing code shell the kaiju from the shore. */
+function moveTank(u,target,dt,ac){
+  const city=sessionCity();
+  const dx=target.x-u.x,dy=target.y-u.y,d=Math.hypot(dx,dy)||1;
+  let mx=0,my=0;
+  const advancing=d>ac.preferredRange;
+  if(advancing){mx=dx/d*ac.speed;my=dy/d*ac.speed;}
+  else if(d<ac.retreatRange){mx=-dx/d*ac.retreatSpeed;my=-dy/d*ac.retreatSpeed;}
+  else return;
+  if(!tankGroundAt(city,u.x,u.y)){
+    /* somehow in water (old-version snapshot): drive straight
+       for the nearest dry ground and get out */
+    let gx=null,gy=null,bd=1e12;
+    for(let a=0;a<16;a++)for(const rr of[90,200,360,560,800]){
+      const cx=u.x+Math.cos(a/16*Math.PI*2)*rr;
+      const cy=u.y+Math.sin(a/16*Math.PI*2)*rr;
+      if(tankGroundAt(city,cx,cy)&&rr<bd){bd=rr;gx=cx;gy=cy;}
+    }
+    if(gx!=null){
+      const gd=Math.hypot(gx-u.x,gy-u.y)||1;
+      u.x+=(gx-u.x)/gd*ac.speed*dt;
+      u.y+=(gy-u.y)/gd*ac.speed*dt;
+    }
+    return;
+  }
+  const stepX=mx*dt,stepY=my*dt,stepLen=Math.hypot(stepX,stepY);
+  for(const[tx,ty]of[[stepX,stepY],[stepX,0],[0,stepY]]){
+    if((tx||ty)&&tankGroundAt(city,u.x+tx,u.y+ty)){
+      u.x+=tx;u.y+=ty;return;
+    }
+  }
+  /* shore slide: best dry candidate a tank-length away */
+  const wantAng=Math.atan2(my,mx),R=52;
+  let best=null,bestScore=1e12;
+  for(let a=0;a<16;a++){
+    const ang=a/16*Math.PI*2;
+    const cx=u.x+Math.cos(ang)*R,cy=u.y+Math.sin(ang)*R;
+    if(!tankGroundAt(city,cx,cy))continue;
+    const nd=Math.hypot(target.x-cx,target.y-cy);
+    /* allow a little sideways/backward travel to follow the
+       shore around a bay, but never wander off */
+    if(advancing&&nd>d+34)continue;
+    if(!advancing&&nd<d-34)continue;
+    let diff=Math.abs(ang-wantAng)%(Math.PI*2);
+    if(diff>Math.PI)diff=Math.PI*2-diff;
+    const score=(advancing?nd:-nd)+(1-Math.cos(diff))*36;
+    if(score<bestScore){bestScore=score;best={x:cx,y:cy};}
+  }
+  if(best){
+    const gd=Math.hypot(best.x-u.x,best.y-u.y)||1;
+    u.x+=(best.x-u.x)/gd*stepLen;
+    u.y+=(best.y-u.y)/gd*stepLen;
+  }
+  /* no candidate: hold at the shore and keep shooting */
 }
 function hostSim(dtReal){
   if(CS.hitStop>0){CS.hitStop-=dtReal;dtReal*=.35;}
@@ -4058,13 +4783,17 @@ function hostSim(dtReal){
       if(p.id===KW.profile.id)
         CS.camYaw=angLerp(CS.camYaw,p.heading,dt*(REDUCED?.5:1.05));
       p.stepT-=dt;
+      /* v1.15.10: no brown dust in water — renderCity's wake
+         foam (both roles, from synced positions) covers it */
+      const wading=p.profile.species!=='mothra'&&
+        inWaterAt(sessionCity(),p.x,p.y);
       if(p.stepT<=0){
         p.stepT=.42;
         /* footstep sound: updateCityAudio, distance-mixed, both roles */
-        dust(p.x,p.y,3,false,8);
+        if(!wading)dust(p.x,p.y,3,false,8);
         if(p.id===KW.profile.id)addShake(p.spinT>0?.7:1.6);
       }
-      if(Math.random()<dt*8)dust(p.x+rnd(-30,30),p.y+rnd(-30,30),1,false,8);
+      if(!wading&&Math.random()<dt*8)dust(p.x+rnd(-30,30),p.y+rnd(-30,30),1,false,8);
       /* crush buildings by walking into them (Rampage numbers);
          Mothra hovers over rooftops instead */
       if(p.profile.species!=='mothra')for(const b of buildingsNear(p.x,p.y,180)){
@@ -4198,8 +4927,11 @@ function hostSim(dtReal){
     if(u.kind==='tank'){
       const ac=armyCfg('tank');
       u.dirX=dx/d;u.dirY=dy/d;
-      if(u.stunT<=0&&d>ac.preferredRange){u.x+=dx/d*ac.speed*dt;u.y+=dy/d*ac.speed*dt;}
-      else if(u.stunT<=0&&d<ac.retreatRange){u.x-=dx/d*ac.retreatSpeed*dt;u.y-=dy/d*ac.retreatSpeed*dt;}
+      /* v1.15.10 land/road only: see moveTank — shore stop,
+         shore slide, bridge/causeway crossings, never water.
+         Firing below is unchanged, so a shore-stopped tank
+         keeps shelling the kaiju in the sea. */
+      if(u.stunT<=0)moveTank(u,target,dt,ac);
       u.fireT-=dt;
       if(u.fireT<=0&&u.stunT<=0&&d<ac.range){
         u.fireT=rnd(ac.fireIntervalMinSec,ac.fireIntervalMaxSec);
@@ -4627,15 +5359,84 @@ function renderCity(dt,t){
     }else{CS.guestCharging=false;if(!me.beamOn)me.charge=0;}
   }
   /* player models */
+  /* v1.15.10 wading: nominal body height per species (model
+     units) so depth is a true fraction of the body — the sink
+     is depthFrac (max 25%, from shore distance) x body height
+     x model scale. Computed locally from the synced x/y on
+     host AND guest, so no wire change: both phones sink and
+     wake every kaiju identically. Mothra never submerges —
+     she flies above the water, wing ripples only. */
+  const BODY_H={godzilla:205,ghidorah:218,mecha:205,gamera:178,
+    mothra:190,kong:196};
+  const waterCity=sessionCity();
   for(const p of CS.players.values()){
     ensurePlayerModel(p);
     const g=p.model.group;
     const lvl=levelFromDP(p.dpLive);
-    g.scale.setScalar(speciesDef(p.profile.species).scale*sizeScaleForLevel(lvl));
+    const modelScale=speciesDef(p.profile.species).scale*sizeScaleForLevel(lvl);
+    g.scale.setScalar(modelScale);
     const hover=hoverH(p)+(p.profile.species==='mothra'&&!p.dead?
       Math.sin(t*3.1)*9:0);
-    g.position.set(p.x-WORLD.w/2,(p.liftH||0)+hover,p.y-WORLD.h/2);
-    if(p.ring)p.ring.position.y=5-hover; /* ring stays on the street */
+    const wi=waterInfoAt(waterCity,p.x,p.y);
+    const airborne=(p.liftH||0)>4;
+    const sinkTarget=(p.profile.species==='mothra'||airborne)?0
+      :wi.depthFrac*(BODY_H[p.profile.species]||200)*modelScale;
+    p._sink=(p._sink||0)+(sinkTarget-(p._sink||0))*Math.min(1,dt*3.2);
+    if(Math.abs(sinkTarget-p._sink)<.04)p._sink=sinkTarget;
+    /* visual speed from frame-to-frame movement (both roles) */
+    let visSpeed=0;
+    if(p._visX!=null&&dt>0){
+      const jump=Math.hypot(p.x-p._visX,p.y-p._visY);
+      visSpeed=jump>320?0:clamp(jump/dt,0,620);
+    }
+    p._visX=p.x;p._visY=p.y;
+    p._visSpeed=lerp(p._visSpeed||0,visSpeed,Math.min(1,dt*7));
+    if(wi.inWater&&!p.dead&&!airborne){
+      const fxMul=REDUCED?.45:1;
+      const speed=p._visSpeed;
+      const strength=clamp(speed/240,0,1)*clamp(wi.depthFrac/.18,.25,1);
+      if(!p._wasInWater&&speed>55&&p.profile.species!=='mothra'){
+        splashFoam(p.x,p.y,Math.round(16*fxMul),.85,72);
+        wakeRing(p.x,p.y,230,.9);
+      }
+      p._wakeT=(p._wakeT||0)-dt;
+      if(p._wakeT<=0){
+        if(p.profile.species==='mothra'){
+          /* wing-wake ripple only, no foam, no sinking */
+          p._wakeT=(speed>45?.5:1.15)/fxMul;
+          wakeRing(p.x,p.y,150+speed*.3,speed>45?.5:.34);
+        }else{
+          p._wakeT=(speed>50?clamp(.42-speed/900,.2,.42):.95)/fxMul;
+          wakeRing(p.x,p.y,150+speed*.45+wi.depthFrac*260,
+            .55+.4*Math.max(strength,.2));
+        }
+      }
+      if(p.profile.species!=='mothra'){
+        p._foamT=(p._foamT||0)-dt;
+        if(p._foamT<=0){
+          if(speed>45){
+            p._foamT=.16/fxMul;
+            p._stepSide=-(p._stepSide||1);
+            const fx2=Math.sin(p.heading),fy2=Math.cos(p.heading);
+            /* alternating footstep splash + bow-wave foam */
+            splashFoam(p.x+fx2*12+fy2*34*p._stepSide,
+              p.y+fy2*12-fx2*34*p._stepSide,
+              Math.max(2,Math.round((3+strength*7)*fxMul)),
+              .35+strength*.65,34+strength*30);
+            splashFoam(p.x+fx2*58,p.y+fy2*58,
+              Math.max(1,Math.round((2+strength*4)*fxMul)),
+              .3+strength*.6,30);
+          }else{
+            p._foamT=.8/fxMul; /* gentle foam collar while standing */
+            splashFoam(p.x,p.y,Math.max(1,Math.round(3*fxMul)),.22,80);
+          }
+        }
+      }
+    }
+    p._wasInWater=wi.inWater&&!airborne;
+    const groupY=(p.liftH||0)+hover-p._sink;
+    g.position.set(p.x-WORLD.w/2,groupY,p.y-WORLD.h/2);
+    if(p.ring)p.ring.position.y=(6-groupY)/modelScale; /* ring stays on street/water surface */
     g.rotation.y=p.heading+((p.liftT>0||(p.liftH||0)>4)?t*6.5:0);
     if(p.dead){
       const c=clamp(p.deadT/1.6,0,1);
@@ -4883,6 +5684,7 @@ function bindHold(id,down,up){
   el.addEventListener('contextmenu',e=>e.preventDefault());
 }
 function doAction(action){
+  if(KW.resumeGate)return;
   if(!CS||!CS.me||CS.me.dead||KW.screen!=='city')return;
   initAudio();
   /* guest-side prediction: animate + sound now, host confirms damage */
@@ -4921,6 +5723,118 @@ function openHelp(){
 function closeHelp(){
   const m=$('help-modal');if(m)m.hidden=true;
 }
+/* ================= v1.16.0 DIAGNOSTICS =================
+   Tap the globe status pill: version, origin, every API status,
+   presence lease, peer mode, last error, retry. No secrets and
+   no full session id are ever shown. */
+function diagRow(k,v,cls){
+  const row=document.createElement('div');row.className='diag-row';
+  const kk=document.createElement('span');kk.className='diag-k';
+  kk.textContent=k;
+  const vv=document.createElement('span');
+  vv.className='diag-v'+(cls?' '+cls:'');vv.textContent=v;
+  row.append(kk,vv);return row;
+}
+function apiDiagText(api,base,configured){
+  const st=WorldAPI.apiState[api]||{};
+  if(!configured)return['not configured','bad'];
+  const host=base.replace(/^https:\/\//,'');
+  if(!st.checked)return[host+' · not checked yet','warn'];
+  if(st.online)return[host+' · ✅ online'+
+    (st.version?' v'+st.version:'')+
+    (st.error?' · last answer: '+st.error:''),'ok'];
+  return[host+' · 😖 '+(st.error||'unreachable'),'bad'];
+}
+async function renderDiagnostics(checkHealth){
+  const body=$('diagnostics-body');if(!body)return;
+  if(checkHealth){
+    await Promise.all([
+      WorldAPI.health('main'),WorldAPI.health('names'),
+      WorldAPI.health('roamers'),WorldAPI.health('presence')]);
+  }
+  body.innerHTML='';
+  body.appendChild(diagRow('Game version','v'+KW_VERSION));
+  body.appendChild(diagRow('Origin',
+    (typeof location!=='undefined'&&location.origin)||'unknown'));
+  const apis=[
+    ['World API','main',WorldAPI.base,WorldAPI.configured],
+    ['Names API','names',WorldAPI.namesBase,WorldAPI.namesConfigured],
+    ['Roamers API','roamers',WorldAPI.roamersBase,WorldAPI.roamersConfigured],
+    ['Presence API','presence',WorldAPI.presenceBase,WorldAPI.presenceConfigured]];
+  for(const[label,api,base,configured]of apis){
+    const[text,cls]=apiDiagText(api,base,configured);
+    body.appendChild(diagRow(label,text,cls));
+  }
+  const lease=isSandbox()?'🏝️ ALONE sandbox — no lease, progress NOT saved'
+    :leaseConfirmed()
+      ?'🔐 confirmed · heartbeat 10s · inactive 30s · offline 90s'+
+       ' · session …'+String(PresenceLease.sessionId||'').slice(-4)+
+       ' · location '+PresenceLease.location
+      :'😖 NOT confirmed — permanent saving paused'+
+       (PresenceLease.lastError?' ('+PresenceLease.lastError+')':'');
+  body.appendChild(diagRow('Presence lease',lease,
+    leaseConfirmed()?'ok':isSandbox()?'warn':'bad'));
+  const peerMode=isSandbox()?'ALONE sandbox (solo city, local roamers)'
+    :CS?(CS.role==='host'?'city host 👑':'city guest')+
+        (CS.shadowId===KW.profile.id?' · shadow host 🌙':'')+
+        ' · ICE '+(CityLink.iceMode||NET_ICE_MODE)
+    :'globe · D1 roster · ICE '+(NET_ICE_MODE||'direct');
+  body.appendChild(diagRow('Peer mode',peerMode));
+  const lastErr=KW.joinFailure
+    ?'join '+cityDef(KW.joinFailure.key).name+': '+
+      KW.joinFailure.reason+
+      (KW.joinFailure.detail?' — '+KW.joinFailure.detail:'')
+    :PresenceLease.lastError||WorldAPI.lastPresenceError||
+      WorldAPI.lastError||'none';
+  body.appendChild(diagRow('Last error',lastErr,
+    lastErr==='none'?'ok':'warn'));
+  body.appendChild(diagRow('Kaiju',
+    KW.profile?KW.profile.name+' · '+
+      (isSandbox()?'sandbox clone':KW.profile.server?'permanent':'phone only')
+      :'none selected'));
+}
+async function openDiagnostics(){
+  const modal=$('diagnostics-modal');if(!modal)return;
+  modal.hidden=false;
+  await renderDiagnostics(true);
+}
+function closeDiagnostics(){
+  const modal=$('diagnostics-modal');if(modal)modal.hidden=true;
+}
+async function retryConnection(){
+  initAudio();
+  if(KW.joinFailure&&!CS){
+    const key=KW.joinFailure.key;KW.joinFailure=null;
+    closeDiagnostics();updateNetStatus();
+    enterCity(key);
+    return;
+  }
+  if(KW.profile&&KW.profile.server&&!KW.profile.sandbox&&
+      !leaseConfirmed()){
+    if(PresenceLease.sessionId)await PresenceLease.heartbeatNow();
+    if(!leaseConfirmed()){
+      const res=await PresenceLease.login(KW.profile,
+        {location:KW.profile.location||'world'});
+      if(res.ok){
+        KW.leaseLostAt=0;snapshotLeaseState();
+        PresenceLease.handlers=leaseHandlers();
+        PresenceLease.start(KW.profile,PresenceLease.handlers);
+        if(res.roster)applyPresenceRoster(res.roster);
+      }else if(res.conflict){
+        closeDiagnostics();
+        showSessionModal('conflict',KW.profile,res.existing);
+        return;
+      }
+    }
+  }
+  await Promise.all([WorldAPI.health('main'),WorldAPI.health('names'),
+    WorldAPI.health('roamers'),WorldAPI.health('presence')]);
+  await syncWorld();
+  updateNetStatus();
+  await renderDiagnostics(false);
+  try{SFX.tick();}catch(e){}
+}
+
 function bindInput(){
   for(const id of['btn-help-title','btn-help-select']){
     const b=$(id);if(!b)continue;
@@ -5082,7 +5996,7 @@ function bindInput(){
       hideSpinHint();initAudio();e.preventDefault();
       return;
     }
-    if(e.target.closest&&e.target.closest('.city-pin,#city-card,#btn-net-retry'))
+    if(e.target.closest&&e.target.closest('.city-pin,#city-card,#btn-net-retry,#net-status'))
       return; /* tap target: let its click work */
     globeDrag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};
     Globe.dragging=true;Globe.targetYaw=null;Globe.targetPitch=null;
@@ -5158,10 +6072,47 @@ function bindInput(){
   if(netRetry){
     netRetry.addEventListener('pointerdown',e=>e.stopPropagation());
     netRetry.addEventListener('click',e=>{
-      e.stopPropagation();initAudio();Presence.retryNow();syncWorld();
+      e.stopPropagation();retryConnection();
+    });
+  }
+  const netStatus=$('net-status');
+  if(netStatus){
+    netStatus.addEventListener('pointerdown',e=>e.stopPropagation());
+    netStatus.addEventListener('click',e=>{
+      e.stopPropagation();initAudio();openDiagnostics();
       try{SFX.tick();}catch(err){}
     });
   }
+  const diagClose=$('btn-diagnostics-close');
+  if(diagClose)diagClose.addEventListener('click',closeDiagnostics);
+  const diagDone=$('btn-diagnostics-done');
+  if(diagDone)diagDone.addEventListener('click',closeDiagnostics);
+  const diagRetry=$('btn-diagnostics-retry');
+  if(diagRetry)diagRetry.addEventListener('click',retryConnection);
+  const sessionPrimary=$('btn-session-primary');
+  if(sessionPrimary)sessionPrimary.addEventListener('click',async()=>{
+    const profile=KW.pendingSessionProfile;
+    const mode=KW.sessionModalMode;
+    if(!profile){hideSessionModal();return;}
+    initAudio();
+    if(mode==='conflict'){
+      hideSessionModal();
+      enterWorld(profile,{takeover:true});
+    }else{
+      hideSessionModal();
+      enterWorld(profile,{});
+    }
+  });
+  const sessionSandbox=$('btn-session-sandbox');
+  if(sessionSandbox)sessionSandbox.addEventListener('click',()=>{
+    const profile=KW.pendingSessionProfile;
+    if(profile){initAudio();enterSandbox(profile);}
+    else hideSessionModal();
+  });
+  const sessionCancel=$('btn-session-cancel');
+  if(sessionCancel)sessionCancel.addEventListener('click',()=>{
+    hideSessionModal();setSelectStatus();renderKaijuList();
+  });
   const lc=$('btn-loading-cancel');
   if(lc)lc.addEventListener('click',cancelEntering);
   $('btn-enter').addEventListener('click',()=>{
@@ -5187,7 +6138,7 @@ function bindInput(){
   },true);
   document.addEventListener('click',e=>{
     if(KW.screen!=='world'||!KW.cityDetailOpen)return;
-    if(e.target.closest&&e.target.closest('#city-card,.city-pin,.city-row'))return;
+    if(e.target.closest&&e.target.closest('#city-card,.city-pin,.city-row,#net-status,#btn-net-retry,#diagnostics-modal,#session-modal'))return;
     if(globePinchSuppressClick())return;
     if(detailTapStart&&Math.hypot(e.clientX-detailTapStart.x,
         e.clientY-detailTapStart.y)>12)return;
@@ -5271,11 +6222,29 @@ function keyboardVec(){
 function resetInputsOnBackground(){
   for(const k in keys)keys[k]=false;
   beamHeld=false;localInput.x=localInput.y=0;
-  if(CS){CS.kbMove=false;markInCity(KW.profile.id,CS.key);}
+  if(CS){CS.kbMove=false;if(!isSandbox())markInCity(KW.profile.id,CS.key);}
+  /* remember when/where we went background: resume must
+     re-handshake before play (inactive 30s / offline 90s) */
+  if(KW.profile&&KW.profile.server&&!KW.profile.sandbox){
+    if(!KW.bgAt)KW.bgAt=Date.now();
+    if(CS)KW.bgCityKey=CS.key;
+  }
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)resetInputsOnBackground();});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)resetInputsOnBackground();
+  else resumePresence('visible');
+});
 addEventListener('blur',resetInputsOnBackground);
-addEventListener('pagehide',resetInputsOnBackground);
+addEventListener('focus',()=>{if(KW.bgAt)resumePresence('focus');});
+addEventListener('pageshow',e=>{if(e.persisted)resumePresence('pageshow');});
+addEventListener('pagehide',()=>{
+  resetInputsOnBackground();
+  /* Logout offline at once on close (keepalive fetch). A crash
+     or kill is covered by inactive 30s / offline 90s expiry. */
+  if(KW.profile&&KW.profile.server&&!KW.profile.sandbox&&
+      PresenceLease.sessionId)
+    PresenceLease.logout(true);
+});
 
 /* ================= MAIN LOOP / INIT ================= */
 let lastT=performance.now(),worldTickT=0,presencePosT=0;
@@ -5318,11 +6287,14 @@ function loop(now){
     if(worldTickT<=0){worldTickT=1;refreshPinsAndCities();refreshMyHp();updateNetStatus();}
     presencePosT-=dt;
     if(presencePosT<=0){presencePosT=4;Presence.update();}
+  }else if(KW.screen==='city'&&CS&&KW.resumeGate){
+    /* reconnecting: frozen city, banner up, no sim/input until
+       the presence re-handshake + authoritative reload finish */
   }else if(KW.screen==='city'&&CS){
     renderCity(dt,t);
     tickDestroyedTimer();
     worldTickT-=dt;
-    if(worldTickT<=0){worldTickT=1;markInCity(KW.profile.id,CS.key);}
+    if(worldTickT<=0){worldTickT=1;if(!isSandbox())markInCity(KW.profile.id,CS.key);}
   }else if(KW.screen==='start'){
     worldTickT-=dt;
     if(worldTickT<=0){worldTickT=5;renderKaijuList();} /* HP regen tick */
@@ -5352,6 +6324,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   getCS:()=>CS,enterCity,leaveCity,addDP,hostAction,hostHit,moveVector,
   cityEnterGate,cityCooldownMs,cityCooldownActive,cityCooldownText,beginCityCooldown,startCityCooldown,cityCooldownMsFor,cityCooldownUntilFor,adoptCityCooldown,recoverInterruptedCity,markInCity,cityCooldownSeconds,cityCooldownStartedAt,refreshCooldownPill,maybeStartDestroyedTimer,destroyedStartPct,travelEmoji,TRAVEL_EMOJI,destroyedInMs,tickDestroyedTimer,ejectDestroyedCity,fmtCountdown,
   spawnTank,spawnHeli,spawnJet,maxHpFor,localInput,atCityEdge,nearestEdge,
+  waterInfoAt,inWaterAt,dryLandAt,tankGroundAt,WATER_MAX_DEPTH_FRAC,moveTank,
   buildingsNear,WORLD,EDGE_BAND,KAIJU,CITIES,buildWorldData,citySeed,
   setBeamHeld:v=>{beamHeld=!!v;},
   audioState:()=>({ctx:AC?AC.state:'none',muted,unlocked:audioUnlocked,
@@ -5375,12 +6348,12 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   continueFromTitle,miniKaijuIcon,refreshPinsAndCities,refreshRoster,hostAddGuest,
   alertCityFull,CITY_LATLON,CITY_SCALE,standbyState,becomeCityHost,guestRejoined,hostRemovePlayer,mergeStandbyState,
   setRosterForTest:r=>{KW.roster=r;refreshRoster();refreshPinsAndCities();},
-  WorldAPI,loadKaijuList,renderKaijuList,syncSelection,retryPendingKaiju,backToSelection,createKaijuFlow,enterWorld,hpPctNow,setHpPct,hpHintText,refreshMyHp,
+  WorldAPI,PresenceLease,leaseConfirmed,isSandbox,enterSandbox,showSessionModal,hideSessionModal,openDiagnostics,renderDiagnostics,retryConnection,applyPresenceRoster,forceSessionExit,loadKaijuList,renderKaijuList,syncSelection,retryPendingKaiju,backToSelection,createKaijuFlow,enterWorld,enterWorldInner,hpPctNow,setHpPct,hpHintText,refreshMyHp,
   mergeServerKaiju,reconcileKaijuList,confirmDeleteKaiju,openDeleteModal,
   applyServerWorld,updateNetStatus,ledgerDP,flushProgress,reconcileServerDP,loadDevice,
   get MAX_KAIJU(){return MAX_KAIJU;},
   applyWorldConfig,loadWorldConfig,refreshConfigUI,refreshLiveopsBanner,
-  localRoamerTick,claimCityRoamers,reportCityRoamers,roamerAI,aliveRoamers,cityRoamers,normalizeRoamer,spawnCityRoamer,rollEmptyCityFloor,ensureRoamerFloor,
+  localRoamerTick,claimCityRoamers,reportCityRoamers,roamerAI,aliveRoamers,cityRoamers,normalizeRoamer,spawnCityRoamer,rollEmptyCityFloor,ensureRoamerFloor,pruneStaleRoamers,resumePresence,reloadAuthoritativeState,setReconnectBanner,
   pickCityEntrySpawn,cityEntryAnchors,welcomePlayerStates,guestWelcome,
   onlinePlayerAvgDp,localBirthDp,presenceThenSync,
   speciesDef,cityDef,colourById,getConfig:()=>WORLD_CONFIG,

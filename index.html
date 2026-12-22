@@ -9,20 +9,20 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.15.9"/>
-<link rel="stylesheet" href="style.css?v=1.15.9"/>
-<link rel="preload" as="image" href="images/title-poster.jpg?v=1.15.9"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.16.0"/>
+<link rel="stylesheet" href="style.css?v=1.16.0"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.16.0"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="images/title-poster.jpg?v=1.15.9" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.16.0" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
   <button id="btn-help-title" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
-  <div class="title-ver">v1.15.9</div>
+  <div class="title-ver">v1.16.0</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -30,7 +30,7 @@
 <section id="screen-start" class="screen" hidden>
   <button id="btn-help-select" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.15.9" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.16.0" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
@@ -62,7 +62,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.15.9</div>
+    <div class="ver">v1.16.0</div>
   </div>
 </section>
 
@@ -110,9 +110,10 @@
       <p><b>The permanent world:</b> a tiny Cloudflare server remembers kaiju, DP, city damage
       and the <b>all-time leaderboard</b>, so the world keeps living even when everybody goes
       offline — cities keep rebuilding while nobody watches. Watch the status pill:
-      <b>“🌍 Permanent world”</b> means you are in it. If the server cannot be reached, the pill
-      says <b>“Offline world (peer mode)”</b> and the game still works player-to-player with
-      built-in defaults.</p>
+      <b>“🌍 Permanent world · 🔐 lease locked”</b> means you are in it. If the
+      presence lease cannot be confirmed, the pill says <b>“🏝️ ALONE — offline
+      sandbox”</b>: you can still smash cities solo, but that progress is
+      <b>separate, never saved and never merged</b> into the permanent world.</p>
       <p><b>Flexible world config (new in v1.2.0):</b> species, cities, colours, DP,
       combat, army, recovery, announcements, maintenance and feature switches live in one
       nested <b>JSON document</b> in the database — like markup, not fixed columns. Adding a
@@ -311,7 +312,7 @@
       untouched. Unique-name checking is its own tiny worker too
       (<b>kaiju-names-api</b>). If either is unreachable the game
       still works: name check says unavailable and local roamers
-      roam instead. Offline peer mode runs local roamers with the
+      roam instead. The ALONE sandbox runs local roamers with the
       same rules.</p>
       <p><b>v1.9.1 fixes:</b> leaving a city (or dying, or being
       ejected) now clears your presence <b>instantly</b> — the pin,
@@ -571,10 +572,66 @@
       the painted coastlines underneath them, so London and
       friends now sit where they should.</p>
       <p><b>🧱 v1.15.9 chunky buttons:</b> every button now sits <b>raised with a thick bottom edge</b> and a highlight on top. <b>Press and hold</b> and it sinks in, edge collapsing with an inner shadow — ENTER, the BEAM/HIT/ROAR/STOMP diamond, tabs, selection and popup buttons all feel like real buttons now. Cards and panels stay flat, and disabled or cooling-down buttons sit flat so you can tell at a glance. <b>City camera:</b> <b>pinch/spread two fingers</b> on the empty city view to zoom in and out (mouse wheel or +/− keys on desktop), and <b>swipe up/down</b> there to tilt the viewing angle — drag down for a higher, more top-down view, drag up for a flatter one. The joystick and buttons never join in, so they keep working while you zoom, and your zoom + angle are remembered for the whole session, city to city. Press <b>0</b> to reset the camera.</p>
-      <p class="ver-line">Kaiju World v1.15.9</p>
+      <p><b>🌊 v1.15.10 wading kaiju + land-only tanks:</b> tanks no longer drive on water like boats! They spawn and drive on <b>land, bridge decks and road causeways only</b> — when you wade out to sea, a tank slides along the shore looking for a crossing, or <b>stops at the waterline and shells you from the beach</b>. And kaiju now <b>partly submerge</b>: the further from shore, the deeper you sink — ankle-deep at the waterline, up to your legs far out, but <b>never more than 25% of your body</b> under. Walking through water throws up <b>wake rings, bow-wave foam and footstep splashes</b> (faster + deeper = bigger), standing in it makes gentle ripples, and stomping in water makes a huge splash instead of a ground crack. <b>Mothra never submerges</b> — she flies above the water with only a wing ripple below her. Corner entry also prefers <b>dry-land corners</b> now, so nobody spawns swimming. No Worker change, no SQL.</p>
+      <p><b>🔐 v1.16.0 presence lease + one-instance lock:</b> logging in now
+      does a <b>handshake with Cloudflare/D1</b> — the server creates a
+      <b>session lease</b> for your kaiju and phone, renewed by a
+      <b>heartbeat every 10 seconds</b>. Silent for <b>30 seconds = inactive</b>
+      (greyed in Players, no longer counted in a city), <b>90 seconds =
+      offline</b> and off the roster. The <b>Players list and city occupants
+      come from D1</b>, not peer guessing, and the <b>city host claim is tied
+      to the session</b> (a ghost host expires in 20 seconds). Only
+      <b>one live instance</b> of a kaiju/phone can exist: opening it again
+      elsewhere shows <b>“already online”</b> with a <b>TAKE OVER</b> button,
+      and taking over <b>kicks the old instance</b> on its next heartbeat.
+      <b>Fail-closed:</b> if the lease cannot be confirmed, the game shows
+      <b>ALONE — offline sandbox</b> and permanent DP/city progress is
+      <b>not saved or merged</b> from that instance; sandbox play is separate
+      and discarded. Tap the <b>status pill</b> on the globe for
+      <b>diagnostics</b> (version, origin, every API, peer mode, last error,
+      retry). City joining now retries over <b>TURN relay</b> when direct
+      WebRTC is blocked and tells you the <b>exact reason</b> with a retry
+      button instead of silently failing. Needs the new
+      <b>kaiju-presence-api</b> worker (auto-deploy package); the main,
+      names and roamers workers are untouched and no SQL is needed —
+      the new worker creates its own tables. Coming back from the
+      background forces a <b>reconnecting re-handshake</b> before play:
+      DP/HP/city state reload from the server, stale local gains are
+      discarded, a taken-over instance is kicked, and a lease that
+      expired inside a city <b>ejects you to the globe with cooldown</b>.
+      <b>Ghost roamers fixed:</b> a CPU roamer shown in a city is
+      re-checked on entry and on every host sync — it either
+      materializes in the city or is removed from the globe at once,
+      never shown-but-empty.</p>
+      <p class="ver-line">Kaiju World v1.16.0</p>
       
     </div>
     <button id="btn-help-done" class="ghost-btn" type="button">Got it! 🦖</button>
+  </div>
+</div>
+
+<!-- presence session: already-online takeover / ALONE sandbox / kicked -->
+<div id="session-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="session-title">
+  <div class="modal-box session-box">
+    <div id="session-emoji" class="modal-emoji">🔐</div>
+    <div id="session-title" class="modal-title">Already online</div>
+    <p id="session-sub" class="modal-sub"></p>
+    <button id="btn-session-primary" class="big-btn primary" type="button">TAKE OVER HERE</button>
+    <button id="btn-session-sandbox" class="big-btn create" type="button">🏝️ PLAY OFFLINE SANDBOX</button>
+    <button id="btn-session-cancel" class="ghost-btn" type="button">Cancel</button>
+  </div>
+</div>
+
+<!-- diagnostics: tap the globe status pill -->
+<div id="diagnostics-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="diagnostics-title">
+  <div class="modal-box diagnostics-box">
+    <div class="help-head">
+      <div id="diagnostics-title" class="help-title">🩺 Diagnostics</div>
+      <button id="btn-diagnostics-close" class="help-close" type="button" aria-label="Close diagnostics">✕</button>
+    </div>
+    <div id="diagnostics-body" class="diagnostics-body" tabindex="0" aria-label="Connection diagnostics"></div>
+    <button id="btn-diagnostics-retry" class="big-btn primary" type="button">↻ RETRY CONNECTION</button>
+    <button id="btn-diagnostics-done" class="ghost-btn" type="button">Close</button>
   </div>
 </div>
 
@@ -585,7 +642,8 @@
       <div id="map-box" class="map-box" aria-label="3D globe — drag to spin, pinch or scroll to zoom, tap a city dot for its detail">
         <div id="roamer-layer"></div>
         <div id="pin-layer"></div>
-        <div id="net-status" class="net-status">Connecting…</div>
+        <button id="net-status" class="net-status" type="button"
+          aria-haspopup="dialog" aria-label="Connection status — tap for diagnostics">Connecting…</button>
         <button id="btn-net-retry" class="net-retry" type="button" hidden>↻ RETRY JOIN</button>
         <div id="spin-hint" class="spin-hint">↔ Drag · 🤏 pinch to zoom</div>
         <!-- v1.11.1: big pulsing cooldown countdown over the globe;
@@ -680,6 +738,8 @@
   </div>
 </section>
 
+<div id="reconnect-banner" class="reconnect-banner" hidden role="status" aria-live="polite">🔐 Reconnecting — presence re-handshake…</div>
+
 <div id="loading" class="loading" hidden><div class="loading-box">
   <div id="loading-icon" class="loading-city-icon" aria-hidden="true"></div>
   <div id="loading-city-name" class="loading-city-name"></div>
@@ -687,21 +747,21 @@
   <button id="btn-loading-cancel" class="loading-cancel" type="button">✖ Cancel</button>
 </div></div>
 
-<script src="three.min.js?v=1.15.9"></script>
-<script src="peerjs.min.js?v=1.15.9"></script>
-<script src="utils.js?v=1.15.9"></script>
-<script src="data.js?v=1.15.9"></script>
-<script src="profile.js?v=1.15.9"></script>
-<script src="scene-setup.js?v=1.15.9"></script>
-<script src="city.js?v=1.15.9"></script>
-<script src="landmarks.js?v=1.15.9"></script>
-<script src="kaiju.js?v=1.15.9"></script>
-<script src="army.js?v=1.15.9"></script>
-<script src="effects.js?v=1.15.9"></script>
-<script src="audio.js?v=1.15.9"></script>
-<script src="world.js?v=1.15.9"></script>
-<script src="world-config.js?v=1.15.9"></script>
-<script src="net.js?v=1.15.9"></script>
-<script src="app.js?v=1.15.9"></script>
+<script src="three.min.js?v=1.16.0"></script>
+<script src="peerjs.min.js?v=1.16.0"></script>
+<script src="utils.js?v=1.16.0"></script>
+<script src="data.js?v=1.16.0"></script>
+<script src="profile.js?v=1.16.0"></script>
+<script src="scene-setup.js?v=1.16.0"></script>
+<script src="city.js?v=1.16.0"></script>
+<script src="landmarks.js?v=1.16.0"></script>
+<script src="kaiju.js?v=1.16.0"></script>
+<script src="army.js?v=1.16.0"></script>
+<script src="effects.js?v=1.16.0"></script>
+<script src="audio.js?v=1.16.0"></script>
+<script src="world.js?v=1.16.0"></script>
+<script src="world-config.js?v=1.16.0"></script>
+<script src="net.js?v=1.16.0"></script>
+<script src="app.js?v=1.16.0"></script>
 </body>
 </html>

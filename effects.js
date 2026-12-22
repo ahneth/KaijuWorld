@@ -34,6 +34,29 @@ function dust(x,z,n,big,h){
       rnd(-52,52),rnd(22,74),rnd(-52,52),rnd(.9,2.1),
       big?'#c9beb2':'#bfb4a8',-34,true);
 }
+/* v1.15.10 wading foam: white/cyan spray + soft foam puffs kicked
+   up at a kaiju's feet in water. strength 0..1 (speed x depth). */
+function splashFoam(x,z,n,strength,spread){
+  const s=clamp(strength||.5,0,1),sp=spread||46;
+  for(let i=0;i<n;i++){
+    const a=rnd(0,Math.PI*2),rr=rnd(6,sp);
+    spawnP(x+Math.cos(a)*rr,rnd(4,16),z+Math.sin(a)*rr,
+      Math.cos(a)*rnd(24,95)*(0.5+s),rnd(46,150)*(0.45+s),
+      Math.sin(a)*rnd(24,95)*(0.5+s),rnd(.38,.8),
+      ['#ffffff','#e8fbff','#b3ecff'][irnd(0,2)],330,false);
+  }
+  for(let i=0;i<Math.max(1,Math.round(n/3));i++){
+    const a=rnd(0,Math.PI*2),rr=rnd(10,sp+18);
+    spawnP(x+Math.cos(a)*rr,rnd(3,9),z+Math.sin(a)*rr,
+      Math.cos(a)*rnd(10,42),rnd(4,20),Math.sin(a)*rnd(10,42),
+      rnd(.8,1.6),i%2?'#e8fbff':'#ffffff',-16,true);
+  }
+}
+/* one expanding wake ripple on the water surface */
+function wakeRing(x,z,max,opacity){
+  spawnRing(x,4,z,max,'#e8fbff',false,0,
+    {inner:.87,rate:2.1,opacity:opacity==null?.75:opacity});
+}
 function fireP(x,h,z,n){
   for(let i=0;i<n;i++)
     spawnP(x+rnd(-34,34),h+rnd(-10,18),z+rnd(-34,34),
@@ -155,7 +178,10 @@ function renderBeams(beams,t){
 }
 /* rings / shockwaves */
 const rings=[];
-function spawnRing(x,h,z,max,color,sphere,delay){
+function spawnRing(x,h,z,max,color,sphere,delay,style){
+  /* style (v1.15.10, wake ripples): {inner,rate,opacity} — a thin
+     ring that expands slowly and fades gently, vs the default
+     fat fast shockwave ring */
   let mesh;
   if(sphere){
     mesh=new THREE.Mesh(new THREE.SphereGeometry(1,26,18),
@@ -163,15 +189,17 @@ function spawnRing(x,h,z,max,color,sphere,delay){
         depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));
     mesh.position.set(x-WORLD.w/2,h,z-WORLD.h/2);
   }else{
-    mesh=new THREE.Mesh(new THREE.RingGeometry(.73,1,48),
+    mesh=new THREE.Mesh(new THREE.RingGeometry(style&&style.inner||.73,1,48),
       new THREE.MeshBasicMaterial({color:new THREE.Color(color),transparent:true,opacity:.8,
         depthWrite:false,side:THREE.DoubleSide}));
     mesh.rotation.x=-Math.PI/2;
     mesh.position.set(x-WORLD.w/2,4,z-WORLD.h/2);
+    if(style)mesh.renderOrder=3; /* wake rides on the water surface */
   }
   mesh.visible=!(delay>0);
   scene.add(mesh);
-  rings.push({mesh,r:16,max,t:0,sphere:!!sphere,delay:delay||0});
+  rings.push({mesh,r:16,max,t:0,sphere:!!sphere,delay:delay||0,
+    rate:style&&style.rate,opMul:style&&style.opacity});
 }
 const flashes=[];
 const explosionLight=new THREE.PointLight(0xff9040,0,1150,1.5);scene.add(explosionLight);
@@ -207,9 +235,9 @@ function updateRings(dt){
   for(let i=rings.length-1;i>=0;i--){
     const r=rings[i];r.t+=dt;
     if(r.delay>0){r.delay-=dt;r.mesh.visible=r.delay<=0;continue;}
-    r.r=lerp(r.r,r.max,dt*6.5);
+    r.r=lerp(r.r,r.max,dt*(r.rate||6.5));
     r.mesh.scale.set(r.r,r.sphere?r.r*.82:r.r,r.r);
-    r.mesh.material.opacity=clamp(1-r.r/r.max,0,1)*(r.sphere?.38:.95);
+    r.mesh.material.opacity=clamp(1-r.r/r.max,0,1)*(r.sphere?.38:.95)*(r.opMul||1);
     if(r.r>r.max-5){scene.remove(r.mesh);r.mesh.geometry.dispose();r.mesh.material.dispose();rings.splice(i,1);}
   }
 }
@@ -309,6 +337,27 @@ function clearStompFx(){
 function stompImpact(a,scale){
   if(!a)return;
   const cfg=speciesDef(a.kind);
+  /* v1.15.10: stomping in water throws up a splash + wake rings
+     instead of a ground crack, dust and debris */
+  if(typeof CS!=='undefined'&&CS&&CS.key&&
+     inWaterAt(cityDef(CS.key),a.x,a.y)){
+    const s=scale||1,R=(cfg.stompR+70)*s;
+    wakeRing(a.x,a.y,R*1.15,.95);
+    spawnRing(a.x,4,a.y,R*1.55,'#b3ecff',false,.14,
+      {inner:.86,rate:2.6,opacity:.8});
+    spawnRing(a.x,4,a.y,R*2.05,'#ffffff',false,.3,
+      {inner:.88,rate:2.2,opacity:.6});
+    splashFoam(a.x,a.y,Math.round(34*s),1,86*s);
+    burst(a.x,30,a.y,Math.round(30*s),
+      ['#ffffff','#b3ecff','#e8fbff'],360*s,1.05,420);
+    spawnFlash(a.x,32,a.y,220*s,'#b3ecff');
+    shakeNear(a.x,a.y,(a.kind==='gamera'?20:16)*s);
+    try{
+      if(a.kind==='mothra')SFX.slam('mothra',{x:a.x,y:a.y});
+      else SFX.stomp((a.kind==='gamera'?1.28:1.05)*s,a.kind,{x:a.x,y:a.y});
+    }catch(e){}
+    return;
+  }
   if(a.kind==='mothra'){ /* BODY SLAM impact: ground shockwave + crater + petals */
     spawnRing(a.x,4,a.y,235*(scale||1),'#ce93d8',false,0);
     spawnRing(a.x,4,a.y,330*(scale||1),'#f8bbd0',false,.12);

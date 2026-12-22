@@ -5,7 +5,7 @@
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.15.9';
+const KW_VERSION='1.16.0';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -1056,12 +1056,12 @@ const DEFAULT_WORLD_CONFIG={
     "cityRecoveryMinutes": 30,
     "configCacheSec": 5,
     "configCacheSec": 5,
-    "heartbeatSec": 8,
+    "heartbeatSec": 10,
     "hostHeartbeatSec": 7,
     "hostLeaseSec": 20,
     "hpRegenPctPerMin": 10,
     "leaderboardSize": 50,
-    "presenceExpirySec": 45,
+    "presenceExpirySec": 90,
     "progressFlushSec": 5,
     "reviveHpPct": 50
   }
@@ -1614,6 +1614,10 @@ function saveKaijuList(list){
     JSON.stringify(list.slice(0,Math.max(MAX_KAIJU,list.length))));}catch(e){}
 }
 function upsertLocalKaiju(p){
+  /* v1.16.0 FAIL-CLOSED sandbox: an offline sandbox clone is
+     never written to the phone kaiju list, so its DP/HP can
+     never be saved or merged into the permanent kaiju later. */
+  if(!p||p.sandbox)return;
   if(!validProfile(p))return;
   const list=loadKaijuList();
   const i=list.findIndex(k=>k.id===p.id);
@@ -1648,7 +1652,7 @@ function loadProfile(){
   return list.find(k=>k.id===sel)||list[0]||null;
 }
 function saveProfile(p){
-  if(!p)return;
+  if(!p||p.sandbox)return; /* sandbox progress is discarded */
   upsertLocalKaiju(p);
   try{localStorage.setItem(SELECTED_KEY,p.id);}catch(e){}
 }
@@ -1824,6 +1828,8 @@ function loadCityCache(){
   try{return JSON.parse(localStorage.getItem(CITIES_KEY)||'{}')||{};}catch(e){return{};}
 }
 function saveCityCache(cities){
+  /* v1.16.0: sandbox city damage is never cached/merged */
+  try{if(typeof KW!=='undefined'&&KW.profile&&KW.profile.sandbox)return;}catch(e){}
   try{localStorage.setItem(CITIES_KEY,JSON.stringify(cities));}catch(e){}
 }
 function mergeCityState(cities,key,st){
