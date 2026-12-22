@@ -5,7 +5,14 @@
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.18.2';
+const KW_VERSION='1.18.4';
+/* v1.18.3: every kaiju's BASE size is 25% smaller. This factor
+   multiplies the species sizeScale (config, relative proportions
+   between species unchanged) AND sits under the per-level growth
+   (sizeGrowthPctPerLevel, 0.5%/level): effective model scale =
+   sizeScale x 0.75 x growth. Applied in code, not just defaults,
+   so the permanent-world config cannot revert it. No SQL/worker. */
+const KAIJU_BASE_SCALE=.75;
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -1606,6 +1613,10 @@ function levelProgress(dp){
 }
 const sizeScaleForLevel=L=>1+(WORLD_CONFIG.progression.sizeGrowthPctPerLevel/100)*
   (clamp(L,1,LEVEL_CAP)-1);
+/* full visual scale for a kaiju: species proportion x 0.75 base
+   (v1.18.3) x level growth on top */
+const kaijuModelScale=(species,level)=>speciesDef(species).scale*
+  KAIJU_BASE_SCALE*sizeScaleForLevel(level||1);
 const hpMulForLevel=L=>Math.min(WORLD_CONFIG.progression.hpBonusCapMultiplier,
   1+(WORLD_CONFIG.progression.hpBonusPctPerLevel/100)*(clamp(L,1,LEVEL_CAP)-1));
 const dmgMulForLevel=L=>Math.min(WORLD_CONFIG.progression.damageBonusCapMultiplier,

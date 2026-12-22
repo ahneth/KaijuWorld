@@ -130,7 +130,9 @@ function buildKaijuInner(kind,colourHex){
         0,92-i*19,50,0,0,Math.PI*1.08);
       ring.castShadow=false;
     }
-    // wings
+    // wings — ALL yellow, lighter than the body (v1.18.4,
+    // matching the 3D model; both wings the same, no dark side)
+    const wingCol='#ffe08a'; /* always yellow, even if tinted */
     for(const sx of[-1,1]){
       const wing=new THREE.Group();wing.position.set(sx*34,124,-16);body.add(wing);
       const shape=new THREE.Shape();
@@ -139,8 +141,8 @@ function buildKaijuInner(kind,colourHex){
       shape.quadraticCurveTo(sx*66,-8,sx*60,-40);
       shape.quadraticCurveTo(sx*28,-18,0,-30);shape.closePath();
       const mem=add(wing,new THREE.ExtrudeGeometry(shape,{depth:4,bevelEnabled:false}),
-        mat(sx<0?dark:skin,.6,0,{side:THREE.DoubleSide}),0,0,-2);
-      cyl(wing,dark,sx*56,26,0,5,7,124,0,0,sx*1.12,10);
+        mat(wingCol,.6,0,{side:THREE.DoubleSide}),0,0,-2);
+      cyl(wing,wingCol,sx*56,26,0,5,7,124,0,0,sx*1.12,10);
       wing.rotation.z=sx*.18;
       R.wings.push({g:wing,sx});
     }

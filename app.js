@@ -2037,7 +2037,7 @@ function roamerAI(p,dt){
   const dx=dist>1?(tx-p.x)/dist:0,dy=dist>1?(ty-p.y)/dist:0;
   let mx=0,my=0,mag=0;
   const species=p.profile.species;
-  const hitRange=ac.hitRange==null?275:ac.hitRange;
+  const hitRange=(ac.hitRange==null?275:ac.hitRange)*KAIJU_BASE_SCALE; /* v1.18.3 smaller kaiju, shorter reach */
   let desired=(ac.desiredRangeBySpecies&&ac.desiredRangeBySpecies[species]!=null)
     ?ac.desiredRangeBySpecies[species]:(ac.desiredRange==null?225:ac.desiredRange);
   /* melee species hold INSIDE hit range (Mothra is ranged and keeps
@@ -2046,7 +2046,7 @@ function roamerAI(p,dt){
   /* beam band overlaps melee range: no dead zone to hover in */
   const beamMin=Math.min(ac.beamMinRange==null?200:ac.beamMinRange,hitRange-60);
   /* 1 = facing the foe square-on; point blank always counts */
-  const facing=dist<78?1:dx*Math.sin(p.heading)+dy*Math.cos(p.heading);
+  const facing=dist<78*KAIJU_BASE_SCALE?1:dx*Math.sin(p.heading)+dy*Math.cos(p.heading);
   if(ai.beamHoldT>0){
     ai.beamHoldT-=dt;
     mx=dx;my=dy;mag=ac.beamHoldMoveMag==null?.55:ac.beamHoldMoveMag; /* close in while charging */
@@ -2088,7 +2088,7 @@ function roamerAI(p,dt){
       }else if(b&&b.alive&&dist>(ac.buildingBeamMinRange==null?340:ac.buildingBeamMinRange)&&dist<(ac.buildingBeamMaxRange==null?850:ac.buildingBeamMaxRange)&&p.energy>=(ac.buildingBeamMinEnergy==null?40:ac.buildingBeamMinEnergy)&&
                Math.random()<(ac.buildingBeamChance==null?.4:ac.buildingBeamChance)&&!p.charging){
         ai.beamHoldT=rnd(ac.buildingBeamHoldMinSec==null?.15:ac.buildingBeamHoldMinSec,ac.buildingBeamHoldMaxSec==null?.8:ac.buildingBeamHoldMaxSec);ai.atkT=ai.beamHoldT+rnd(ac.buildingBeamCooldownMinSec==null?.8:ac.buildingBeamCooldownMinSec,ac.buildingBeamCooldownMaxSec==null?1.6:ac.buildingBeamCooldownMaxSec);
-      }else if(b&&b.alive&&dist<(ac.buildingHitRange==null?280:ac.buildingHitRange)&&p.cds.hit<=0&&Math.random()<(ac.buildingHitChance==null?.5:ac.buildingHitChance)){
+      }else if(b&&b.alive&&dist<(ac.buildingHitRange==null?280:ac.buildingHitRange)*KAIJU_BASE_SCALE&&p.cds.hit<=0&&Math.random()<(ac.buildingHitChance==null?.5:ac.buildingHitChance)){
         hostAction(p.id,{k:'hit'});ai.atkT=rnd(ac.buildingHitCooldownMinSec==null?.5:ac.buildingHitCooldownMinSec,ac.buildingHitCooldownMaxSec==null?1:ac.buildingHitCooldownMaxSec);
       }else if(p.cds.special<=0&&Math.random()<(ac.buildingSpecialChance==null?.12:ac.buildingSpecialChance)){
         hostAction(p.id,{k:'special'});ai.atkT=rnd(ac.buildingSpecialCooldownMinSec==null?.8:ac.buildingSpecialCooldownMinSec,ac.buildingSpecialCooldownMaxSec==null?1.6:ac.buildingSpecialCooldownMaxSec);
@@ -2972,7 +2972,7 @@ const atkMulFor=p=>dmgMulForLevel(levelFromDP(p.dpLive))*
   ((p.buffT||0)>0?(p.buffMul||1):1);
 /* Mothra hovers above the street (config special.hoverHeight) */
 const hoverH=p=>p.profile.species==='mothra'&&!p.dead?
-  ((speciesDef('mothra').config.special||{}).hoverHeight||64):0;
+  ((speciesDef('mothra').config.special||{}).hoverHeight||64)*KAIJU_BASE_SCALE:0;
 /* city geometry for the live session, cached (water depth, tank
    ground and wakes ask every frame; a config-only city's layout
    is generated, so do not rebuild it per frame) */
@@ -3026,8 +3026,7 @@ function ensurePlayerModel(p){
   }
   try{
     const lvl=levelFromDP(p.dpLive);
-    p.model.group.scale.setScalar(
-      speciesDef(p.profile.species).scale*sizeScaleForLevel(lvl));
+    p.model.group.scale.setScalar(kaijuModelScale(p.profile.species,lvl));
   }catch(_){}
   try{
     p.ring=new THREE.Mesh(new THREE.TorusGeometry(86,7,10,40),
@@ -3038,10 +3037,15 @@ function ensurePlayerModel(p){
   }catch(_){p.ring=null;}
   try{
     p.label=nameSprite((p.isCpu?'🤖 ':'')+p.profile.name,col.hex);
+    /* v1.18.3: name/HP labels sit lower over the smaller kaiju
+       (children of the scaled group) but counter-scale so the
+       text stays the same readable size as before */
+    p.label.scale.multiplyScalar(1/KAIJU_BASE_SCALE);
     p.label.position.y=292;p.model.group.add(p.label);
   }catch(_){p.label=null;}
   try{
     p.hpBar=makeHpBar(122,13,116,8,.78);
+    p.hpBar.scale.setScalar(1/KAIJU_BASE_SCALE);
     p.hpBar.position.y=258;p.model.group.add(p.hpBar);
   }catch(_){p.hpBar=null;}
   try{if(worldGroup)worldGroup.add(p.model.group);}catch(_){}
@@ -4271,7 +4275,7 @@ function aoeDamage(cx,cy,radius,dmg,attackerId,opts){
   }
   if(!opts.noPlayers&&pMul>0)for(const p of CS.players.values()){
     if(p.id===attackerId||p.dead)continue;
-    if(Math.hypot(p.x-cx,p.y-cy)<radius+70){
+    if(Math.hypot(p.x-cx,p.y-cy)<radius+70*KAIJU_BASE_SCALE){ /* body radius, v1.18.3 */
       damagePlayer(p,dmg*pMul,attackerId,cx,cy);
       if(opts.knock){
         const dx=p.x-cx,dy=p.y-cy,d=Math.hypot(dx,dy)||1;
@@ -4284,7 +4288,7 @@ function aoeDamage(cx,cy,radius,dmg,attackerId,opts){
 function inHitArc(p,tx,ty,range){
   const dx=tx-p.x,dy=ty-p.y,d=Math.hypot(dx,dy);
   if(d>range)return false;
-  if(d<78)return true; /* point blank always connects */
+  if(d<78*KAIJU_BASE_SCALE)return true; /* point blank always connects */
   const fx=Math.sin(p.heading),fy=Math.cos(p.heading);
   return (dx*fx+dy*fy)/d>.18;
 }
@@ -4293,12 +4297,12 @@ function hostHit(p,id){
   const dmgMul=atkMulFor(p);
   p.cds.hit=cooldownFor(p.profile.species,'hit');p.hitT=WORLD_CONFIG.combat.hit.durationSec;p.hitSide=-(p.hitSide||1);
   const fx=Math.sin(p.heading),fy=Math.cos(p.heading);
-  const cx=p.x+fx*150,cy=p.y+fy*150;
+  const cx=p.x+fx*150*KAIJU_BASE_SCALE,cy=p.y+fy*150*KAIJU_BASE_SCALE;
   let connected=false;
   /* kaiju: full HIT damage + knockback */
   for(const q of CS.players.values()){
     if(q.id===id||q.dead)continue;
-    if(inHitArc(p,q.x,q.y,WORLD_CONFIG.combat.hit.range)){
+    if(inHitArc(p,q.x,q.y,WORLD_CONFIG.combat.hit.range*KAIJU_BASE_SCALE)){
       connected=true;
       /* Mothra is weak to HIT (+20% from config special.hitWeaknessPct) */
       const weak=q.profile.species==='mothra'?
@@ -4311,7 +4315,7 @@ function hostHit(p,id){
   /* army incl. flying jets/helis: swatted out of the sky */
   for(const u of CS.army){
     if(u.hp<=0)continue;
-    const range=u.kind==='tank'?WORLD_CONFIG.combat.hit.range:WORLD_CONFIG.combat.hit.flyerRange;
+    const range=(u.kind==='tank'?WORLD_CONFIG.combat.hit.range:WORLD_CONFIG.combat.hit.flyerRange)*KAIJU_BASE_SCALE;
     if(inHitArc(p,u.x,u.y,range)){
       connected=true;
       if(u.kind!=='tank'){u.stunT=Math.max(u.stunT||0,WORLD_CONFIG.combat.hit.flyerStunSec);u.vx=(u.vx||0)+fx*260;}
@@ -4322,7 +4326,7 @@ function hostHit(p,id){
   /* buildings/landmarks: only a scratch (config buildingDamage) */
   for(const b of buildingsNear(p.x,p.y,390)){
     if(!b.alive)continue;
-    if(inHitArc(p,b.x,b.y,WORLD_CONFIG.combat.hit.buildingRange+Math.max(b.w,b.d)*.4)){
+    if(inHitArc(p,b.x,b.y,WORLD_CONFIG.combat.hit.buildingRange*KAIJU_BASE_SCALE+Math.max(b.w,b.d)*.4)){
       /* Kong's fist slam cracks buildings properly (x3 scratch) */
       damageBuilding(b,WORLD_CONFIG.combat.hit.buildingDamage*dmgMul*
         (p.profile.species==='kong'?3:1),id);
@@ -4388,7 +4392,7 @@ function releaseCharge(p,id){
     const scaleSpeed=(beamCfg.scaleSpeedBase??beamCfg.chunkSpeedBase)+
       (beamCfg.scaleSpeedCharge??beamCfg.chunkSpeedCharge)*pow;
     CS.projs.push({kind:'scalepuff',friendly:true,owner:id,
-      x:p.x+fx*62,y:p.y+fy*62,h:150+hoverH(p)*.35,
+      x:p.x+fx*62*KAIJU_BASE_SCALE,y:p.y+fy*62*KAIJU_BASE_SCALE,h:150*KAIJU_BASE_SCALE+hoverH(p)*.35,
       vx:fx*scaleSpeed,vy:fy*scaleSpeed,
       vh:(beamCfg.scaleLiftBase??beamCfg.chunkLiftBase)+
         (beamCfg.scaleLiftCharge??beamCfg.chunkLiftCharge)*pow,
@@ -4406,7 +4410,7 @@ function releaseCharge(p,id){
     const chunkSpeed=WORLD_CONFIG.combat.beam.chunkSpeedBase+
       WORLD_CONFIG.combat.beam.chunkSpeedCharge*pow;
     CS.projs.push({kind:'chunk',friendly:true,owner:id,
-      x:p.x+fx*66,y:p.y+fy*66,h:175,
+      x:p.x+fx*66*KAIJU_BASE_SCALE,y:p.y+fy*66*KAIJU_BASE_SCALE,h:175*KAIJU_BASE_SCALE,
       vx:fx*chunkSpeed,vy:fy*chunkSpeed,
       vh:WORLD_CONFIG.combat.beam.chunkLiftBase+
         WORLD_CONFIG.combat.beam.chunkLiftCharge*pow,
@@ -4417,7 +4421,7 @@ function releaseCharge(p,id){
   if(p.profile.species==='gamera'){
     p.roarT=Math.max(p.roarT,.35);
     CS.projs.push({kind:'fireball',friendly:true,owner:id,
-      x:p.x+fx*62,y:p.y+fy*62,h:162,
+      x:p.x+fx*62*KAIJU_BASE_SCALE,y:p.y+fy*62*KAIJU_BASE_SCALE,h:162*KAIJU_BASE_SCALE,
       vx:fx*(WORLD_CONFIG.combat.beam.fireballSpeedBase+WORLD_CONFIG.combat.beam.fireballSpeedCharge*pow),
       vy:fy*(WORLD_CONFIG.combat.beam.fireballSpeedBase+WORLD_CONFIG.combat.beam.fireballSpeedCharge*pow),
       vh:WORLD_CONFIG.combat.beam.fireballLiftBase+WORLD_CONFIG.combat.beam.fireballLiftCharge*pow,
@@ -4457,7 +4461,7 @@ function tickBeam(p,id,dt){
   for(const q of CS.players.values()){
     if(q.id===id||q.dead)continue;
     const dx=q.x-p.x,dy=q.y-p.y,along=dx*fx+dy*fy;
-    if(along>0&&along<range&&Math.abs(dx*fy-dy*fx)<width*.62+75){
+    if(along>0&&along<range&&Math.abs(dx*fy-dy*fx)<width*.62+75*KAIJU_BASE_SCALE){
       damagePlayer(q,dmg*WORLD_CONFIG.combat.beam.kaijuDamageMultiplier,id,p.x,p.y);endD=Math.min(endD,along+60);
     }
   }
@@ -4465,20 +4469,20 @@ function tickBeam(p,id,dt){
   const beams=[];
   if(p.profile.species==='ghidorah'){
     for(const off of[-48,0,48])beams.push({kind:'ghidorah',main:off===0,pow,
-      x1:p.x+fx*105+px*off,h1:off===0?190:168,z1:p.y+fy*105+py*off,
-      x2:ex+px*off*.5,h2:76,z2:ey+py*off*.5,until:CS.time+.12});
+      x1:p.x+(fx*105+px*off)*KAIJU_BASE_SCALE,h1:(off===0?190:168)*KAIJU_BASE_SCALE,z1:p.y+(fy*105+py*off)*KAIJU_BASE_SCALE,
+      x2:ex+px*off*.5*KAIJU_BASE_SCALE,h2:76,z2:ey+py*off*.5*KAIJU_BASE_SCALE,until:CS.time+.12});
   }else if(p.profile.species==='mecha'){
-    beams.push({kind:'mecha',main:true,pow,x1:p.x+fx*58,h1:112*cfg.scale,z1:p.y+fy*52,
+    beams.push({kind:'mecha',main:true,pow,x1:p.x+fx*58*KAIJU_BASE_SCALE,h1:112*cfg.scale*KAIJU_BASE_SCALE,z1:p.y+fy*52*KAIJU_BASE_SCALE,
       x2:ex,h2:76,z2:ey,until:CS.time+.12});
     for(const sx of[-1,1])beams.push({kind:'mecha',main:false,pow,
-      x1:p.x+px*20*sx+fx*44,h1:168*cfg.scale,z1:p.y+py*20*sx+fy*44,
-      x2:ex+px*36*sx,h2:96,z2:ey+py*36*sx,until:CS.time+.12});
+      x1:p.x+(px*20*sx+fx*44)*KAIJU_BASE_SCALE,h1:168*cfg.scale*KAIJU_BASE_SCALE,z1:p.y+(py*20*sx+fy*44)*KAIJU_BASE_SCALE,
+      x2:ex+px*36*sx*KAIJU_BASE_SCALE,h2:96,z2:ey+py*36*sx*KAIJU_BASE_SCALE,until:CS.time+.12});
   }else{
-    const mouthH=p.profile.species==='mothra'?150+hoverH(p)*.35
-      :p.profile.species==='gamera'?162
-      :p.profile.species==='kong'?175:150;
+    const mouthH=(p.profile.species==='gamera'?162
+      :p.profile.species==='kong'?175:150)*KAIJU_BASE_SCALE+
+      (p.profile.species==='mothra'?hoverH(p)*.35:0);
     beams.push({kind:p.profile.species,main:true,pow,
-      x1:p.x+fx*56,h1:mouthH,z1:p.y+fy*56,x2:ex,h2:80,z2:ey,until:CS.time+.12});
+      x1:p.x+fx*56*KAIJU_BASE_SCALE,h1:mouthH,z1:p.y+fy*56*KAIJU_BASE_SCALE,x2:ex,h2:80,z2:ey,until:CS.time+.12});
   }
   p.beams=beams;
   burst(ex,84,ey,Math.round((6+pow*13)*(cfg.beamScale||1)),
@@ -4507,7 +4511,7 @@ function applyStompDamage(p,id){
     for(const q of CS.players.values()){
       if(q.id===id||q.dead)continue;
       const d=Math.hypot(q.x-p.x,q.y-p.y);
-      if(d<cfg.stompR+55){
+      if(d<cfg.stompR+55*KAIJU_BASE_SCALE){
         damagePlayer(q,cfg.stompDmg*WORLD_CONFIG.combat.stomp.kaijuDamageMultiplier*dmgMul,id,p.x,p.y);
         const inv=1/Math.max(1,d);
         q.kx=(q.kx||0)+(q.x-p.x)*inv*WORLD_CONFIG.combat.stomp.knockback;q.ky=(q.ky||0)+(q.y-p.y)*inv*WORLD_CONFIG.combat.stomp.knockback;
@@ -4599,7 +4603,7 @@ function hostAction(id,action){
       for(let i=0;i<(sp.missileCount||8);i++){
         const side=i%2?1:-1;
         CS.projs.push({kind:'missile',friendly:true,owner:id,t:0,delay:i*.09,
-          x:p.x+px*62*side+fx*18,y:p.y+py*62*side+fy*18,h:158,
+          x:p.x+(px*62*side+fx*18)*KAIJU_BASE_SCALE,y:p.y+(py*62*side+fy*18)*KAIJU_BASE_SCALE,h:158*KAIJU_BASE_SCALE,
           vx:px*120*side+fx*70,vy:py*120*side+fy*70,vh:360,
           dmg:(sp.missileDamage||78)*dmgMul,buildingDmg:(sp.buildingDamage||58)*dmgMul,kaijuDmg:(sp.kaijuDamage||30)*dmgMul,id:'pr'+(++CS.armySeq),
           targetId:kaijuT.length?kaijuT[i%kaijuT.length].id:null,
@@ -4680,7 +4684,7 @@ function hostAction(id,action){
         playerMul:1,knock:sp.knockback||360});
       for(const q of CS.players.values()){
         if(q.id===id||q.dead)continue;
-        if(Math.hypot(q.x-p.x,q.y-p.y)<radius+70)
+        if(Math.hypot(q.x-p.x,q.y-p.y)<radius+70*KAIJU_BASE_SCALE)
           q.stunT=Math.max(q.stunT||0,sp.stunSec||.7);
       }
     }
@@ -4935,7 +4939,7 @@ function hostSim(dtReal){
       if(p.profile.species!=='mothra')for(const b of buildingsNear(p.x,p.y,180)){
         if(!b.alive)continue;
         b.crushCd=(b.crushCd||0)-dt;
-        if(Math.abs(b.x-p.x)<b.w*.55+38&&Math.abs(b.y-p.y)<b.d*.6+34&&b.crushCd<=0){
+        if(Math.abs(b.x-p.x)<b.w*.55+38*KAIJU_BASE_SCALE&&Math.abs(b.y-p.y)<b.d*.6+34*KAIJU_BASE_SCALE&&b.crushCd<=0){
           b.crushCd=WORLD_CONFIG.combat.building.crushCooldownSec;
           damageBuilding(b,WORLD_CONFIG.combat.building.crushDamage,p.id);
           if(p.id===KW.profile.id)addShake(3.5);
@@ -4951,12 +4955,12 @@ function hostSim(dtReal){
         p.jetHitCd=.2;
         const dmgMul=dmgMulForLevel(levelFromDP(p.dpLive));
         for(const b of buildingsNear(p.x,p.y,160))
-          if(b.alive&&dist2(b.x,b.y,p.x,p.y)<150*150)damageBuilding(b,cfgN('species.'+p.profile.species+'.special.buildingDamage',44,0,100000)*dmgMul,p.id);
+          if(b.alive&&dist2(b.x,b.y,p.x,p.y)<Math.pow(150*KAIJU_BASE_SCALE,2))damageBuilding(b,cfgN('species.'+p.profile.species+'.special.buildingDamage',44,0,100000)*dmgMul,p.id);
         for(const u of CS.army)
-          if(u.hp>0&&dist2(u.x,u.y,p.x,p.y)<145*145)damageArmy(u,cfgN('species.'+p.profile.species+'.special.armyDamage',74,0,100000)*dmgMul,p.id);
+          if(u.hp>0&&dist2(u.x,u.y,p.x,p.y)<Math.pow(145*KAIJU_BASE_SCALE,2))damageArmy(u,cfgN('species.'+p.profile.species+'.special.armyDamage',74,0,100000)*dmgMul,p.id);
         for(const q of players){
           if(q.id===p.id||q.dead)continue;
-          if(dist2(q.x,q.y,p.x,p.y)<150*150){
+          if(dist2(q.x,q.y,p.x,p.y)<Math.pow(150*KAIJU_BASE_SCALE,2)){
             damagePlayer(q,cfgN('species.'+p.profile.species+'.special.damage',66,0,100000)*dmgMul,p.id,p.x,p.y);
             const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1;
             q.kx=(q.kx||0)+dx/d*340;q.ky=(q.ky||0)+dy/d*340;
@@ -4982,8 +4986,8 @@ function hostSim(dtReal){
       }
       /* charge loop sound: updateCityAudio, distance-mixed */
       if(Math.random()<dt*(26+pow*46)){
-        const ang=rnd(0,Math.PI*2),rr=rnd(105,165);
-        spawnP(p.x+Math.cos(ang)*rr,rnd(50,190),p.y+Math.sin(ang)*rr,
+        const ang=rnd(0,Math.PI*2),rr=rnd(105,165)*KAIJU_BASE_SCALE;
+        spawnP(p.x+Math.cos(ang)*rr,rnd(50,190)*KAIJU_BASE_SCALE,p.y+Math.sin(ang)*rr,
           -Math.cos(ang)*230,rnd(-16,42),-Math.sin(ang)*230,rnd(.32,.55),
           [cfg.beamColor,'#ffffff','#ffd54f'][irnd(0,2)],-40,false);
       }
@@ -5217,7 +5221,7 @@ function hostSim(dtReal){
     }else if(pr.kind==='missile'&&pr.home){
       const tgt=pr.targetId?CS.players.get(pr.targetId):null;
       if(tgt&&!tgt.dead){
-        const dx=tgt.x-pr.x,dy=tgt.y-pr.y,dh=(104+(tgt.liftH||0)+hoverH(tgt))-pr.h;
+        const dx=tgt.x-pr.x,dy=tgt.y-pr.y,dh=(104*KAIJU_BASE_SCALE+(tgt.liftH||0)+hoverH(tgt))-pr.h;
         const d=Math.hypot(dx,dy,dh)||1;
         pr.vx+=dx/d*560*dt;pr.vy+=dy/d*560*dt;pr.vh+=dh/d*560*dt;
         const sp=Math.hypot(pr.vx,pr.vy,pr.vh),max=430;
@@ -5228,7 +5232,7 @@ function hostSim(dtReal){
       let done=pr.h<=3||pr.t>5;
       for(const q of players){
         if(q.dead)continue;
-        if(dist2(pr.x,pr.y,q.x,q.y)<56*56&&Math.abs(pr.h-(104+(q.liftH||0)+hoverH(q)))<80){
+        if(dist2(pr.x,pr.y,q.x,q.y)<Math.pow(56*KAIJU_BASE_SCALE,2)&&Math.abs(pr.h-(104*KAIJU_BASE_SCALE+(q.liftH||0)+hoverH(q)))<80*KAIJU_BASE_SCALE){
           damagePlayer(q,pr.dmg,null,pr.x-pr.vx*.1,pr.y-pr.vy*.1);
           burst(pr.x,pr.h,pr.y,18,['#ff7043','#ffd54f'],270,.7,200);
           CS.events.push({k:'boom',x:pr.x,y:pr.y,h:pr.h,big:false});
@@ -5244,7 +5248,7 @@ function hostSim(dtReal){
       let done=pr.t>5;
       for(const q of players){
         if(q.dead)continue;
-        if(dist2(pr.x,pr.y,q.x,q.y)<56*56&&Math.abs(pr.h-(104+(q.liftH||0)+hoverH(q)))<88){
+        if(dist2(pr.x,pr.y,q.x,q.y)<Math.pow(56*KAIJU_BASE_SCALE,2)&&Math.abs(pr.h-(104*KAIJU_BASE_SCALE+(q.liftH||0)+hoverH(q)))<88*KAIJU_BASE_SCALE){
           /* tank shells mostly pass under hovering Mothra */
           const tankMul=pr.kind==='shell'&&q.profile.species==='mothra'?
             (((speciesDef('mothra').config.special||{}).tankDamageMul)||.45):1;
@@ -5487,8 +5491,8 @@ function renderCity(dt,t){
       CS.guestChargeT+=dt;
       me.charge=clamp(Math.min(CS.guestChargeT/CHARGE_TIME,CS.guestChargeEn/energyMax()),0,1);
       if(Math.random()<dt*30){
-        const ang=rnd(0,Math.PI*2),rr=rnd(105,165);
-        spawnP(me.x+Math.cos(ang)*rr,rnd(50,190),me.y+Math.sin(ang)*rr,
+        const ang=rnd(0,Math.PI*2),rr=rnd(105,165)*KAIJU_BASE_SCALE;
+        spawnP(me.x+Math.cos(ang)*rr,rnd(50,190)*KAIJU_BASE_SCALE,me.y+Math.sin(ang)*rr,
           -Math.cos(ang)*230,rnd(-16,42),-Math.sin(ang)*230,rnd(.32,.55),
           [speciesDef(me.profile.species).beamColor,'#ffffff','#ffd54f'][irnd(0,2)],-40,false);
       }
@@ -5509,7 +5513,7 @@ function renderCity(dt,t){
     ensurePlayerModel(p);
     const g=p.model.group;
     const lvl=levelFromDP(p.dpLive);
-    const modelScale=speciesDef(p.profile.species).scale*sizeScaleForLevel(lvl);
+    const modelScale=kaijuModelScale(p.profile.species,lvl);
     g.scale.setScalar(modelScale);
     const hover=hoverH(p)+(p.profile.species==='mothra'&&!p.dead?
       Math.sin(t*3.1)*9:0);
@@ -5581,8 +5585,8 @@ function renderCity(dt,t){
     }else{
       g.rotation.x=(p.liftH||0)>4?Math.sin(t*9)*.22:0;g.rotation.z=0;
       if(p.profile.species==='kong'&&(p.buffT||0)>0&&Math.random()<dt*22){
-        const ang=rnd(0,Math.PI*2),rr=rnd(62,96);
-        spawnP(p.x+Math.cos(ang)*rr,rnd(16,150),p.y+Math.sin(ang)*rr,
+        const ang=rnd(0,Math.PI*2),rr=rnd(62,96)*KAIJU_BASE_SCALE;
+        spawnP(p.x+Math.cos(ang)*rr,rnd(16,150)*KAIJU_BASE_SCALE,p.y+Math.sin(ang)*rr,
           rnd(-24,24),rnd(120,230),rnd(-24,24),rnd(.4,.75),
           Math.random()<.6?'#ff2222':'#ff7043',60,true);
       }
@@ -5735,7 +5739,7 @@ function renderCity(dt,t){
   cityCamPitch+=(cityCamPitchTarget-cityCamPitch)*camEase;
   if(Math.abs(cityCamPitchTarget-cityCamPitch)<.0005)
     cityCamPitch=cityCamPitchTarget;
-  const camLen=Math.hypot(portrait?820:640,portrait?600:452)/cityCamZoom;
+  const camLen=Math.hypot(portrait?820:640,portrait?600:452)*.9/cityCamZoom; /* v1.18.3 closer for smaller kaiju */
   const dist=camLen*Math.cos(cityCamPitch);
   const height=camLen*Math.sin(cityCamPitch);
   /* fog rides with the camera distance, so zooming out does not
@@ -5753,8 +5757,8 @@ function renderCity(dt,t){
     camera.position.y+=rnd(-CS.shake,CS.shake)*.4;
     camera.position.z+=rnd(-CS.shake,CS.shake)*.55;
   }
-  const lookAhead=96/Math.sqrt(cityCamZoom);
-  camera.lookAt(me.x-WORLD.w/2+fx*lookAhead,86+(me.liftH||0)*.6,
+  const lookAhead=96*KAIJU_BASE_SCALE/Math.sqrt(cityCamZoom);
+  camera.lookAt(me.x-WORLD.w/2+fx*lookAhead,86*KAIJU_BASE_SCALE+(me.liftH||0)*.6,
     me.y-WORLD.h/2+fz*lookAhead);
   sun.position.set(me.x-WORLD.w/2+820,1250,me.y-WORLD.h/2+430);
   sun.target.position.set(me.x-WORLD.w/2,0,me.y-WORLD.h/2);
@@ -6500,7 +6504,7 @@ if('serviceWorker' in navigator&&document.querySelector('link[href^="style.css"]
 }
 /* QA hooks (maths + state, used by automated checks) */
 window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNow,
-  sizeScaleForLevel,hpMulForLevel,dmgMulForLevel,LEVEL_CAP,COLOURS,CITY_KEYS,KW,Presence,CityLink,
+  sizeScaleForLevel,kaijuModelScale,KAIJU_BASE_SCALE,hpMulForLevel,dmgMulForLevel,LEVEL_CAP,COLOURS,CITY_KEYS,KW,Presence,CityLink,
   getCS:()=>CS,enterCity,leaveCity,addDP,hostAction,hostHit,moveVector,
   cityEnterGate,cityCooldownMs,cityCooldownActive,cityCooldownText,beginCityCooldown,startCityCooldown,cityCooldownMsFor,cityCooldownUntilFor,adoptCityCooldown,recoverInterruptedCity,markInCity,cityCooldownSeconds,cityCooldownStartedAt,refreshCooldownPill,maybeStartDestroyedTimer,destroyedStartPct,travelEmoji,TRAVEL_EMOJI,destroyedInMs,tickDestroyedTimer,ejectDestroyedCity,fmtCountdown,
   spawnTank,spawnHeli,spawnJet,maxHpFor,localInput,atCityEdge,nearestEdge,

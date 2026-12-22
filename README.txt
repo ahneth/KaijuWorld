@@ -1,8 +1,10 @@
-KAIJU WORLD v1.18.2 — ENTRY-CRASH FIX + KONG REDESIGN
+KAIJU WORLD v1.18.4 — GHIDORAH YELLOW WINGS + SMALLER KAIJU
 ==================================================================
 
 SINGLE PACKAGE: everything for this release is in this ONE zip
-(game root code only — no worker change, no SQL).
+(game root code only — no worker change, no SQL). It includes
+BOTH v1.18.3 (smaller kaiju) and v1.18.4 (Ghidorah wings), so
+you can deploy this zip straight over v1.18.2 or v1.18.3.
 
 DEPLOY:
 1. GAME: upload the WHOLE ROOT code files in this zip
@@ -20,44 +22,56 @@ DEPLOY:
    No SQL to run.
 
 CHANGES
-- FIX "Join failed: o.material.map.dispose is not a function"
-  (hit Mecha Godzilla and Gamera on city entry): when a new
-  city is built, the old city scenery is cleaned up — but the
-  land plate uses an ARRAY of two materials, and an array's
-  ".map" is a built-in function, not a texture, so calling
-  .dispose() on it crashed entry. All disposal (city teardown,
-  floating text, flashes, rings, cracks) now goes through
-  guarded helpers in utils.js that handle single materials,
-  material arrays and shared textures safely.
-- KING KONG REDESIGNED: still hunched forward walking on
-  4 limbs, but his head is now held HIGH and proud above the
-  shoulders and his back is much SMALLER (the old back hump
-  towered over a low-slung head). Longer arms keep his
-  knuckles planted. Bigger chest pieces, white eyes, no
-  fangs, brows over half the eyes and the fist chest-beat
-  are kept.
-- KONG HIT REDONE: no more double-fist slam. HIT is now
-  SWINGING PUNCHES, one after the other — left fist, then
-  right fist, alternating every tap. The punching arm cocks
-  back wide and swings across the front with the elbow
-  snapping straight, the other fist guards his chin, and his
-  whole upper body twists into each blow.
-- Version 1.18.2 everywhere (?v=, sw.js, KW_VERSION, help).
-  Same 22 root files as v1.18.1.
+- GHIDORAH'S WINGS ALL YELLOW, LIGHTER THAN THE BODY: membrane
+  pale yellow (#f7e184), finger bones/shoulder/wing claw a
+  slightly deeper yellow (#f0d26e) — both still lighter than
+  the body skin (#d9b84a). Both wings, 3D model and classic
+  fallback (#ffe08a) alike; no dark/black side.
+- BLACK-WING ROOT FIX: a material helper sent glow (emissive)
+  options into the metalness slot, which the shader read as
+  NaN and rendered black. Fixed in the helper, so the wing
+  membrane and every kaiju's mouth now render their real
+  colours.
+- SMALLER KAIJU (from v1.18.3, included): every kaiju's base
+  size is 25% smaller — effective scale = species sizeScale
+  x 0.75 x level growth (+0.5%/level, Lv200 cap). Applies in
+  city (you, rivals, roamers) and the entry preview; hitboxes,
+  HIT reach, beam/projectile origins, Mothra hover, labels and
+  camera all follow the smaller body.
+- UNCHANGED: HP, damage, speed, STOMP shockwave radius and
+  building damage (normal building still exactly 2 stomps),
+  DP/levels, cities, audio, workers, SQL.
+- Version 1.18.4 everywhere (?v=, sw.js, KW_VERSION, help).
+  Same 22 root files as v1.18.2/v1.18.3.
 
 RETEST (phone):
 1. Upload game root (delete godzilla3d.js if still there);
-   title and selection show v1.18.2.
-2. Enter a city with Mecha, leave, enter again with Gamera
-   (and the others) — no "map.dispose" join error.
-3. Kong: head held high, smaller back, hunched knuckle-walk;
-   tap HIT repeatedly — punches alternate left/right swings.
-   Check ROAR chest-beat and chunk throw still look right.
+   title and selection show v1.18.4.
+2. Pick/enter as Ghidorah: both wings all light yellow,
+   lighter than the body, from front/side/back — no black.
+3. Enter a city: kaiju clearly smaller vs buildings; labels
+   readable just above the head; HIT/BEAM/STOMP still connect
+   (building still 2 stomps); fight a roamer, it closes in
+   and lands HITs. High-level kaiju still visibly bigger.
 
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.18.3 — SMALLER KAIJU (BASE SIZE -25%)
+- All six kaiju 25% smaller at base: scale = species sizeScale
+  x 0.75 x level growth (+0.5%/level, Lv200 cap), in city and
+  preview; hitboxes/reach/beam origins/labels/camera follow.
+  HP/damage/speed/STOMP radius/building damage unchanged
+  (normal building still exactly 2 stomps).
+
+v1.18.2 — ENTRY-CRASH FIX + KONG REDESIGN
+- Fixed "o.material.map.dispose is not a function" on Mecha/
+  Gamera city entry: disposal helpers handle material arrays
+  (land plate) safely everywhere.
+- Kong: head held high, much smaller back, hunched 4-limb
+  knuckle-walk; HIT = alternating swinging punches L/R.
 
 v1.18.1 — CITY-ENTRY FIX (MECHA/GAMERA/MOTHRA/KONG)
 - Entry guarded end to end: model build 3D -> classic -> empty

@@ -1,4 +1,4 @@
-/* Kaiju World v1.18.2 — kaiju3d.js: approved true-3D models
+/* Kaiju World v1.18.4 — kaiju3d.js: approved true-3D models
    for ALL SIX kaiju (Godzilla, Ghidorah, Mecha Godzilla, Gamera,
    Mothra, King Kong), implemented from the approved model sheets.
    Renamed from godzilla3d.js in v1.18.1 (it was never Godzilla-
@@ -9,7 +9,9 @@
      BEHIND the head, short low fist arms, big strong legs, slight
      forward hunch, light-yellow eyes, low angry brows.
    - Ghidorah: body leaning forward ~45 degrees, 3 heads thrust
-     forward, eyelids edge-to-edge, bat wings swept back, 2 tails.
+     forward, eyelids edge-to-edge, bat wings swept back (ALL
+     yellow, a lighter yellow than the body — membrane, finger
+     bones and shoulder alike, v1.18.4), 2 tails.
    - Mecha: silver/black armour, solid red eyes, red hex chest
      core, mech dorsal plates, missile claw fingers.
    - Gamera: OLIVE (not green), leaning a bit forward, shorter
@@ -277,6 +279,12 @@ function k3TintHex(colourHex){
 }
 const K3_MATCACHE={};
 function k3Mat(hex,rough,metal,extra){
+  /* v1.18.4 BLACK-WING FIX: several callers pass the options
+     object as the 3rd argument (no metalness), e.g. the wing
+     membrane and every mouthMat. That object used to land in
+     metalness, which the shader reads as NaN -> rendered BLACK
+     (Ghidorah's wings looked black). Treat it as extra. */
+  if(metal&&typeof metal==='object'){extra=metal;metal=0;}
   const key=hex+'|'+(rough==null?.82:rough)+'|'+(metal||0)+'|'+
     (extra?JSON.stringify(extra):'');
   if(!K3_MATCACHE[key])K3_MATCACHE[key]=new THREE.MeshStandardMaterial(
@@ -723,8 +731,14 @@ function buildGhidorah3D(colourHex){
     darkMat=k3Mat(k3MixHex('#b08a2a',tint,.18),.85),
     lightMat=k3Mat(k3MixHex('#eed27e',tint,.15),.72),
     bellyMat=k3Mat('#efdfae',.85),
-    membraneMat=k3Mat(k3MixHex('#cfa14a',tint,.15),.68,
-      {emissive:new THREE.Color('#6b4d08'),emissiveIntensity:.14}),
+    /* v1.18.4: wings ALL yellow, LIGHTER than the body skin
+       (#d9b84a) — pale-yellow membrane, slightly deeper (still
+       lighter-than-body) yellow bones; only a whisper of the
+       chosen-colour tint so they can never go dark/black */
+    membraneMat=k3Mat(k3MixHex('#f7e184',tint,.08),.62,0,
+      {emissive:new THREE.Color('#8a6a12'),emissiveIntensity:.18}),
+    wingBoneMat=k3Mat(k3MixHex('#f0d26e',tint,.1),.66,0,
+      {emissive:new THREE.Color('#7a5c0e'),emissiveIntensity:.14}),
     hornMat=k3Mat('#e8d49c',.5),teethMat=k3Mat('#fff6e0',.35),
     clawMat=k3Mat('#f0e2ba',.45),
     mouthMat=k3Mat('#6e1420',.95,
@@ -792,7 +806,7 @@ function buildGhidorah3D(colourHex){
     }});
   const tailL=mkTail(-1),tailR=mkTail(1);
   R.tail=tailL.root;R.tail2=tailR.root;R._tails=[tailL,tailR];
-  /* huge bat wings swept back */
+  /* huge bat wings swept back — all lighter yellow (v1.18.4) */
   function buildWing(sx){
     const wing=new THREE.Group();
     wing.position.set(sx*38,130,-16);inner.add(wing);
@@ -815,14 +829,14 @@ function buildGhidorah3D(colourHex){
     k3Paint(memGeo,.96,.08);
     const parts=k3Parts();
     parts.add(membraneMat,memGeo);
-    parts.add(darkMat,k3Tube(P.A,P.B,11,7.5,7));
-    parts.add(darkMat,k3Tube(P.B,P.C,7,3,6));
-    parts.add(darkMat,k3Tube(P.B,P.D,4.6,2.2,6));
-    parts.add(darkMat,k3Tube(P.B,P.E,4.2,2,6));
-    parts.add(darkMat,k3Tube(P.B,P.F,3.8,1.8,6));
-    parts.add(darkMat,k3Tube(P.A,P.G,8,6,7));
-    parts.add(skinMat,k3Blob(17,20,16,sx*4,4,-4,0,0,sx*.4,1));
-    parts.add(clawMat,k3Claw(4.6,20,P.B[0],P.B[1]+4,P.B[2]+4,.7,0,sx*-.5));
+    parts.add(wingBoneMat,k3Tube(P.A,P.B,11,7.5,7));
+    parts.add(wingBoneMat,k3Tube(P.B,P.C,7,3,6));
+    parts.add(wingBoneMat,k3Tube(P.B,P.D,4.6,2.2,6));
+    parts.add(wingBoneMat,k3Tube(P.B,P.E,4.2,2,6));
+    parts.add(wingBoneMat,k3Tube(P.B,P.F,3.8,1.8,6));
+    parts.add(wingBoneMat,k3Tube(P.A,P.G,8,6,7));
+    parts.add(wingBoneMat,k3Blob(17,20,16,sx*4,4,-4,0,0,sx*.4,1));
+    parts.add(wingBoneMat,k3Claw(4.6,20,P.B[0],P.B[1]+4,P.B[2]+4,.7,0,sx*-.5));
     parts.build(wing);
     wing.rotation.z=sx*.1;wing.rotation.y=sx*-.22;
     const ref={g:wing,sx,baseZ:sx*.1,baseY:sx*-.22};

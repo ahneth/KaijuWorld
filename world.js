@@ -336,7 +336,7 @@ function buildScene(cityKey,kaijuKey,seed,opts){
      (buildKaiju falls back 3D -> classic -> empty) */
   kaijuModel=buildKaiju(kaijuKey,opts.colour);
   try{kaijuModel.group.scale.setScalar(
-    speciesDef(kaijuKey).scale*(opts.sizeScale||1));}catch(_){}
+    speciesDef(kaijuKey).scale*KAIJU_BASE_SCALE*(opts.sizeScale||1));}catch(_){}
   if(opts.hidePreviewKaiju)kaijuModel.group.visible=false;
   worldGroup.add(kaijuModel.group);
   previewPos={x:city.spawn.x,y:city.spawn.y};
