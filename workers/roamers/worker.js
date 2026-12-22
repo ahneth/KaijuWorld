@@ -1,4 +1,4 @@
-/* kaiju-roamers-api v1.4.0 (game v1.16.2)
+/* kaiju-roamers-api v1.5.0 (game v1.16.3)
 Deployed by GitHub Actions (wrangler) - do NOT paste into
 Cloudflare dashboard. Edit this file in GitHub, commit, and
 the deploy-roamers workflow ships it. D1 binding DB is
@@ -9,7 +9,7 @@ Do NOT touch kaiju-world-api or kaiju-names-api. */
 /* ===== roamers-api/http.js ===== */
 /* Tiny shared HTTP helpers (duplicated per worker on purpose:
 each worker must paste/deploy on its own). */
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const GAME_ORIGIN = 'https://ahneth.github.io';
 function corsHeaders(request) {
 const origin = request.headers.get('Origin');
@@ -72,9 +72,11 @@ return d === 0;
 worker serves (config table, key 'world'), deep-merged over
 small built-in defaults. Only the fields roamers need are
 defaulted/sanitised here; species/cities/colours added in the
-document are picked up automatically. v1.4.0: birth/rebirth
-uses level-spread tiers over ALL player kaiju, online +
-offline, DP +/- roamers.birthDpSpreadPct (see tick.js).
+document are picked up automatically. v1.5.0: birth/rebirth
+level-spread tiers — Min from kaiju active in the last
+roamers.birthTierActiveDays (default 3), Max from ALL player
+kaiju, slots 1 weak / 3 medium / 2 medium-high / 1 high,
+DP +/- roamers.birthDpSpreadPct (see tick.js).
 v1.2.1: EVERY roamer
 tunable is in the document — "roamers" (count, caps, timers,
 travel shape, floor range/step, damage, DP spread, regen,
@@ -320,8 +322,9 @@ const DEFAULTS = {
 "roamers": {
 "aggroRange": 1600,
 "birthDpSpreadPct": 30,
+"birthTierActiveDays": 3,
 "birthTierMinPercentile": 20,
-"birthTierSpreadFractions": [0, 0, 0.2, 0.2, 0.4, 0.4, 0.6],
+"birthTierSpreadFractions": [0, 0.2, 0.2, 0.2, 0.4, 0.4, 0.6],
 "birthHpPct": 100,
 "claimFreshSec": 60,
 "count": 7,
@@ -477,7 +480,10 @@ rm.enabled = cleanBool(rm.enabled, true);
 rm.count = clampInt(rm.count, d.count, 0, 32);
 rm.maxPerCity = clampInt(rm.maxPerCity, d.maxPerCity, 0, 16);
 rm.birthDpSpreadPct = clampNum(rm.birthDpSpreadPct, d.birthDpSpreadPct, 0, 95);
-/* v1.4.0 level-spread birth tiers (see tick.js) */
+/* v1.5.0 level-spread birth tiers (see tick.js): Min counts
+only kaiju active in the last birthTierActiveDays (default 3) */
+rm.birthTierActiveDays = clampNum(rm.birthTierActiveDays,
+d.birthTierActiveDays, 0, 3650);
 rm.birthTierMinPercentile = clampNum(rm.birthTierMinPercentile,
 d.birthTierMinPercentile, 0, 100);
 rm.birthTierSpreadFractions =
@@ -485,6 +491,16 @@ rm.birthTierSpreadFractions =
 ? rm.birthTierSpreadFractions : d.birthTierSpreadFractions)
 .map(v => clampNum(v, 0, 0, 1)).slice(0, 32);
 if (!rm.birthTierSpreadFractions.length)
+rm.birthTierSpreadFractions = d.birthTierSpreadFractions.slice();
+/* v1.5.0 slot mix is 1 weak / 3 medium / 2 medium-high / 1 high.
+A D1 document still carrying the exact v1.4.0 default
+[0,0,.2,.2,.4,.4,.6] (2 weak) is that old default, not a
+tuning choice: migrate it so the new mix actually lands.
+Any other fractions in the document are honoured as tuned. */
+const legacyFractions = [0, 0, 0.2, 0.2, 0.4, 0.4, 0.6];
+if (rm.birthTierSpreadFractions.length === legacyFractions.length &&
+rm.birthTierSpreadFractions.every((v, i) =>
+Math.abs(v - legacyFractions[i]) < 1e-9))
 rm.birthTierSpreadFractions = d.birthTierSpreadFractions.slice();
 rm.fallbackDp = clampNum(rm.fallbackDp, d.fallbackDp, 0, 1000000000);
 rm.stayMinMinutes = clampNum(rm.stayMinMinutes, d.stayMinMinutes, 0.05, 1440);
@@ -622,11 +638,57 @@ await env.DB.prepare(
 const kcols = await tableColumns(env, 'kaiju');
 if (kcols.length) {
 await addColumnIfMissing(env, 'kaiju', kcols, 'name_key', 'TEXT');
+/* v1.5.0: kaiju.last_active_at drives the tier Min. The
+presence worker owns stamping it, but repair + backfill here
+too so deploy order can never crash the tick or read a
+missing column (same lesson as name_key above). */
+await addColumnIfMissing(env, 'kaiju', kcols, 'last_active_at', 'INTEGER');
+await addColumnIfMissing(env, 'kaiju', kcols, 'updated_at',
+'INTEGER NOT NULL DEFAULT 0');
+await addColumnIfMissing(env, 'kaiju', kcols, 'hp_updated_at',
+'INTEGER NOT NULL DEFAULT 0');
+await addColumnIfMissing(env, 'kaiju', kcols, 'deleted_at', 'INTEGER');
 try {
 await env.DB.prepare(
 'CREATE INDEX IF NOT EXISTS idx_kaiju_name_key ON kaiju(name_key)'
 ).run();
 } catch (e) {}
+try {
+await env.DB.prepare(
+'CREATE INDEX IF NOT EXISTS idx_kaiju_last_active ' +
+'ON kaiju(last_active_at)').run();
+} catch (e) {}
+/* presence tables only if the presence worker has never run:
+same shape it creates, so its CREATE IF NOT EXISTS and the
+backfill below are safe either way round. */
+try {
+await env.DB.prepare(`CREATE TABLE IF NOT EXISTS presence (
+kaiju_id TEXT PRIMARY KEY, device_id TEXT NOT NULL,
+city_slug TEXT, peer_id TEXT, last_seen INTEGER NOT NULL)`).run();
+await env.DB.prepare(`CREATE TABLE IF NOT EXISTS presence_sessions (
+kaiju_id TEXT PRIMARY KEY,
+device_id TEXT NOT NULL UNIQUE,
+session_id TEXT NOT NULL,
+instance_hash TEXT NOT NULL,
+status TEXT NOT NULL DEFAULT 'online',
+location TEXT NOT NULL DEFAULT 'world',
+peer_id TEXT, game_version TEXT,
+created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+lease_expires_at INTEGER NOT NULL,
+offline_at INTEGER NOT NULL,
+takeover_count INTEGER NOT NULL DEFAULT 0,
+attrs TEXT NOT NULL DEFAULT '{}')`).run();
+/* one-time backfill, NULL rows only: newest timestamp the
+kaiju already has (progress/HP write or presence sighting) */
+await env.DB.prepare(
+`UPDATE kaiju SET last_active_at = MAX(
+COALESCE(updated_at, 0), COALESCE(hp_updated_at, 0),
+COALESCE((SELECT MAX(last_seen) FROM presence_sessions
+WHERE presence_sessions.kaiju_id = kaiju.id), 0),
+COALESCE((SELECT MAX(last_seen) FROM presence
+WHERE presence.kaiju_id = kaiju.id), 0))
+WHERE last_active_at IS NULL`).run();
+} catch (e) { /* tier query still has its MAX(...) fallbacks */ }
 }
 })().catch(e => { ensured = null; throw e; });
 return ensured;
@@ -686,10 +748,13 @@ entry/claim, persisted in roamers.attrs for that visit,
 roamer leaves at its rolled floor), HP regen — timestamp
 maths, no cron, almost
 no processing cost. Birth/rebirth follows level-spread tiers
-over ALL player kaiju (online + offline, v1.4.0): Min is the
-20th-percentile level, Max the highest level, slots ladder
-Min / +20% / +40% / +60% of the level spread, DP then rolls
-+/- spread. Nobody needs to be online for a birth. */
+(v1.5.0): Min is the 20th-percentile level of kaiju ACTIVE in
+the last birthTierActiveDays (default 3) — quitters who never
+come back stop dragging the weak tier down, and returning or
+new players pull it back automatically — Max is the highest
+level of ALL player kaiju, slots ladder Min / +20% / +40% /
++60% of the level spread (1 weak, 3 medium, 2 medium-high,
+1 high), DP then rolls +/- spread. */
 /* claim lease freshness: config roamers.claimFreshSec (60) */
 const claimFreshMs = cfg =>
 ((cfg.roamers && cfg.roamers.claimFreshSec) || 60) * 1000;
@@ -764,18 +829,31 @@ async function loadRoamerRows(env) {
 return (await env.DB.prepare('SELECT * FROM roamers ORDER BY slot ASC')
 .all()).results || [];
 }
-/* LEVEL-SPREAD BIRTH TIERS over ALL player kaiju, online +
-offline (v1.4.0, replacing the v1.3.0 median), or null when
-the world has no player kaiju at all. Players only: this
-reads the kaiju table, never the roamers table, so roamers
-cannot drag their own birth tiers around, and deleted kaiju
-(deleted_at set) never count. Min level = the
-roamers.birthTierMinPercentile (default 20th) percentile
-level of every living player kaiju, so quick ditchers below
-it do not drag roamers down; Max level = the highest player
-level. Each slot sits at Min + fraction x (Max-Min) LEVELS
+/* LEVEL-SPREAD BIRTH TIERS (v1.5.0), or null when the world
+has no player kaiju at all. Players only: this reads the
+kaiju table, never the roamers table, so roamers cannot drag
+their own birth tiers around, and deleted kaiju (deleted_at
+set) never count.
+Min level = the roamers.birthTierMinPercentile (default 20th)
+percentile level of kaiju ACTIVE in the last
+roamers.birthTierActiveDays (default 3 days). "Active" is the
+newest activity stamp the kaiju has: last_active_at (presence
+login/heartbeat, backfilled), updated_at / hp_updated_at
+(progress + HP writes) or a presence session / legacy
+presence last_seen — so the window is right even before the
+presence worker's next stamp lands. Inactive quitters age
+out after 3 days; a returning or brand-new player is active
+at once and the tiers re-aim on the next birth/rebirth.
+Max level = the highest level of ALL player kaiju, active or
+not: the top of the ladder stays anchored to the world
+champion even while they are away.
+If NOBODY was active in the window (world dormant longer
+than that), Min falls back to the same percentile over all
+kaiju rather than freezing births; the first player back
+re-aims it immediately.
+Each slot sits at Min + fraction x (Max-Min) LEVELS
 (fractions: roamers.birthTierSpreadFractions, default
-[0,0,.2,.2,.4,.4,.6] = 2 weak, 2 medium, 2 medium-high,
+[0,.2,.2,.2,.4,.4,.6] = 1 weak, 3 medium, 2 medium-high,
 1 high; slots past the list cycle it). Levels, not raw DP:
 DP is quadratic, so a DP spread would leave no roamers where
 most players actually are. The target level converts back
@@ -803,30 +881,58 @@ while (level > 1 && dpThresholdForLevel(level, cfg) > value)
 level--;
 return level;
 }
-async function allPlayerBirthTierLevels(env, cfg) {
-const cnt = await env.DB.prepare(
+const KAIJU_ACTIVE_EXPR = `MAX(COALESCE(last_active_at, 0),
+COALESCE(updated_at, 0), COALESCE(hp_updated_at, 0),
+COALESCE((SELECT MAX(last_seen) FROM presence_sessions
+WHERE presence_sessions.kaiju_id = kaiju.id), 0),
+COALESCE((SELECT MAX(last_seen) FROM presence
+WHERE presence.kaiju_id = kaiju.id), 0))`;
+async function activePlayerBirthTierLevels(env, cfg, now) {
+const allCnt = await env.DB.prepare(
 'SELECT COUNT(*) AS n FROM kaiju WHERE deleted_at IS NULL')
 .first();
-const n = cnt ? Number(cnt.n) || 0 : 0;
-if (!n) return null;
+const nAll = allCnt ? Number(allCnt.n) || 0 : 0;
+if (!nAll) return null;
+const days = cfg.roamers.birthTierActiveDays == null
+? 3 : cfg.roamers.birthTierActiveDays;
+const cutoff = now - days * 86400000;
+const activeWhere = 'deleted_at IS NULL AND ' +
+KAIJU_ACTIVE_EXPR + ' >= ?';
+const actCnt = await env.DB.prepare(
+'SELECT COUNT(*) AS n FROM kaiju WHERE ' + activeWhere)
+.bind(cutoff).first();
+const nActive = actCnt ? Number(actCnt.n) || 0 : 0;
+const useActive = nActive > 0;
+const n = useActive ? nActive : nAll;
 const pct = cfg.roamers.birthTierMinPercentile == null
 ? 20 : cfg.roamers.birthTierMinPercentile;
 const rank = (n - 1) * Math.max(0, Math.min(100, pct)) / 100;
 const lo = Math.floor(rank), hi = Math.ceil(rank);
-const offsets = [...new Set([lo, hi, n - 1])];
-const levelByOffset = new Map();
-await Promise.all(offsets.map(async offset => {
-const row = await env.DB.prepare(
+const levelAtOffset = async offset => {
+const q = useActive
+? env.DB.prepare(
+`SELECT COALESCE(dp, 0) AS dp FROM kaiju
+WHERE ${activeWhere}
+ORDER BY COALESCE(dp, 0) ASC LIMIT 1 OFFSET ?`)
+.bind(cutoff, offset)
+: env.DB.prepare(
 `SELECT COALESCE(dp, 0) AS dp FROM kaiju
 WHERE deleted_at IS NULL
 ORDER BY COALESCE(dp, 0) ASC LIMIT 1 OFFSET ?`)
-.bind(offset).first();
-levelByOffset.set(offset,
-levelFromDpValue(row ? row.dp : 0, cfg));
-}));
-const minLevel = levelByOffset.get(lo) +
-(levelByOffset.get(hi) - levelByOffset.get(lo)) * (rank - lo);
-return { minLevel, maxLevel: levelByOffset.get(n - 1), count: n };
+.bind(offset);
+const row = await q.first();
+return levelFromDpValue(row ? row.dp : 0, cfg);
+};
+const [loLevel, hiLevel, topRow] = await Promise.all([
+levelAtOffset(lo), levelAtOffset(hi),
+env.DB.prepare(
+`SELECT COALESCE(dp, 0) AS dp FROM kaiju
+WHERE deleted_at IS NULL
+ORDER BY COALESCE(dp, 0) DESC LIMIT 1`).first()]);
+const minLevel = loLevel + (hiLevel - loLevel) * (rank - lo);
+return { minLevel,
+maxLevel: levelFromDpValue(topRow ? topRow.dp : 0, cfg),
+count: nAll, activeCount: nActive };
 }
 /* Birth/rebirth DP for one slot's tier. Null tier levels (no
 player kaiju exist yet) = no birth this tick; the slot waits
@@ -836,7 +942,7 @@ if (!tierLevels) return null;
 const fractions = (cfg.roamers.birthTierSpreadFractions &&
 cfg.roamers.birthTierSpreadFractions.length)
 ? cfg.roamers.birthTierSpreadFractions
-: [0, 0, 0.2, 0.2, 0.4, 0.4, 0.6];
+: [0, 0.2, 0.2, 0.2, 0.4, 0.4, 0.6];
 const fraction = Math.max(0, Math.min(1,
 fractions[Math.abs(Math.trunc(slot || 0)) % fractions.length]));
 const targetLevel = Math.max(1, Math.min(cfg.progression.levelCap,
@@ -1001,7 +1107,8 @@ Only a birth/rebirth rolls DP, in its own slot's level tier
 (+/-spread% around the tier DP). Existing living roamers
 keep their DP exactly as it is - never rescaled, however
 the tiers move. No player kaiju at all = wait. */
-const birthTierLevels = await allPlayerBirthTierLevels(env, cfg);
+const birthTierLevels =
+await activePlayerBirthTierLevels(env, cfg, now);
 const bySlot = new Map(rows.map(r => [r.slot, r]));
 /* name_key is self-migrated in db.js; fall back to name-only so
 this can never crash the tick again (v1.0.1) */
@@ -1315,7 +1422,7 @@ configVersion: cfgState.version });
 }
 
 /* ===== roamers-api/index.js ===== */
-/* kaiju-roamers-api v1.4.0 (game v1.16.2) — CPU roamers ONLY.
+/* kaiju-roamers-api v1.5.0 (game v1.16.3) — CPU roamers ONLY.
 Separate worker beside kaiju-world-api (untouched v1.2.0),
 sharing the same D1 database bound as DB.
 GET  /api/health
@@ -1333,7 +1440,8 @@ return new Response(null, { status: 204, headers: corsHeaders(request) });
 if (!env.DB) return fail(request, 500, 'D1 binding DB is missing');
 if (path === '/api/health' || path === '/')
 return ok(request, { service: 'kaiju-roamers-api', version: VERSION,
-features: ['roamers', 'level-spread-birth-tiers'] });
+features: ['roamers', 'level-spread-birth-tiers',
+'active-player-tier-min'] });
 await ensureSchema(env);
 const cfgState = await loadConfig(env);
 if (path === '/api/roamers') {
