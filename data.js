@@ -45,7 +45,7 @@ const KAIJU={
       ['✨','SCALE CLOUD','Tap BEAM: quick scale puff. HOLD to charge — fast, flat poison cloud (like Kong chunk) that keeps hurting and SLOWS kaiju inside!'],
       ['📣','CHIRP','Silk chirp: stuns the army and slows rival kaiju.'],
       ['⭐','TRAIT','Hovers above the ground — tank shells hurt much less, but jets can still hit her. Weak to HIT!']],
-    color:'#ce93d8',hp:680,speed:285,beamDmg:95,beamColor:'#ce93d8',beamCore:'#f3e5f5',beamScale:1.1,stompR:170,stompDmg:232,scale:1.02,
+    color:'#ce93d8',hp:680,speed:285,beamDmg:95,beamColor:'#aee63f',beamCore:'#f4ffd6',beamScale:1.1,stompR:170,stompDmg:232,scale:1.02,
     specialName:'CHIRP',specialIcon:'📣',specialCd:7},
   kong:{name:'KING KONG',emoji:'🦍',desc:'Giant ape grappler who knuckle-walks hunched over! Much, much faster now — but much lower HP. Double fist slam, hurls fast building chunks, chest-beat glow makes him stronger AND faster!',stat:'HP 8200 · SPEED 255',
     tag:'Very fast ape grappler — biggest fists, glass jaw!',trait:'Very fast · 💔 HP 8,200',

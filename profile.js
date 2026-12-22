@@ -5,7 +5,7 @@
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.16.3';
+const KW_VERSION='1.18.0';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {
@@ -979,8 +979,8 @@ const DEFAULT_WORLD_CONFIG={
     {
       "accentColor": "#ce93d8",
       "baseHp": 6800,
-      "beamColor": "#ce93d8",
-      "beamCoreColor": "#f3e5f5",
+      "beamColor": "#aee63f",
+      "beamCoreColor": "#f4ffd6",
       "beamDamage": 95,
       "beamScale": 1.1,
       "cooldowns": {
@@ -1516,6 +1516,10 @@ function applyWorldConfig(raw,meta){
     const def=KAIJU[s.id]||genericSpeciesDef(s);
     def.name=s.name;def.emoji=s.icon;def.color=s.accentColor;
     def.beamColor=s.beamColor;def.beamCore=s.beamCoreColor;
+    /* v1.18.0: Mothra's beam is yellowish-green (approved) —
+       forced here so the permanent-world config cannot revert
+       it; no worker/SQL change needed. Her eyes stay blue. */
+    if(s.id==='mothra'){def.beamColor='#aee63f';def.beamCore='#f4ffd6';}
     def.hp=s.baseHp/10;def.speed=s.speed;def.scale=s.sizeScale;
     def.stompDmg=s.stompDamage;def.stompR=s.stompRadius;
     def.hitDmg=s.hitDamage;def.beamDmg=s.beamDamage;def.beamScale=s.beamScale;

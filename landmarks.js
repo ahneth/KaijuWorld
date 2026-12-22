@@ -1815,10 +1815,12 @@ function buildBuildingMesh(b){
        special targets from far away (hidden with the model on collapse) */
     const ring=new THREE.Mesh(new THREE.TorusGeometry(98,4.5,8,44),
       new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.75,depthWrite:false}));
-    ring.rotation.x=Math.PI/2;ring.position.y=7;ring.renderOrder=3;g.add(ring);
+    ring.rotation.x=Math.PI/2;ring.position.y=7;ring.renderOrder=4;g.add(ring);
     const glowDisc=new THREE.Mesh(new THREE.CircleGeometry(98,36),
       new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:.10,depthWrite:false}));
-    glowDisc.rotation.x=-Math.PI/2;glowDisc.position.y=5;glowDisc.renderOrder=2;g.add(glowDisc);
+    /* v1.16.4: renderOrder above the wave sheet (2) so a coastal
+       landmark glow never flickers under the sea tint */
+    glowDisc.rotation.x=-Math.PI/2;glowDisc.position.y=5;glowDisc.renderOrder=3;g.add(glowDisc);
     sceneAnims.push(t=>{
       const u=.62+Math.sin(t*2.8+(b.seed||0))*.22;
       ring.material.opacity=u;glowDisc.material.opacity=.07+Math.sin(t*2.8+(b.seed||0))*.035;

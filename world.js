@@ -14,7 +14,7 @@ function buildBoat(x,y,s,hull,sail){
       mat('#c62828',.7,0,{side:THREE.DoubleSide}),2,34,0);
     sailM.rotation.y=Math.PI/2;
   }
-  const baseY=2,ph=rnd(0,9);
+  const baseY=.9,ph=rnd(0,9); /* v1.16.4: wave sheet lowered to y=0.1, boats ride it */
   sceneAnims.push(t=>{g.position.y=baseY+Math.sin(t*1.5+ph)*2.6;g.rotation.z=Math.sin(t*1.1+ph)*.035;});
   return g;
 }
@@ -37,34 +37,67 @@ function buildScene(cityKey,kaijuKey,seed,opts){
   if(seed!=null)seededRng=mulberry32(seed);
   const data=buildWorldData(cityKey);
   data.buildings.forEach((b,i)=>b.id=i); /* stable building ids for multiplayer sync */
-  // ocean + diorama base
+  /* Ocean + diorama base + landscape plates.
+     v1.16.4 sea/land flicker fix: the plates used to sit almost on
+     top of each other (base top y=0.5, painted map y=0.6, wave
+     sheet y=1.2, land y=2.4), so at city camera distances the
+     depth buffer could not tell them apart and the sea/land
+     flashed through each other while moving. The stack is now
+     spread over real height gaps, each plate also gets a
+     polygonOffset nudge and a fixed renderOrder, and the land is
+     extruded down through the waterline so the shoreline is a
+     solid wall the wave sheet meets, not a floating paper edge:
+       land top        y =  2.4 (+0.3 per overlapping island shape)
+       wave sheet      y =  0.1   (transparent, depthWrite off)
+       painted map     y = -3.4   (sea floor / under-land painting)
+       upper base top  y = -8.6
+       lower base top  y = -15.4
+       ocean disc      y = -58
+     Land top stays 2.4: buildings, trees and kaiju feet already
+     sit on that height, so nothing gameplay-visible moves. */
   const ocean=add(worldGroup,new THREE.CircleGeometry(9800,40),
     mat(shadeHex(city.water,.82),.32,.05),0,-58,0,-Math.PI/2,0,0);
-  ocean.castShadow=false;
-  box(worldGroup,'#7a6248',0,-34,0,WORLD.w+110,64,WORLD.h+110,0,0,0,.95);
-  box(worldGroup,shadeHex(city.ground,.92),0,-4,0,WORLD.w+46,9,WORLD.h+46,0,0,0,.9);
+  ocean.castShadow=false;ocean.receiveShadow=false;
+  const baseLo=box(worldGroup,'#7a6248',0,-47.4,0,WORLD.w+110,64,WORLD.h+110,0,0,0,.95);
+  baseLo.castShadow=false;
+  const baseHi=box(worldGroup,shadeHex(city.ground,.92),0,-13.1,0,WORLD.w+46,9,WORLD.h+46,0,0,0,.9);
+  baseHi.castShadow=false;
   const gtex=groundTexture(cityKey);
   const ground=add(worldGroup,new THREE.PlaneGeometry(WORLD.w,WORLD.h),
-    new THREE.MeshStandardMaterial({map:gtex,roughness:.92}),0,.6,0,-Math.PI/2,0,0);
-  ground.castShadow=false;
-  /* raised land shapes in the true coastline outline, same map texture */
-  const landMat=new THREE.MeshStandardMaterial({map:gtex,roughness:.92});
-  for(const poly of city.land){
+    new THREE.MeshStandardMaterial({map:gtex,roughness:.92,
+      polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2}),
+    0,-3.4,0,-Math.PI/2,0,0);
+  ground.castShadow=false;ground.renderOrder=0;
+  /* raised land shapes in the true coastline outline, same map
+     texture, extruded down to y=-4.6 (below the painted map) so
+     the coast is a solid shore wall crossing the wave sheet.
+     ExtrudeGeometry groups: 0 = top/bottom caps, 1 = side walls.
+     Shapes are staggered +0.3 each: a few cities (Sydney, Dubai)
+     overlap island shapes on the mainland, and coplanar tops
+     there would z-fight even with the wider stack. */
+  const landMat=new THREE.MeshStandardMaterial({map:gtex,roughness:.92,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+  const shoreMat=new THREE.MeshStandardMaterial({
+    color:new THREE.Color(city.ground).lerp(new THREE.Color('#e8d3a2'),.55),
+    roughness:.95,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  city.land.forEach((poly,polyIdx)=>{
     const shape=new THREE.Shape();
     poly.forEach((q,i)=>{
       const sx=q[0]-WORLD.w/2,sy=WORLD.h/2-q[1];
       if(i)shape.lineTo(sx,sy);else shape.moveTo(sx,sy);
     });
     shape.closePath();
-    const geo=new THREE.ShapeGeometry(shape);
+    const geo=new THREE.ExtrudeGeometry(shape,
+      {depth:7+polyIdx*.3,bevelEnabled:false});
     const pos=geo.attributes.position,uv=geo.attributes.uv;
     for(let i=0;i<pos.count;i++)
       uv.setXY(i,(pos.getX(i)+WORLD.w/2)/WORLD.w,(pos.getY(i)+WORLD.h/2)/WORLD.h);
-    const landMesh=new THREE.Mesh(geo,landMat);
-    landMesh.rotation.x=-Math.PI/2;landMesh.position.y=2.4;
-    landMesh.receiveShadow=true;
+    const landMesh=new THREE.Mesh(geo,[landMat,shoreMat]);
+    landMesh.rotation.x=-Math.PI/2;landMesh.position.y=-4.6;
+    landMesh.castShadow=false;landMesh.receiveShadow=true;
+    landMesh.renderOrder=1;
     worldGroup.add(landMesh);
-  }
+  });
   // animated water
   const waveC=document.createElement('canvas');waveC.width=waveC.height=128;
   const wg=waveC.getContext('2d');wg.clearRect(0,0,128,128);
@@ -74,11 +107,18 @@ function buildScene(cityKey,kaijuKey,seed,opts){
   const waveTex=new THREE.CanvasTexture(waveC);
   waveTex.wrapS=waveTex.wrapT=THREE.RepeatWrapping;
   waveTex.repeat.set(48,33);
+  waveTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  /* wave sheet floats on the sea at y=0.1: 3.5 above the painted
+     map, 2.3 below the land top, meeting the extruded shore wall
+     at the waterline. Transparent + depthWrite off + renderOrder
+     after the opaque plates, so it can never flash over land:
+     the land's depth already sits in the buffer when it draws. */
   const wp=add(worldGroup,new THREE.PlaneGeometry(WORLD.w,WORLD.h),
     new THREE.MeshBasicMaterial({color:new THREE.Color(city.water),transparent:true,opacity:.42,
-      map:waveTex,depthWrite:false}),
-    0,1.2,0,-Math.PI/2,0,0);
-  wp.castShadow=false;wp.receiveShadow=false;
+      map:waveTex,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),
+    0,.1,0,-Math.PI/2,0,0);
+  wp.castShadow=false;wp.receiveShadow=false;wp.renderOrder=2;
   sceneAnims.push((t,dt)=>{waveTex.offset.x+=dt*.012;waveTex.offset.y+=dt*.005;});
   /* real bridges where the real crossings are */
   for(const br of city.bridges){
@@ -130,13 +170,13 @@ function buildScene(cityKey,kaijuKey,seed,opts){
   const BW=EDGE_BAND,HW=WORLD.w/2,HH=WORLD.h/2;
   const band=(x,z,w,d)=>{
     const m=add(worldGroup,new THREE.PlaneGeometry(w,d),bandMat,x,4.5,z,-Math.PI/2,0,0);
-    m.castShadow=false;m.receiveShadow=false;m.renderOrder=2;
+    m.castShadow=false;m.receiveShadow=false;m.renderOrder=4; /* above wave sheet (2) and wake rings (3) */
   };
   band(0,-HH+BW/2,WORLD.w,BW);band(0,HH-BW/2,WORLD.w,BW);
   band(-HW+BW/2,0,BW,WORLD.h-2*BW);band(HW-BW/2,0,BW,WORLD.h-2*BW);
   const edgeRim=(x,z,w,d)=>{
     const m=box(worldGroup,'#69f0ae',x,16,z,w,32,d);
-    m.material=edgeMat;m.castShadow=false;m.receiveShadow=false;
+    m.material=edgeMat;m.castShadow=false;m.receiveShadow=false;m.renderOrder=4;
   };
   edgeRim(0,-HH+8,WORLD.w,16);edgeRim(0,HH-8,WORLD.w,16);
   edgeRim(-HW+8,0,16,WORLD.h);edgeRim(HW-8,0,16,WORLD.h);
@@ -498,7 +538,10 @@ function initGlobeScene(){
   if(globeScene)return;
   globeScene=new THREE.Scene();
   globeScene.background=new THREE.Color(0x0b0630);
-  globeCamera=new THREE.PerspectiveCamera(42,1,2,6000);
+  /* v1.16.4: tighter depth range (was 2..6000) so the cloud shell
+     1.4 units over the globe surface cannot z-fight it either;
+     nearest surface at max zoom is ~16 away, stars sit at 1500 */
+  globeCamera=new THREE.PerspectiveCamera(42,1,4,3200);
   globeScene.add(new THREE.HemisphereLight(0xcfe6ff,0x223355,1.15));
   const key=new THREE.DirectionalLight(0xfff2d8,2.3);
   key.position.set(320,190,460);globeScene.add(key);

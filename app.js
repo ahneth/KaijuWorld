@@ -1,5 +1,9 @@
-/* Kaiju World v1.16.3 — app.js: title poster, globe, city game
-   (v1.16.3 roamer birth = level-spread tiers, Min from kaiju
+/* Kaiju World v1.17.0 — app.js: title poster, globe, city game
+   (v1.17.0 PROTOTYPE sculpted 3D Godzilla mesh + city HUD
+   3D/OLD toggle + FPS/triangle readout, Godzilla only;
+   v1.16.4 sea/land z-fighting flicker fix: spread landscape
+   plates, extruded shoreline, tighter camera depth range;
+   v1.16.3 roamer birth = level-spread tiers, Min from kaiju
    active in the last 3 days, Max from ALL player kaiju,
    1 weak / 3 medium / 2 medium-high / 1 high; existing
    roamers unchanged;
@@ -2997,7 +3001,22 @@ function makePlayerEntity(profile,x,y){
 function ensurePlayerModel(p){
   if(p.model)return;
   const col=colourById(p.profile.colour);
-  p.model=buildKaiju(p.profile.species,col.hex);
+  /* fail-safe: a model build must NEVER block city entry.
+     The 3D models already fall back inside buildKaiju; this is
+     the outer net — retry classic, and if even that throws,
+     use an empty group so entry completes. */
+  try{p.model=buildKaiju(p.profile.species,col.hex);}
+  catch(e){
+    try{disableKaiju3D(p.profile.species);}catch(_){}
+    if(typeof console!=='undefined'&&console.warn)
+      console.warn('Kaiju model build failed, retrying classic',e);
+    try{p.model=buildKaiju(p.profile.species,col.hex);}
+    catch(e2){
+      const group=new THREE.Group(),body=new THREE.Group();
+      group.add(body);
+      p.model={group,body,kind:p.profile.species,heads:[],wings:[]};
+    }
+  }
   const lvl=levelFromDP(p.dpLive);
   p.model.group.scale.setScalar(speciesDef(p.profile.species).scale*sizeScaleForLevel(lvl));
   p.ring=new THREE.Mesh(new THREE.TorusGeometry(86,7,10,40),
@@ -4320,7 +4339,7 @@ function releaseCharge(p,id){
     const scaleSpeed=(beamCfg.scaleSpeedBase??beamCfg.chunkSpeedBase)+
       (beamCfg.scaleSpeedCharge??beamCfg.chunkSpeedCharge)*pow;
     CS.projs.push({kind:'scalepuff',friendly:true,owner:id,
-      x:p.x+fx*62,y:p.y+fy*62,h:170+hoverH(p)*.35,
+      x:p.x+fx*62,y:p.y+fy*62,h:150+hoverH(p)*.35,
       vx:fx*scaleSpeed,vy:fy*scaleSpeed,
       vh:(beamCfg.scaleLiftBase??beamCfg.chunkLiftBase)+
         (beamCfg.scaleLiftCharge??beamCfg.chunkLiftCharge)*pow,
@@ -4338,7 +4357,7 @@ function releaseCharge(p,id){
     const chunkSpeed=WORLD_CONFIG.combat.beam.chunkSpeedBase+
       WORLD_CONFIG.combat.beam.chunkSpeedCharge*pow;
     CS.projs.push({kind:'chunk',friendly:true,owner:id,
-      x:p.x+fx*66,y:p.y+fy*66,h:190,
+      x:p.x+fx*66,y:p.y+fy*66,h:175,
       vx:fx*chunkSpeed,vy:fy*chunkSpeed,
       vh:WORLD_CONFIG.combat.beam.chunkLiftBase+
         WORLD_CONFIG.combat.beam.chunkLiftCharge*pow,
@@ -4349,7 +4368,7 @@ function releaseCharge(p,id){
   if(p.profile.species==='gamera'){
     p.roarT=Math.max(p.roarT,.35);
     CS.projs.push({kind:'fireball',friendly:true,owner:id,
-      x:p.x+fx*62,y:p.y+fy*62,h:150,
+      x:p.x+fx*62,y:p.y+fy*62,h:162,
       vx:fx*(WORLD_CONFIG.combat.beam.fireballSpeedBase+WORLD_CONFIG.combat.beam.fireballSpeedCharge*pow),
       vy:fy*(WORLD_CONFIG.combat.beam.fireballSpeedBase+WORLD_CONFIG.combat.beam.fireballSpeedCharge*pow),
       vh:WORLD_CONFIG.combat.beam.fireballLiftBase+WORLD_CONFIG.combat.beam.fireballLiftCharge*pow,
@@ -4396,18 +4415,21 @@ function tickBeam(p,id,dt){
   const ex=p.x+fx*endD,ey=p.y+fy*endD,px=-fy,py=fx;
   const beams=[];
   if(p.profile.species==='ghidorah'){
-    for(const off of[-52,0,52])beams.push({kind:'ghidorah',main:off===0,pow,
-      x1:p.x+fx*56+px*off,h1:off===0?228:196,z1:p.y+fy*56+py*off,
+    for(const off of[-48,0,48])beams.push({kind:'ghidorah',main:off===0,pow,
+      x1:p.x+fx*105+px*off,h1:off===0?190:168,z1:p.y+fy*105+py*off,
       x2:ex+px*off*.5,h2:76,z2:ey+py*off*.5,until:CS.time+.12});
   }else if(p.profile.species==='mecha'){
-    beams.push({kind:'mecha',main:true,pow,x1:p.x+fx*52,h1:104*cfg.scale,z1:p.y+fy*52,
+    beams.push({kind:'mecha',main:true,pow,x1:p.x+fx*58,h1:112*cfg.scale,z1:p.y+fy*52,
       x2:ex,h2:76,z2:ey,until:CS.time+.12});
     for(const sx of[-1,1])beams.push({kind:'mecha',main:false,pow,
-      x1:p.x+px*20*sx+fx*44,h1:184*cfg.scale,z1:p.y+py*20*sx+fy*44,
+      x1:p.x+px*20*sx+fx*44,h1:168*cfg.scale,z1:p.y+py*20*sx+fy*44,
       x2:ex+px*36*sx,h2:96,z2:ey+py*36*sx,until:CS.time+.12});
   }else{
+    const mouthH=p.profile.species==='mothra'?150+hoverH(p)*.35
+      :p.profile.species==='gamera'?162
+      :p.profile.species==='kong'?175:150;
     beams.push({kind:p.profile.species,main:true,pow,
-      x1:p.x+fx*56,h1:150,z1:p.y+fy*56,x2:ex,h2:80,z2:ey,until:CS.time+.12});
+      x1:p.x+fx*56,h1:mouthH,z1:p.y+fy*56,x2:ex,h2:80,z2:ey,until:CS.time+.12});
   }
   p.beams=beams;
   burst(ex,84,ey,Math.round((6+pow*13)*(cfg.beamScale||1)),
@@ -5062,7 +5084,7 @@ function hostSim(dtReal){
       if(pr.kind==='fireball')fireP(pr.x,pr.h,pr.y,3);
       else if(pr.kind==='scalepuff')
         spawnP(pr.x,pr.h,pr.y,rnd(-24,24),rnd(-8,20),rnd(-24,24),.7,
-          ['#ce93d8','#f8bbd0','#b39ddb'][irnd(0,2)],-12,true);
+          ['#b8e62e','#e6f7a8','#8bc34a'][irnd(0,2)],-12,true);
       else if(Math.random()<.6)dust(pr.x,pr.y,1,false,pr.h*.06);
       let boom=pr.h<=18||pr.t>2.6;
       if(!boom)for(const b of buildingsNear(pr.x,pr.y,140))
@@ -5082,12 +5104,12 @@ function hostSim(dtReal){
           CS.patches.push({x:pr.x,y:pr.y,r:R,t:0,
             dur:3.2+2.6*pr.pow,dps:26+52*pr.pow,owner:pr.owner,
             slowPct:((sp.slowPct||38)/100)});
-          spawnRing(pr.x,26,pr.y,R,'#ce93d8',false);
-          floater(pr.x,300,pr.y,'✨ SCALE CLOUD!','#ce93d8',26);
+          spawnRing(pr.x,26,pr.y,R,'#b8e62e',false);
+          floater(pr.x,300,pr.y,'✨ SCALE CLOUD!','#b8e62e',26);
           for(let j=0;j<36;j++)
             spawnP(pr.x+rnd(-R,R)*.8,rnd(24,130),pr.y+rnd(-R,R)*.8,
               rnd(-30,30),rnd(6,34),rnd(-30,30),rnd(.8,1.5),
-              ['#ce93d8','#f8bbd0','#b39ddb'][irnd(0,2)],-8,true);
+              ['#b8e62e','#e6f7a8','#8bc34a'][irnd(0,2)],-8,true);
         }
         dust(pr.x,pr.y,14,true,12);
         try{SFX.boom(pr.pow>.55,{x:pr.x,y:pr.y});}catch(e){}
@@ -5222,7 +5244,7 @@ function hostSim(dtReal){
     if(Math.random()<dt*22)
       spawnP(pa.x+rnd(-pa.r,pa.r)*.85,rnd(20,120),pa.y+rnd(-pa.r,pa.r)*.85,
         rnd(-18,18),rnd(10,36),rnd(-18,18),rnd(.7,1.3),
-        ['#ce93d8','#f8bbd0','#b39ddb'][irnd(0,2)],-8,true);
+        ['#b8e62e','#e6f7a8','#8bc34a'][irnd(0,2)],-8,true);
   }
   /* collect beams for render + snapshot */
   CS.beams=[];
@@ -5431,8 +5453,8 @@ function renderCity(dt,t){
      host AND guest, so no wire change: both phones sink and
      wake every kaiju identically. Mothra never submerges —
      she flies above the water, wing ripples only. */
-  const BODY_H={godzilla:205,ghidorah:218,mecha:205,gamera:178,
-    mothra:190,kong:196};
+  const BODY_H={godzilla:205,ghidorah:200,mecha:215,gamera:185,
+    mothra:190,kong:180}; /* v1.18.0 approved-model silhouettes */
   const waterCity=sessionCity();
   for(const p of CS.players.values()){
     ensurePlayerModel(p);
@@ -5523,6 +5545,15 @@ function renderCity(dt,t){
         tuck:p.spinT>0?clamp(p.spinT/.35,0,1)*clamp(((cfgN('species.'+p.profile.species+'.special.durationSec',3,.1,30))-p.spinT)/.35,0,1):0,
         spinAngle:t*11,dizzy:(p.stunT||0)>.4});
     }
+    /* fail-safe: a 3D model broke mid-city — rebuild this kaiju
+       with its classic model (that species is already disabled
+       for the session) instead of freezing entry/play. */
+    if(p.model&&p.model.protoBroken){
+      removePlayerModel(p);ensurePlayerModel(p);
+      showToast('🦖 3D '+speciesDef(p.profile.species).name+
+        ' hit a snag — classic model used',3200);
+      continue;
+    }
     if(p.hpBar){
       const fg=p.hpBar.userData.fg;
       fg.scale.x=p.hpBar.userData.fillW*clamp(p.hp/p.maxhp,0,1);
@@ -5580,14 +5611,14 @@ function renderCity(dt,t){
       holder.mesh.rotation.y=Math.atan2(pr.vx,pr.vy);
     if(pr.kind==='fireball')fireP(pr.x,pr.h,pr.y,2);
     else if(pr.kind==='scalepuff'&&Math.random()<.8)
-      spawnP(pr.x,pr.h,pr.y,rnd(-20,20),rnd(-6,18),rnd(-20,20),.6,'#ce93d8',-10,true);
+      spawnP(pr.x,pr.h,pr.y,rnd(-20,20),rnd(-6,18),rnd(-20,20),.6,'#b8e62e',-10,true);
   });
   /* Mothra scale patches: translucent purple discs (host + guest) */
   while(patchMeshes.length<(CS.patches||[]).length){
     const disc=new THREE.Mesh(new THREE.CircleGeometry(1,36),
       new THREE.MeshBasicMaterial({color:0xba68c8,transparent:true,opacity:.34,
         depthWrite:false,side:THREE.DoubleSide}));
-    disc.rotation.x=-Math.PI/2;disc.position.y=7;disc.renderOrder=4;
+    disc.rotation.x=-Math.PI/2;disc.position.y=7;disc.renderOrder=6; /* v1.16.4: above wave (2) + exit band (4) */
     scene.add(disc);patchMeshes.push(disc);
   }
   patchMeshes.forEach((disc,i)=>{
@@ -5671,7 +5702,10 @@ function renderCity(dt,t){
   updateCityHud(t);
   try{updateCityAudio(dt);}catch(e){}
   renderer.render(scene,camera);
+  /* FPS EMA kept for tap-only diagnostics (no HUD clutter) */
+  if(dt>0)perfFps=perfFps?perfFps*.92+(1/dt)*.08:1/dt;
 }
+let perfFps=0;
 function updateCityHud(t){
   const me=CS.me;if(!me)return;
   const frac=clamp(me.hp/me.maxhp,0,1);
@@ -5819,6 +5853,9 @@ async function renderDiagnostics(checkHealth){
   }
   body.innerHTML='';
   body.appendChild(diagRow('Game version','v'+KW_VERSION));
+  body.appendChild(diagRow('3D models',
+    (typeof kaiju3dDiagnostics==='function'?kaiju3dDiagnostics():'—')+
+    (perfFps?' · '+Math.round(perfFps)+' FPS':'')));
   body.appendChild(diagRow('Origin',
     (typeof location!=='undefined'&&location.origin)||'unknown'));
   const apis=[
@@ -6422,6 +6459,8 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   pickCityEntrySpawn,cityEntryAnchors,welcomePlayerStates,guestWelcome,
   localAllPlayerLevels,localActivePlayerLevels,localPlayerLevelSets,percentileLevelOf,roamerBirthTier,localBirthDp,presenceThenSync,
   speciesDef,cityDef,colourById,getConfig:()=>WORLD_CONFIG,
+  buildKaiju,animateKaiju,godzilla3dEnabled,setGodzilla3d,
+  kaiju3dEnabled,disableKaiju3D,kaiju3dDiagnostics,buildKaiju3D,animateKaiju3D,
   getConfigMeta:()=>CONFIG_META,featureEnabled,liveopsBlockReason,
   get SPECIES_ORDER(){return SPECIES_ORDER;},
   get CITY_KEYS_LIVE(){return CITY_KEYS;},

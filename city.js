@@ -165,7 +165,11 @@ function groundTexture(cityKey){
     g.fillStyle=L.c;g.fillText(L.t,0,0);g.restore();
   }
   const tex=new THREE.CanvasTexture(c);
-  tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+  tex.colorSpace=THREE.SRGBColorSpace;
+  /* v1.16.4: max anisotropy (was 8) — the painted coast/roads are
+     seen at a grazing angle, and weak filtering made the shoreline
+     shimmer/flicker as the camera moved */
+  tex.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
   return tex;
 }
 function labelSprite(text){

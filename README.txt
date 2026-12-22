@@ -1,88 +1,99 @@
-KAIJU WORLD v1.16.3 — ACTIVE-PLAYER ROAMER TIERS (1/3/2/1)
+KAIJU WORLD v1.18.0 — ALL SIX KAIJU IN TRUE 3D (APPROVED SHEETS)
 ==================================================================
 
-DEPLOY (in this order — each worker is its own auto-deploy
-package; SQL: NONE, both workers self-migrate):
-1. PRESENCE WORKER (KaijuWorldPresenceAutoDeploy_*.zip):
-   upload ONLY workers/presence/worker.js to GitHub, commit.
-   The existing deploy-presence workflow auto-deploys it
-   (green tick). Verify:
-   https://kaiju-presence-api.kneth-vpn.workers.dev/api/health
-   returns version 1.1.0 + feature "kaiju-last-active".
-   wrangler.toml + workflow in the package are UNCHANGED
-   reference copies — do not re-upload them.
-2. ROAMERS WORKER (KaijuRoamersAutoDeploy_*.zip): upload ONLY
-   workers/roamers/worker.js to GitHub, commit; deploy-roamers
-   auto-deploys it (green tick). Verify:
-   https://kaiju-roamers-api.kneth-vpn.workers.dev/api/health
-   returns version 1.5.0 + feature "active-player-tier-min".
-   wrangler.toml + workflow UNCHANGED — do not re-upload.
-3. GAME: upload the WHOLE ROOT code files in this zip
-   (index.html, style.css, app.js, world.js, profile.js, audio.js,
-   data.js, city.js, landmarks.js, kaiju.js, army.js, effects.js,
-   scene-setup.js, utils.js, net.js, world-config.js, three.min.js,
-   peerjs.min.js, manifest.webmanifest, sw.js, README.txt).
-   images/, bgm/ and sfx/ are UNCHANGED — skip those folders.
-4. Main kaiju-world-api (v1.2.0) and kaiju-names-api are
-   UNTOUCHED — do not upload them. Optional D1 tuning only:
-   roamers.birthTierActiveDays = 3,
-   roamers.birthTierMinPercentile = 20,
-   roamers.birthTierSpreadFractions =
-   [0, 0.2, 0.2, 0.2, 0.4, 0.4, 0.6],
-   roamers.birthDpSpreadPct = 30.
-   (A document still carrying the old v1.16.2 fractions
-   [0,0,0.2,0.2,0.4,0.4,0.6] is auto-migrated to the new
-   mix; any other fractions are honoured as tuned.)
-5. OPTIONAL one-time wipe: existing roamers keep their DP
-   until death. To re-spawn all 7 in the new tiers at once,
-   run roamers-wipe-respawn.sql (in the roamers package,
-   pure SQL, copy-all-and-run in D1) AFTER step 2 is live,
-   then refresh the game.
+SINGLE PACKAGE: everything for this release is in this ONE zip
+(game root code only — no worker change, no SQL).
 
-CHANGE
-- Too many created-then-quit kaiju dragged the weak tier to
-  Lv 9. Roamer birth/rebirth Min is now the 20th-percentile
-  LEVEL of kaiju ACTIVE in the last 3 days
-  (roamers.birthTierActiveDays); Max stays the highest level
-  of ALL player kaiju. Quitters age out after 3 days;
-  returning or new players are active at once and the tiers
-  re-aim on the next birth/rebirth automatically.
-- Slot mix changed to 1 weak at Min, 3 medium at Min + 20%
-  of the level spread, 2 medium-high at +40%, 1 high at
-  +60%. Target level converts to DP on the quadratic curve,
-  then rolls +/-roamers.birthDpSpreadPct (default 30%).
-- New kaiju.last_active_at (presence worker v1.1.0): stamped
-  on login/logout, throttled to once per 5 minutes on the
-  10s heartbeat, backfilled once from the max of updated_at /
-  hp_updated_at / presence session + legacy presence
-  last_seen. No SQL to run — self-migrating, and the roamers
-  worker repairs/backfills it too, so deploy order is safe.
-- "Active" also counts updated_at / hp_updated_at / session
-  last_seen, so the window is right even before the next
-  presence stamp. Nobody active in the window (world dormant
-  >3 days) = Min falls back to the percentile over all
-  kaiju; births never freeze.
-- Roamers (separate table) and deleted kaiju never count;
-  existing living roamers are NEVER rescaled — rebirth rolls
-  in the same slot's new tier.
-- ALONE sandbox local roamers mirror the rule with what the
-  phone knows: Min over online roster + my kaiju, Max over
-  own list + leaderboard + roster.
-- Help text updated; version 1.16.3 everywhere (?v=, sw.js,
-  KW_VERSION, help). Same root file list, nothing to delete.
+DEPLOY:
+1. GAME: upload the WHOLE ROOT code files in this zip
+   (index.html, style.css, app.js, world.js, profile.js, audio.js,
+   data.js, city.js, landmarks.js, kaiju.js, godzilla3d.js, army.js,
+   effects.js, scene-setup.js, utils.js, net.js, world-config.js,
+   three.min.js, peerjs.min.js, manifest.webmanifest, sw.js,
+   README.txt). images/, bgm/ and sfx/ are UNCHANGED — skip
+   those folders. Nothing to delete on the server (the model
+   sheets were never in the game package).
+2. ALL workers UNTOUCHED (main kaiju-world-api v1.2.0, names,
+   presence v1.1.0, roamers v1.5.0) — upload nothing for them.
+   No SQL to run. (Mothra's yellowish-green beam is forced in
+   game code, so the permanent-world config cannot revert it.)
+
+CHANGE (approved model sheets implemented into the game)
+- ALL SIX kaiju are now the approved true-3D models, every move
+  animated (idle/walk/roar/charge/beam/stomp/hit/down + specials):
+  * Godzilla: puffy cheeks/snout, whitish-blue fins beginning
+    BEHIND the head, short low fist arms, big strong legs,
+    slight hunch, light-yellow eyes, low angry brows. 4,044 tris.
+  * Ghidorah: leaning forward ~45 degrees, 3 heads thrust
+    forward with eyelids edge-to-edge, bat wings, 2 spiked
+    tails, triple charge glow. 9,022 tris (sheet draft 22K).
+  * Mecha: silver/black armour, solid red eyes, red hex chest
+    core, mech dorsal plates, missile claw fingers, sparks
+    when down. 5,068 tris.
+  * Gamera: OLIVE, leaning a bit forward, shorter legs, shorter
+    arm claws, eyelids covering upper eyes width-to-width, hex
+    shell, tusks, jet-spin tuck. 4,240 tris.
+  * Mothra: flies ALMOST FLAT (slight upward slant), wings
+    mainly orange/yellow with brown spots (both sides), blue
+    eyes, white fluffy striped body, yellowish-green beam +
+    scale cloud. 6,632 tris (sheet draft 24K).
+  * King Kong: hunched forward walking on 4 limbs, huge arms,
+    BIGGER tan chest pieces, white eyes, brows covering half
+    the eyes, NO fangs, clenched fists pumping his chest with
+    red glow, chunk throw, double-fist slam. 3,688 tris.
+- Your chosen colour still tints each kaiju (signature colours
+  stay: olive Gamera, gold Ghidorah, orange Mothra wings...).
+  Growth scaling and wading unchanged (Mothra never submerges).
+- REMOVED clutter: model-sheets viewer, 3D GODZILLA HUD toggle
+  and FPS pill are gone. Triangle counts + FPS now live in
+  diagnostics only (tap the globe status pill).
+- FAIL-SAFE kept and generalised: if any species' 3D build or
+  animation throws on a phone, that species alone falls back
+  to its classic model for the session; city entry never hangs.
+- Version 1.18.0 everywhere (?v=, sw.js, KW_VERSION, help).
+  Same 22 root files as v1.17.2; godzilla3d.js now contains
+  all six models (stable filename, clean overwrite).
 
 RETEST (phone):
-1. Upload presence worker.js only; health = v1.1.0.
-2. Upload roamers worker.js only; health = v1.5.0.
-3. Upload game root; title/selection shows v1.16.3.
-4. Optional wipe SQL, refresh: Players tab roamers should
-   read roughly 1 weak / 3 medium / 2 medium-high / 1 high
-   by level, weak no longer stuck at quitter level.
+1. Upload game root; title and selection show v1.18.0, and the
+   MODEL SHEETS button is gone from the title screen.
+2. Enter a city with each kaiju: check the approved look from
+   front/side/behind, all moves (BEAM charge, HIT, ROAR,
+   STOMP, special), colour tint, growth size, wading sink.
+   Ghidorah lean ~45deg, Mothra almost flat, Kong on 4 limbs.
+3. Crowded city (4 kaiju): smoothness/FPS feel. Tap globe
+   status pill -> diagnostics shows per-species tris + FPS.
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
 
+v1.17.2 — 3D GODZILLA TITLE-POSTER REMODEL
+- Godzilla-only sculpted mesh remodelled to title poster: grey
+  hide, amber eyes/pupils, thick blue crystal plates head->tail,
+  see-through back fixed (winding + DoubleSide). HUD 3D toggle +
+  FPS readout for phone cost judging. 7,146 tris.
+
+v1.17.1 — 3D GODZILLA MODELLING FIX
+- Teal-grey hide, big yellow eyes/pupils, sage segmented belly,
+  blue crystal plates, huge tail (superseded by v1.17.2 poster
+  remodel; back was see-through — winding bug).
+
+v1.17.0 — PROTOTYPE 3D GODZILLA (SD, big eyes + pupils)
+- Godzilla only: sculpted low-poly 3D mesh in new root file
+  godzilla3d.js, city HUD 3D/OLD toggle + FPS/triangle readout,
+  city-entry fail-safe falls back to classic model.
+
+v1.16.3 — ACTIVE-PLAYER ROAMER TIERS (1/3/2/1)
+- Roamer birth/rebirth Min = 20th-percentile LEVEL of kaiju
+  ACTIVE in the last 3 days (kaiju.last_active_at, presence
+  worker v1.1.0; roamers worker v1.5.0); Max = highest level
+  of ALL player kaiju. Quitters age out, so weak roamers no
+  longer stuck at quitter level (Lv 9).
+- Slot mix 1 weak / 3 medium / 2 medium-high / 1 high at
+  Min/+20%/+40%/+60% of the level spread, DP +/-30%.
+  Existing roamers never rescaled; optional wipe SQL
+  re-spawned all 7 in the new tiers.
 v1.16.2 — ROAMER LEVEL-SPREAD TIERS (Min over ALL, superseded)
 - Min = 20th-percentile level of ALL player kaiju, Max =
   highest level; slots 2 weak / 2 medium / 2 medium-high /
@@ -475,8 +486,9 @@ HOW IT WORKS
 - No tokens or passwords live in the game files — never add any.
 - Deploy order for game-only releases: upload root code files,
   skip images//bgm//sfx/ unless the release says they changed.
-  Server changes come in a separate server zip with paste chunks
-  (small, in order) and pure-SQL files (copy all, run in D1).
+  ONE zip per release: game root code + workers/ + SQL together
+  in the same package when a release changes them (pure-SQL
+  files copy-all-and-run in D1; worker.js uploads auto-deploy).
 
 AUTO-UPDATE
 - sw.js is network-first with offline fallback; bump its VERSION

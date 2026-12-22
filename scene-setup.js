@@ -17,7 +17,15 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.12;
 document.getElementById('gl').appendChild(renderer.domElement);
 const scene=new THREE.Scene();scene.matrixAutoUpdate=false;
-const camera=new THREE.PerspectiveCamera(55,1,2,18000);
+/* v1.16.4 sea/land flicker: the old near=2 / far=18000 depth range
+   (9000:1) starved the depth buffer at city distances, so the
+   near-coplanar sea, wave and land plates z-fought and flashed
+   through each other as the camera moved. The city camera never
+   gets closer than ~390 units to the kaiju (max zoom) and the
+   furthest backdrop (ocean disc edge, sun ball) sits ~12000 away
+   at max zoom-out, so near=24 / far=16000 keeps everything in
+   frame with ~13x the depth precision where the landscape is. */
+const camera=new THREE.PerspectiveCamera(55,1,24,16000);
 const hemi=new THREE.HemisphereLight(0xcfe6ff,0x8a7a5f,.95);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff2d8,2.5);
 sun.castShadow=true;
@@ -26,6 +34,7 @@ sun.shadow.camera.left=-780;sun.shadow.camera.right=780;
 sun.shadow.camera.top=780;sun.shadow.camera.bottom=-780;
 sun.shadow.camera.near=50;sun.shadow.camera.far=3400;
 sun.shadow.bias=-0.0006;
+sun.shadow.normalBias=2; /* v1.16.4: kills shadow-acne shimmer on the flat sea/land plates as the sun rig follows the kaiju */
 scene.add(sun);scene.add(sun.target);
 const rim=new THREE.DirectionalLight(0xffb37a,.55);rim.position.set(-900,500,-700);scene.add(rim);
 const impactLight=new THREE.PointLight(0x66d9ff,0,900,1.6);scene.add(impactLight);

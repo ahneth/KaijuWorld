@@ -51,6 +51,21 @@ function addChargeGlow(parent,x,y,z,color){
   g.visible=false;g.castShadow=false;return g;
 }
 function buildKaiju(kind,colourHex){
+  /* v1.18.0: ALL SIX kaiju use the approved true-3D models
+     (godzilla3d.js). The classic SD models below remain as the
+     fail-safe and for any generic/config species.
+     FAIL-SAFE: if a species' 3D build throws on any phone, that
+     species alone is disabled for the session and falls through
+     to its classic model — entering a city must never hang. */
+  if(typeof buildKaiju3D==='function'&&
+     typeof kaiju3dEnabled==='function'&&kaiju3dEnabled(kind)){
+    try{return buildKaiju3D(kind,colourHex);}
+    catch(e){
+      try{disableKaiju3D(kind);}catch(_){}
+      if(typeof console!=='undefined'&&console.warn)
+        console.warn('3D '+kind+' build failed, classic model used',e);
+    }
+  }
   const C=colourHex||null;
   const sh=(hex,f)=>C?shadeHex(C,f):hex;
   const group=new THREE.Group(),body=new THREE.Group();group.add(body);
@@ -341,7 +356,7 @@ function buildKaiju(kind,colourHex){
       sph(head,'#ff8fab',sx*36,-8,34,9,6,4,.7);
     }
     R.mouth=addMouth(head,0,-24,50,.95);
-    R.chargeGlow=addChargeGlow(head,0,-22,60,'#ce93d8');
+    R.chargeGlow=addChargeGlow(head,0,-22,60,'#b8e62e'); /* yellowish-green */
     R.mouthY=140;
   }
   else if(kind==='kong'){
@@ -464,6 +479,19 @@ function buildKaiju(kind,colourHex){
 }
 function animateKaiju(R,t,moving,walk,opts){
   opts=opts||{};
+  if(R.model3d&&typeof animateKaiju3D==='function'){
+    /* FAIL-SAFE: a throwing 3D animation must not freeze the
+       city loop. Flag the model; app.js rebuilds it classic on
+       the next frame and that species stays classic. */
+    try{return animateKaiju3D(R,t,moving,walk,opts);}
+    catch(e){
+      R.protoBroken=true;
+      try{disableKaiju3D(R.kind);}catch(_){}
+      if(typeof console!=='undefined'&&console.warn)
+        console.warn('3D '+R.kind+' animation failed, classic used',e);
+      return;
+    }
+  }
   const tuck=R.kind==='gamera'?(opts.tuck||0):0;
   /* HIT pose value: -1 = wound up, +1 = strike landed, 0 = rest.
      Wind-up is slow, the strike snaps (Mecha snaps hardest). */

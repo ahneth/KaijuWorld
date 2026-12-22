@@ -278,9 +278,12 @@ function spawnCrack(x,z,radius){
   if(!crackTex)crackTex=makeCrackTex();
   while(cracks.length>=10){const old=cracks.shift();scene.remove(old.mesh);old.mesh.material.dispose();}
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),
-    new THREE.MeshBasicMaterial({map:crackTex,transparent:true,opacity:.9,depthWrite:false}));
+    new THREE.MeshBasicMaterial({map:crackTex,transparent:true,opacity:.9,depthWrite:false,
+      polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
   mesh.rotation.set(-Math.PI/2,0,rnd(0,Math.PI*2));
-  mesh.position.set(x-WORLD.w/2,3.2,z-WORLD.h/2);
+  /* v1.16.4: 3.9 = 1.5 clear of the land top (2.4), was 0.8 —
+     the crack decal z-fought the land plate while moving */
+  mesh.position.set(x-WORLD.w/2,3.9,z-WORLD.h/2);
   mesh.scale.set(radius*2.15,radius*2.15,1);
   mesh.renderOrder=1;
   scene.add(mesh);
