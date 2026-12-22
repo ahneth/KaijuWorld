@@ -50,20 +50,29 @@ function addChargeGlow(parent,x,y,z,color){
   g.material=mat(color,.35,0,{emissive:new THREE.Color(color),emissiveIntensity:2.6,transparent:true,opacity:.95});
   g.visible=false;g.castShadow=false;return g;
 }
-function buildKaiju(kind,colourHex){
+function buildKaijuInner(kind,colourHex){
   /* v1.18.0: ALL SIX kaiju use the approved true-3D models
-     (godzilla3d.js). The classic SD models below remain as the
+     (kaiju3d.js). The classic SD models below remain as the
      fail-safe and for any generic/config species.
      FAIL-SAFE: if a species' 3D build throws on any phone, that
      species alone is disabled for the session and falls through
-     to its classic model — entering a city must never hang. */
+     to its classic model — entering a city must never hang.
+     v1.18.1: the 3D result is also VALIDATED (group/body/kind)
+     so a half-built model can never reach the city loop. */
   if(typeof buildKaiju3D==='function'&&
      typeof kaiju3dEnabled==='function'&&kaiju3dEnabled(kind)){
-    try{return buildKaiju3D(kind,colourHex);}
-    catch(e){
+    try{
+      const R3=buildKaiju3D(kind,colourHex);
+      if(!R3||!R3.group||!R3.body||R3.kind!==kind)
+        throw new Error('3D '+kind+' model incomplete');
+      return R3;
+    }catch(e){
       try{disableKaiju3D(kind);}catch(_){}
       if(typeof console!=='undefined'&&console.warn)
         console.warn('3D '+kind+' build failed, classic model used',e);
+      if(typeof window!=='undefined')
+        window.KW_LAST_MODEL_ERROR='3D '+kind+' build: '+
+          ((e&&e.message)||e);
     }
   }
   const C=colourHex||null;
@@ -477,7 +486,34 @@ function buildKaiju(kind,colourHex){
   }
   return R;
 }
-function animateKaiju(R,t,moving,walk,opts){
+/* v1.18.1 NEVER-THROW build: 3D -> classic -> empty model.
+   City entry must complete for EVERY species on EVERY phone,
+   even if a model builder hits a phone-specific snag. */
+function emptyKaijuModel(kind){
+  const group=new THREE.Group(),body=new THREE.Group();
+  group.add(body);
+  return{group,body,kind,heads:[],wings:[],emptyModel:true};
+}
+function buildKaiju(kind,colourHex){
+  try{return buildKaijuInner(kind,colourHex);}
+  catch(e){
+    try{disableKaiju3D(kind);}catch(_){}
+    if(typeof console!=='undefined'&&console.warn)
+      console.warn('Kaiju '+kind+' build failed, retrying classic',e);
+    if(typeof window!=='undefined')
+      window.KW_LAST_MODEL_ERROR='build '+kind+': '+
+        ((e&&e.message)||e);
+    try{
+      const R=buildKaijuInner(kind,colourHex);
+      if(R&&R.group&&R.body)return R;
+    }catch(e2){
+      if(typeof console!=='undefined'&&console.warn)
+        console.warn('Classic '+kind+' build failed, empty model',e2);
+    }
+    return emptyKaijuModel(kind);
+  }
+}
+function animateKaijuInner(R,t,moving,walk,opts){
   opts=opts||{};
   if(R.model3d&&typeof animateKaiju3D==='function'){
     /* FAIL-SAFE: a throwing 3D animation must not freeze the
@@ -738,4 +774,21 @@ function animateKaiju(R,t,moving,walk,opts){
   if(R.beaconMat)R.beaconMat.emissiveIntensity=chg>0?(Math.sin(t*22)>0?3.4:.6):(Math.sin(t*6)>0?2.2:.4);
   if(R.flame){R.flame.visible=!!moving;
     if(moving){const s=.85+Math.sin(t*27)*.3;R.flame.scale.set(s,1.1+Math.sin(t*31)*.35,s);}}
+}
+
+/* v1.18.1 NEVER-THROW animation: a throwing pose (3D or classic)
+   flags the model broken; app.js rebuilds it classic once, then
+   empty if that also fails — the city loop never freezes. */
+function animateKaiju(R,t,moving,walk,opts){
+  if(!R||!R.body)return;
+  try{return animateKaijuInner(R,t,moving,walk,opts);}
+  catch(e){
+    R.protoBroken=true;
+    try{disableKaiju3D(R.kind);}catch(_){}
+    if(typeof console!=='undefined'&&console.warn)
+      console.warn('Kaiju '+R.kind+' animation failed, rebuilding',e);
+    if(typeof window!=='undefined')
+      window.KW_LAST_MODEL_ERROR='animate '+R.kind+': '+
+        ((e&&e.message)||e);
+  }
 }

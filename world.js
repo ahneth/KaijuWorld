@@ -329,8 +329,11 @@ function buildScene(cityKey,kaijuKey,seed,opts){
     sceneAnims.push((t,dt)=>{cloud.position.x+=sp*dt;if(cloud.position.x>7800)cloud.position.x=-7800;});
   }
   // kaiju
+  /* v1.18.1: preview model build never blocks city entry
+     (buildKaiju falls back 3D -> classic -> empty) */
   kaijuModel=buildKaiju(kaijuKey,opts.colour);
-  kaijuModel.group.scale.setScalar(speciesDef(kaijuKey).scale*(opts.sizeScale||1));
+  try{kaijuModel.group.scale.setScalar(
+    speciesDef(kaijuKey).scale*(opts.sizeScale||1));}catch(_){}
   if(opts.hidePreviewKaiju)kaijuModel.group.visible=false;
   worldGroup.add(kaijuModel.group);
   previewPos={x:city.spawn.x,y:city.spawn.y};

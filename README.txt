@@ -1,4 +1,4 @@
-KAIJU WORLD v1.18.0 — ALL SIX KAIJU IN TRUE 3D (APPROVED SHEETS)
+KAIJU WORLD v1.18.1 — CITY-ENTRY FIX (MECHA/GAMERA/MOTHRA/KONG)
 ==================================================================
 
 SINGLE PACKAGE: everything for this release is in this ONE zip
@@ -7,66 +7,65 @@ SINGLE PACKAGE: everything for this release is in this ONE zip
 DEPLOY:
 1. GAME: upload the WHOLE ROOT code files in this zip
    (index.html, style.css, app.js, world.js, profile.js, audio.js,
-   data.js, city.js, landmarks.js, kaiju.js, godzilla3d.js, army.js,
+   data.js, city.js, landmarks.js, kaiju.js, kaiju3d.js, army.js,
    effects.js, scene-setup.js, utils.js, net.js, world-config.js,
    three.min.js, peerjs.min.js, manifest.webmanifest, sw.js,
    README.txt). images/, bgm/ and sfx/ are UNCHANGED — skip
-   those folders. Nothing to delete on the server (the model
-   sheets were never in the game package).
-2. ALL workers UNTOUCHED (main kaiju-world-api v1.2.0, names,
+   those folders.
+2. DELETE ONE ORPHAN on the server/GitHub: godzilla3d.js
+   (renamed to kaiju3d.js in this release — it holds ALL SIX
+   models, not just Godzilla). Nothing else to delete.
+3. ALL workers UNTOUCHED (main kaiju-world-api v1.2.0, names,
    presence v1.1.0, roamers v1.5.0) — upload nothing for them.
-   No SQL to run. (Mothra's yellowish-green beam is forced in
-   game code, so the permanent-world config cannot revert it.)
+   No SQL to run.
 
-CHANGE (approved model sheets implemented into the game)
-- ALL SIX kaiju are now the approved true-3D models, every move
-  animated (idle/walk/roar/charge/beam/stomp/hit/down + specials):
-  * Godzilla: puffy cheeks/snout, whitish-blue fins beginning
-    BEHIND the head, short low fist arms, big strong legs,
-    slight hunch, light-yellow eyes, low angry brows. 4,044 tris.
-  * Ghidorah: leaning forward ~45 degrees, 3 heads thrust
-    forward with eyelids edge-to-edge, bat wings, 2 spiked
-    tails, triple charge glow. 9,022 tris (sheet draft 22K).
-  * Mecha: silver/black armour, solid red eyes, red hex chest
-    core, mech dorsal plates, missile claw fingers, sparks
-    when down. 5,068 tris.
-  * Gamera: OLIVE, leaning a bit forward, shorter legs, shorter
-    arm claws, eyelids covering upper eyes width-to-width, hex
-    shell, tusks, jet-spin tuck. 4,240 tris.
-  * Mothra: flies ALMOST FLAT (slight upward slant), wings
-    mainly orange/yellow with brown spots (both sides), blue
-    eyes, white fluffy striped body, yellowish-green beam +
-    scale cloud. 6,632 tris (sheet draft 24K).
-  * King Kong: hunched forward walking on 4 limbs, huge arms,
-    BIGGER tan chest pieces, white eyes, brows covering half
-    the eyes, NO fangs, clenched fists pumping his chest with
-    red glow, chunk throw, double-fist slam. 3,688 tris.
-- Your chosen colour still tints each kaiju (signature colours
-  stay: olive Gamera, gold Ghidorah, orange Mothra wings...).
-  Growth scaling and wading unchanged (Mothra never submerges).
-- REMOVED clutter: model-sheets viewer, 3D GODZILLA HUD toggle
-  and FPS pill are gone. Triangle counts + FPS now live in
-  diagnostics only (tap the globe status pill).
-- FAIL-SAFE kept and generalised: if any species' 3D build or
-  animation throws on a phone, that species alone falls back
-  to its classic model for the session; city entry never hangs.
-- Version 1.18.0 everywhere (?v=, sw.js, KW_VERSION, help).
-  Same 22 root files as v1.17.2; godzilla3d.js now contains
-  all six models (stable filename, clean overwrite).
+CHANGE (city entry bulletproof for every kaiju)
+- FIX: Mecha Godzilla, Gamera, Mothra and King Kong could fail
+  to enter a city (only Godzilla/Ghidorah got in). Every entry
+  step is now guarded end to end:
+  * Model build NEVER throws: 3D model -> classic model ->
+    empty model, per species. A half-built 3D model is
+    rejected by validation before it can reach the city.
+  * Model animation NEVER throws: a broken pose rebuilds that
+    kaiju classic once, then empty if needed — the city loop
+    cannot freeze on one kaiju.
+  * Ring/label/HP-bar/scene attach are each guarded; host and
+    guest entry (city build, spawn, model, HUD finish) either
+    complete or report the reason and return to the globe —
+    never a stuck Entering screen.
+  * A city-loop snag is shown once in the error bar and the
+    loop keeps running. The last model/entry snag (if any) is
+    shown in diagnostics (tap the globe status pill).
+- RENAMED: godzilla3d.js -> kaiju3d.js (all six models inside).
+  Delete the old godzilla3d.js orphan once (step 2 above).
+- Version 1.18.1 everywhere (?v=, sw.js, KW_VERSION, help).
+  Same 22 root files as v1.18.0, one renamed.
 
 RETEST (phone):
-1. Upload game root; title and selection show v1.18.0, and the
-   MODEL SHEETS button is gone from the title screen.
-2. Enter a city with each kaiju: check the approved look from
-   front/side/behind, all moves (BEAM charge, HIT, ROAR,
-   STOMP, special), colour tint, growth size, wading sink.
-   Ghidorah lean ~45deg, Mothra almost flat, Kong on 4 limbs.
-3. Crowded city (4 kaiju): smoothness/FPS feel. Tap globe
-   status pill -> diagnostics shows per-species tris + FPS.
+1. Upload game root + delete godzilla3d.js; title and
+   selection show v1.18.1.
+2. Enter a city with EACH kaiju — especially Mecha, Gamera,
+   Mothra and Kong. Check look + BEAM/HIT/ROAR/STOMP/special.
+3. If any kaiju ever falls back to its classic model, a toast
+   says so and diagnostics (globe status pill) shows the snag
+   — screenshot that row and send it over.
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.18.0 — ALL SIX KAIJU IN TRUE 3D (APPROVED SHEETS)
+- All six approved 3D models in game, every move animated:
+  Godzilla puffy cheeks/blue fins behind head/big legs;
+  Ghidorah ~45deg lean, eyelids, bat wings, 2 tails; Mecha
+  silver armour, red eyes/core; Gamera olive, eyelids
+  width-to-width, hex shell, jet spin; Mothra almost flat,
+  orange/yellow/brown-spotted wings, blue eyes, yellowish-
+  green beam; Kong hunched on 4 limbs, bigger chest, white
+  eyes, no fangs, fist chest-beat. Colour tint/growth/wading
+  kept, Mothra never submerges. Sheets viewer, 3D toggle and
+  FPS pill removed (tris/FPS in diagnostics only).
+
 
 v1.17.2 — 3D GODZILLA TITLE-POSTER REMODEL
 - Godzilla-only sculpted mesh remodelled to title poster: grey

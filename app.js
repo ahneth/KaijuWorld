@@ -2999,35 +2999,52 @@ function makePlayerEntity(profile,x,y){
     isCpu:!!profile.cpu,killedBy:null};
 }
 function ensurePlayerModel(p){
-  if(p.model)return;
-  const col=colourById(p.profile.colour);
-  /* fail-safe: a model build must NEVER block city entry.
-     The 3D models already fall back inside buildKaiju; this is
-     the outer net — retry classic, and if even that throws,
-     use an empty group so entry completes. */
+  if(p.model&&p.model.group&&p.model.body)return;
+  p.model=null;
+  /* v1.18.1 fail-safe: model building must NEVER block city
+     entry for any species. buildKaiju itself never throws
+     (3D -> classic -> empty); this outer net also guards the
+     ring/label/HP-bar decorations and the scene attach, so a
+     phone-specific snag in any one piece cannot strand the
+     player on the Entering screen. */
+  let col={hex:'#ffd23f'};
+  try{col=colourById(p.profile.colour)||col;}catch(_){}
   try{p.model=buildKaiju(p.profile.species,col.hex);}
   catch(e){
     try{disableKaiju3D(p.profile.species);}catch(_){}
     if(typeof console!=='undefined'&&console.warn)
-      console.warn('Kaiju model build failed, retrying classic',e);
-    try{p.model=buildKaiju(p.profile.species,col.hex);}
-    catch(e2){
-      const group=new THREE.Group(),body=new THREE.Group();
-      group.add(body);
-      p.model={group,body,kind:p.profile.species,heads:[],wings:[]};
-    }
+      console.warn('Kaiju model build failed, empty model used',e);
+    window.KW_LAST_MODEL_ERROR='ensure '+p.profile.species+': '+
+      ((e&&e.message)||e);
+    p.model=null;
   }
-  const lvl=levelFromDP(p.dpLive);
-  p.model.group.scale.setScalar(speciesDef(p.profile.species).scale*sizeScaleForLevel(lvl));
-  p.ring=new THREE.Mesh(new THREE.TorusGeometry(86,7,10,40),
-    new THREE.MeshBasicMaterial({color:new THREE.Color(col.hex),transparent:true,opacity:.9}));
-  p.ring.rotation.x=Math.PI/2;p.ring.position.y=5;
-  p.model.group.add(p.ring);
-  p.label=nameSprite((p.isCpu?'🤖 ':'')+p.profile.name,col.hex);
-  p.label.position.y=292;p.model.group.add(p.label);
-  p.hpBar=makeHpBar(122,13,116,8,.78);
-  p.hpBar.position.y=258;p.model.group.add(p.hpBar);
-  worldGroup.add(p.model.group);
+  if(!p.model||!p.model.group||!p.model.body){
+    const group=new THREE.Group(),body=new THREE.Group();
+    group.add(body);
+    p.model={group,body,kind:p.profile.species,heads:[],wings:[],
+      emptyModel:true};
+  }
+  try{
+    const lvl=levelFromDP(p.dpLive);
+    p.model.group.scale.setScalar(
+      speciesDef(p.profile.species).scale*sizeScaleForLevel(lvl));
+  }catch(_){}
+  try{
+    p.ring=new THREE.Mesh(new THREE.TorusGeometry(86,7,10,40),
+      new THREE.MeshBasicMaterial({color:new THREE.Color(col.hex),
+        transparent:true,opacity:.9}));
+    p.ring.rotation.x=Math.PI/2;p.ring.position.y=5;
+    p.model.group.add(p.ring);
+  }catch(_){p.ring=null;}
+  try{
+    p.label=nameSprite((p.isCpu?'🤖 ':'')+p.profile.name,col.hex);
+    p.label.position.y=292;p.model.group.add(p.label);
+  }catch(_){p.label=null;}
+  try{
+    p.hpBar=makeHpBar(122,13,116,8,.78);
+    p.hpBar.position.y=258;p.model.group.add(p.hpBar);
+  }catch(_){p.hpBar=null;}
+  try{if(worldGroup)worldGroup.add(p.model.group);}catch(_){}
 }
 function removePlayerModel(p){
   if(p.model&&p.model.group.parent)p.model.group.parent.remove(p.model.group);
@@ -3488,25 +3505,45 @@ async function enterCity(key){
   }
   if(res.role==='host'){
     session.role='host';
-    try{startCityScene(key,session.seed,{standingFrac:recoveryAtEnter/100});}
-    catch(e){CS=null;setLoading(null);
-      $('net-status').textContent='That city failed to build. Please try again.';
-      return;}
-    const spawn=pickCityEntrySpawn(key,KW.lastEntryCorners[KW.profile.id]);
-    KW.lastEntryCorners[KW.profile.id]=spawn.corner;
-    session.me=placeAtCityEntry(
-      makePlayerEntity(Presence.publicProfile(),spawn.x,spawn.y),spawn);
-    session.camYaw=spawn.heading;session.camPos=null;
-    session.players.set(session.me.id,session.me);
-    session.joinOrder=[session.me.id];
-    CityLink.joinOrder=session.joinOrder;
-    ensurePlayerModel(session.me);
-    finishEnterCity(isSandbox()?'🏝️ ALONE sandbox city — progress NOT saved'
-      :res.solo?'Solo city — multiplayer switched off 👑'
-      :res.offline?'Offline solo city — you are the host 👑'
-      :'You are the city host 👑');
-    reportCityState(1,KW.profile.name,false);
-    startHostDuties(session);
+    /* v1.18.1: EVERY host-entry step is guarded. A snag building
+       the city, spawning, modelling my kaiju or finishing entry
+       must never strand the player on the Entering screen —
+       entry completes, or it reports why and returns to the
+       globe with the city link released. */
+    try{
+      startCityScene(key,session.seed,{standingFrac:recoveryAtEnter/100});
+      const spawn=pickCityEntrySpawn(key,KW.lastEntryCorners[KW.profile.id]);
+      KW.lastEntryCorners[KW.profile.id]=spawn.corner;
+      session.me=placeAtCityEntry(
+        makePlayerEntity(Presence.publicProfile(),spawn.x,spawn.y),spawn);
+      session.camYaw=spawn.heading;session.camPos=null;
+      session.players.set(session.me.id,session.me);
+      session.joinOrder=[session.me.id];
+      CityLink.joinOrder=session.joinOrder;
+      ensurePlayerModel(session.me);
+      finishEnterCity(isSandbox()?'🏝️ ALONE sandbox city — progress NOT saved'
+        :res.solo?'Solo city — multiplayer switched off 👑'
+        :res.offline?'Offline solo city — you are the host 👑'
+        :'You are the city host 👑');
+    }catch(e){
+      if(typeof console!=='undefined'&&console.warn)
+        console.warn('City entry failed',e);
+      window.KW_LAST_MODEL_ERROR='enter '+key+': '+((e&&e.message)||e);
+      KW.joinFailure={key,reason:'city entry hit a snag',
+        detail:(e&&e.message)||String(e),at:Date.now()};
+      KW.lastJoinError=KW.joinFailure;
+      CS=null;setLoading(null);
+      try{CityLink.leave(null);}catch(_){}
+      try{backToWorld(key);}catch(_){}
+      $('net-status').textContent='⚠️ '+cityDef(key).name+
+        ' entry hit a snag ('+((e&&e.message)||e)+
+        ') — tap ENTER to try again.';
+      updateNetStatus();
+      try{SFX.pop();}catch(_){}
+      return;
+    }
+    try{reportCityState(1,KW.profile.name,false);}catch(_){}
+    try{startHostDuties(session);}catch(_){}
   }
   /* guest: wait for welcome (guestWelcome finishes entry) */
 }
@@ -3615,7 +3652,7 @@ function finishEnterCity(toast){
   if(toast)showToast(toast);
   updateDestroyedHud();
   try{SFX.enterCity();}catch(e){}
-  menuBGM(); /* v1.12.0: city BGM = your kaiju's theme */
+  try{menuBGM();}catch(_){} /* v1.12.0: city BGM = your kaiju's theme */
   /* fly loops (own + opponents) start from updateCityAudio */
   try{SFX.roar(KW.profile.species,1);}catch(e){}
 }
@@ -3832,12 +3869,14 @@ function guestWelcome(data){
     const p=makePlayerEntity(prof,
       st?st.x:cityDef(CS.key).spawn.x,st?st.y:cityDef(CS.key).spawn.y);
     if(st){p.heading=st.heading;p.entryCorner=st.corner;}
-    CS.players.set(p.id,p);ensurePlayerModel(p);
+    CS.players.set(p.id,p);
+    try{ensurePlayerModel(p);}catch(_){}
     if(p.id===KW.profile.id)CS.me=p;
   }
   if(!CS.me){
     CS.me=makePlayerEntity(Presence.publicProfile(),cityDef(CS.key).spawn.x,cityDef(CS.key).spawn.y);
-    CS.players.set(CS.me.id,CS.me);ensurePlayerModel(CS.me);
+    CS.players.set(CS.me.id,CS.me);
+    try{ensurePlayerModel(CS.me);}catch(_){}
   }
   if(CS.me.entryCorner!=null){
     KW.lastEntryCorners[CS.me.id]=CS.me.entryCorner;
@@ -3848,8 +3887,18 @@ function guestWelcome(data){
   CS.epoch=CityLink.epoch;
   if('destroyedInMs' in data)applyDestroyedInMs(data.destroyedInMs);
   presenceLocationChanged();
-  finishEnterCity('Entered '+cityDef(CS.key).name+' — host is '+
-    ((CS.players.get(CS.joinOrder[0])||{}).profile||{}).name+' 👑');
+  try{
+    finishEnterCity('Entered '+cityDef(CS.key).name+' — host is '+
+      ((CS.players.get(CS.joinOrder[0])||{}).profile||{}).name+' 👑');
+  }catch(e){
+    /* v1.18.1: never hang on Entering as a guest either */
+    if(typeof console!=='undefined'&&console.warn)
+      console.warn('Guest entry finish failed',e);
+    window.KW_LAST_MODEL_ERROR='guest enter: '+((e&&e.message)||e);
+    setLoading(null);
+    $('screen-world').hidden=true;$('screen-city').hidden=false;
+    KW.screen='city';
+  }
   const cpuHere=[...CS.players.values()].filter(q=>q.isCpu);
   if(cpuHere.length)showToast(cpuHere.map(q=>'🤖 '+q.profile.name).join(', ')+
     ' in this city — fight to the death!',4200);
@@ -5549,9 +5598,22 @@ function renderCity(dt,t){
        with its classic model (that species is already disabled
        for the session) instead of freezing entry/play. */
     if(p.model&&p.model.protoBroken){
-      removePlayerModel(p);ensurePlayerModel(p);
-      showToast('🦖 3D '+speciesDef(p.profile.species).name+
-        ' hit a snag — classic model used',3200);
+      /* v1.18.1: rebuild classic once; if that model also
+         breaks, use an empty model so the loop can never
+         spin rebuilding (or freeze) on this kaiju. */
+      p._modelFallbacks=(p._modelFallbacks||0)+1;
+      const wasEmpty=!!p.model.emptyModel;
+      removePlayerModel(p);
+      if(p._modelFallbacks>1||wasEmpty){
+        const group=new THREE.Group(),body=new THREE.Group();
+        group.add(body);
+        p.model={group,body,kind:p.profile.species,heads:[],
+          wings:[],emptyModel:true};
+        try{if(worldGroup)worldGroup.add(group);}catch(_){}
+      }else ensurePlayerModel(p);
+      if(p._modelFallbacks===1)
+        showToast('🦖 3D '+speciesDef(p.profile.species).name+
+          ' hit a snag — classic model used',3200);
       continue;
     }
     if(p.hpBar){
@@ -5890,6 +5952,9 @@ async function renderDiagnostics(checkHealth){
       WorldAPI.lastError||'none';
   body.appendChild(diagRow('Last error',lastErr,
     lastErr==='none'?'ok':'warn'));
+  if(window.KW_LAST_MODEL_ERROR)
+    body.appendChild(diagRow('Model/entry snag',
+      window.KW_LAST_MODEL_ERROR,'warn'));
   body.appendChild(diagRow('Kaiju',
     KW.profile?KW.profile.name+' · '+
       (isSandbox()?'sandbox clone':KW.profile.server?'permanent':'phone only')
@@ -6393,7 +6458,20 @@ function loop(now){
     /* reconnecting: frozen city, banner up, no sim/input until
        the presence re-handshake + authoritative reload finish */
   }else if(KW.screen==='city'&&CS){
-    renderCity(dt,t);
+    /* v1.18.1: a render/sim snag must never freeze the game —
+       report it once in the error bar and keep the loop alive. */
+    try{renderCity(dt,t);}
+    catch(e){
+      const msg='⚠️ '+(e&&e.message||e);
+      if(window.KW_LAST_LOOP_ERROR!==msg){
+        window.KW_LAST_LOOP_ERROR=msg;
+        window.KW_LAST_MODEL_ERROR='city loop: '+((e&&e.message)||e);
+        if(typeof console!=='undefined'&&console.warn)
+          console.warn('City loop snag',e);
+        const errEl=document.getElementById('err');
+        if(errEl){errEl.style.display='block';errEl.textContent=msg;}
+      }
+    }
     tickDestroyedTimer();
     worldTickT-=dt;
     if(worldTickT<=0){worldTickT=1;if(!isSandbox())markInCity(KW.profile.id,CS.key);}
