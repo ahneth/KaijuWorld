@@ -1227,3 +1227,84 @@ button.kc-play:active{transform:scale(.92)}
 .map-box.zoom-low .city-pin .pin-name{padding:1px 5px}
 .map-box.zoom-low .roamer-pin-name{display:none}
 .map-box.zoom-high .city-pin .pin-name{letter-spacing:.02em}
+
+/* ===== v1.15.8 clean globe: dot + plain name, detail popup =====
+   Option A declutter. A city pin is only a dot with the city name
+   in plain text above it: no tag/pill background, no % , no bar,
+   no occupant icons or names, no selected-city picture on the
+   globe. The name is pointer-events:none and sits OUTSIDE the
+   button hit box, so only the dot itself can be tapped (the
+   invisible 34px box centred on the dot is the tap target).
+   projectPins centres the box on the projected lat/lon, so the
+   dot centre is exactly on the city. All the old sideways label
+   nudges (.pin-london .pin-name{transform:translateX(-24px)}…)
+   are overridden below: name centred above its own dot. */
+.city-pin{width:34px;height:34px;min-width:0;padding:0;display:block;
+  overflow:visible;background:none}
+.city-pin .pin-name{position:absolute;left:50%;bottom:calc(50% + 8px);
+  transform:translateX(-50%);pointer-events:none;
+  background:none;box-shadow:none;backdrop-filter:none;
+  padding:0;border-radius:0;white-space:nowrap;
+  font-size:10px;font-weight:800;letter-spacing:.05em;line-height:1.2;
+  color:#fff;
+  text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 7px rgba(0,0,0,.8),
+    1px 0 2px rgba(0,0,0,.8),-1px 0 2px rgba(0,0,0,.8)}
+.map-box.zoom-low .city-pin .pin-name{padding:0}
+.map-box.zoom-high .city-pin .pin-name{letter-spacing:.04em}
+.city-pin.sel .pin-name{background:none;color:#ffd23f}
+.city-pin.full .pin-name{background:none;color:#ff9d94}
+.city-pin.locked .pin-name{background:none;color:#ffb3ab}
+.city-pin.cooldown .pin-name{background:none;color:#d8c9ff}
+.city-pin .pin-dot{position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-50%);pointer-events:none;
+  width:11px;height:11px;border-radius:50%;flex:none;
+  background:radial-gradient(circle at 35% 30%,#fff,#ffb15e 55%,#f06a1e);
+  box-shadow:0 0 0 2px rgba(255,255,255,.92),0 2px 7px rgba(0,0,0,.65)}
+.city-pin.sel .pin-dot{transform:translate(-50%,-50%) scale(1.35);
+  background:radial-gradient(circle at 35% 30%,#fff7e8,#ffc45e 55%,#ff8a3d);
+  box-shadow:0 0 0 2.5px #ffd23f,0 0 12px rgba(255,190,60,.85),
+    0 3px 9px rgba(0,0,0,.65)}
+/* somebody inside: gold ring round the dot, no names/icons */
+.city-pin.occupied .pin-dot{
+  box-shadow:0 0 0 2px #fff,0 0 0 4.5px rgba(255,210,63,.95),
+    0 0 10px rgba(255,210,63,.7),0 2px 7px rgba(0,0,0,.65)}
+.city-pin.sel.occupied .pin-dot{
+  box-shadow:0 0 0 2.5px #ffd23f,0 0 0 5px rgba(255,255,255,.9),
+    0 0 14px rgba(255,190,60,.9),0 3px 9px rgba(0,0,0,.65)}
+.city-pin.full .pin-dot{
+  background:radial-gradient(circle at 35% 30%,#ffcdd2,#e53935 60%,#8e0000)}
+.city-pin.locked .pin-dot{filter:none;opacity:.9;
+  background:radial-gradient(circle at 35% 30%,#d7ccc8,#8d6e63 60%,#4e342e)}
+.city-pin.cooldown .pin-dot{filter:none;opacity:.9;
+  background:radial-gradient(circle at 35% 30%,#e6deff,#9575cd 60%,#4527a0)}
+/* travelling roamer: small icon only, no name tag, not tappable */
+.roamer-pin{pointer-events:none;padding:0}
+.roamer-pin .mini-kaiju{width:22px;height:22px}
+.roamer-pin-name{display:none}
+/* the detail card is now a popup over the globe bottom; the globe
+   takes the row the card used to occupy below it */
+.map-box{height:min(98vw,45dvh)}
+@media(min-width:820px){.map-box{height:auto}}
+@media(max-height:700px) and (max-width:819px){
+  .map-box{height:min(90vw,38dvh)}}
+#city-card{position:absolute;left:8px;right:8px;bottom:8px;z-index:9;
+  background:linear-gradient(150deg,rgba(38,26,84,.94),rgba(18,11,48,.94));
+  backdrop-filter:blur(10px);
+  box-shadow:var(--kw-hairline),0 14px 34px rgba(0,0,0,.55);
+  transition:transform .22s ease,opacity .22s ease,
+    visibility 0s linear 0s}
+#city-card.minimized{opacity:0;pointer-events:none;visibility:hidden;
+  transform:translateY(16px) scale(.98);
+  transition:transform .22s ease,opacity .22s ease,
+    visibility 0s linear .22s}
+.city-min-btn{position:absolute;top:-11px;right:10px;z-index:2;
+  width:26px;height:26px;border-radius:50%;border:none;padding:0;
+  font-size:17px;font-weight:900;line-height:1;color:#ffe2ae;
+  background:rgba(38,26,84,.96);
+  box-shadow:var(--kw-hairline),0 4px 12px rgba(0,0,0,.5)}
+.city-min-btn:active{transform:scale(.92)}
+/* cooldown countdown rides above the open popup, never under it */
+.map-box.detail-open .cooldown-pill{bottom:104px}
+@media(max-width:420px){.map-box.detail-open .cooldown-pill{bottom:98px}}
+@media(prefers-reduced-motion:reduce){
+  #city-card,#city-card.minimized{transition:none}}

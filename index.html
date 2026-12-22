@@ -9,20 +9,20 @@
 <link rel="icon" type="image/svg+xml" href="images/favicon.svg"/>
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png"/>
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png"/>
-<link rel="manifest" href="manifest.webmanifest?v=1.15.7"/>
-<link rel="stylesheet" href="style.css?v=1.15.7"/>
-<link rel="preload" as="image" href="images/title-poster.jpg?v=1.15.7"/>
+<link rel="manifest" href="manifest.webmanifest?v=1.15.8"/>
+<link rel="stylesheet" href="style.css?v=1.15.8"/>
+<link rel="preload" as="image" href="images/title-poster.jpg?v=1.15.8"/>
 </head>
 <body>
 <div id="gl" aria-hidden="true"></div>
 
 <!-- ============ TITLE: painted poster (draft 2, lava logo) ============ -->
 <section id="screen-title" class="screen" role="button" aria-label="Kaiju World title — tap to continue">
-  <img class="title-poster" src="images/title-poster.jpg?v=1.15.7" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
+  <img class="title-poster" src="images/title-poster.jpg?v=1.15.8" alt="Kaiju World poster: a giant dinosaur kaiju with glowing blue spine spikes roaring on top of a miniature globe covered in world landmarks, under a cracked lava-stone KAIJU WORLD logo"/>
   <div class="title-glow" aria-hidden="true"></div>
   <div class="title-twinkle" aria-hidden="true"></div>
   <button id="btn-help-title" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
-  <div class="title-ver">v1.15.6</div>
+  <div class="title-ver">v1.15.8</div>
   <div id="title-tap">👆 TAP TO CONTINUE</div>
 </section>
 
@@ -30,7 +30,7 @@
 <section id="screen-start" class="screen" hidden>
   <button id="btn-help-select" class="help-btn" type="button" aria-label="How Kaiju World works" aria-haspopup="dialog">?</button>
   <div class="start-wrap">
-    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.15.7" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
+    <h1 class="logo-banner"><img class="kw-banner" src="images/banner.jpg?v=1.15.8" alt="KAIJU WORLD — bright glowing lava letters over planet Earth and world landmarks"/></h1>
     <p class="tagline">Roam the world. Smash the cities. Grow huge. 🌍</p>
     <div id="select-status" class="select-status">Finding world… 🌍</div>
     <div id="liveops-banner" class="liveops-banner" hidden></div>
@@ -62,7 +62,7 @@
     <p class="select-note">Kaiju are tied to this phone. 🌍 = saved in the permanent world ·
     📱 = this phone only. Species, colours and limits come from the world's flexible
     JSON config — new kaiju and cities can appear without a Worker code change.</p>
-    <div class="ver">v1.15.6</div>
+    <div class="ver">v1.15.8</div>
   </div>
 </section>
 
@@ -103,9 +103,10 @@
       and buildings and landmarks are much tougher — a normal building
       takes <b>2 stomps</b>, and a landmark is a big project worth <b>300 DP</b>. You can only
       <b>leave a city at its glowing green edge</b> — the Leave button lights up when you reach it.</p>
-      <p><b>Drag the globe</b> to spin it and tap a city pin. Mini kaiju icons on a pin show
-      <b>who is inside that city</b> right now — their species and colour! Each city holds
-      <b>max 4 kaiju</b> for now.</p>
+      <p><b>Drag the globe</b> to spin it and tap a city <b>dot</b> (the plain name
+      above it is not tappable) to pop up its detail: % standing and
+      <b>who is inside that city</b> right now. Tap anywhere else to
+      minimise the popup. Each city holds <b>max 4 kaiju</b> for now.</p>
       <p><b>The permanent world:</b> a tiny Cloudflare server remembers kaiju, DP, city damage
       and the <b>all-time leaderboard</b>, so the world keeps living even when everybody goes
       offline — cities keep rebuilding while nobody watches. Watch the status pill:
@@ -558,7 +559,18 @@
       <b>edge-distance banner</b> that blocked other kaiju HP bars
       — leaving still happens at the <b>glowing green edge</b>,
       and the Leave button lights up there.</p>
-      <p class="ver-line">Kaiju World v1.15.7</p>
+      <p><b>🌍 v1.15.8 clean globe:</b> city tags no longer hide
+      the planet. Each city is just a <b>dot with its name in
+      plain text above it</b> — no % pill, no occupant names on
+      the globe (those live in the detail popup and the Players
+      tab). The name itself is not tappable; <b>tap the dot</b>
+      to pop up the city detail with its % standing, who is
+      inside and the ENTER button. <b>Tap anywhere else</b> and
+      the popup minimises away. Dot positions were also checked
+      against the real latitude/longitude of all 20 cities and
+      the painted coastlines underneath them, so London and
+      friends now sit where they should.</p>
+      <p class="ver-line">Kaiju World v1.15.8</p>
       
     </div>
     <button id="btn-help-done" class="ghost-btn" type="button">Got it! 🦖</button>
@@ -569,7 +581,7 @@
 <section id="screen-world" class="screen" hidden>
   <div class="world-layout">
     <div class="map-pane">
-      <div id="map-box" class="map-box" aria-label="3D globe — drag to spin, pinch or scroll to zoom, tap a city pin">
+      <div id="map-box" class="map-box" aria-label="3D globe — drag to spin, pinch or scroll to zoom, tap a city dot for its detail">
         <div id="roamer-layer"></div>
         <div id="pin-layer"></div>
         <div id="net-status" class="net-status">Connecting…</div>
@@ -586,19 +598,23 @@
             <span class="cd-bar" aria-hidden="true"><i id="cooldown-pill-fill"></i></span>
           </span>
         </div>
-      </div>
-      <div id="city-card" class="city-card">
-        <div id="city-card-emoji" class="city-card-emoji"></div>
-        <div class="city-card-main">
-          <div class="city-card-top">
-            <span id="city-card-name">HONG KONG</span>
-            <span id="city-card-count" class="city-card-count">👥 0/4</span>
+        <!-- v1.15.8: city detail is a popup over the globe bottom.
+             It starts minimised; tapping a city DOT pops it up and
+             tapping anywhere else minimises it again (app.js). -->
+        <div id="city-card" class="city-card minimized" aria-hidden="true">
+          <div id="city-card-emoji" class="city-card-emoji"></div>
+          <div class="city-card-main">
+            <div class="city-card-top">
+              <span id="city-card-name">HONG KONG</span>
+              <span id="city-card-count" class="city-card-count">👥 0/4</span>
+            </div>
+            <div class="cr-bar"><div id="city-card-fill" class="cr-fill"></div></div>
+            <div id="city-card-sub" class="city-card-sub">100% standing</div>
+            <div id="city-card-occupants" class="city-card-occupants"></div>
           </div>
-          <div class="cr-bar"><div id="city-card-fill" class="cr-fill"></div></div>
-          <div id="city-card-sub" class="city-card-sub">100% standing</div>
-          <div id="city-card-occupants" class="city-card-occupants"></div>
+          <button id="btn-enter" class="enter-btn" type="button" tabindex="-1">ENTER ▶</button>
+          <button id="btn-city-min" class="city-min-btn" type="button" tabindex="-1" aria-label="Minimise city detail">⌄</button>
         </div>
-        <button id="btn-enter" class="enter-btn" type="button">ENTER ▶</button>
       </div>
     </div>
     <aside class="side-pane">
@@ -670,21 +686,21 @@
   <button id="btn-loading-cancel" class="loading-cancel" type="button">✖ Cancel</button>
 </div></div>
 
-<script src="three.min.js?v=1.15.7"></script>
-<script src="peerjs.min.js?v=1.15.7"></script>
-<script src="utils.js?v=1.15.7"></script>
-<script src="data.js?v=1.15.7"></script>
-<script src="profile.js?v=1.15.7"></script>
-<script src="scene-setup.js?v=1.15.7"></script>
-<script src="city.js?v=1.15.7"></script>
-<script src="landmarks.js?v=1.15.7"></script>
-<script src="kaiju.js?v=1.15.7"></script>
-<script src="army.js?v=1.15.7"></script>
-<script src="effects.js?v=1.15.7"></script>
-<script src="audio.js?v=1.15.7"></script>
-<script src="world.js?v=1.15.7"></script>
-<script src="world-config.js?v=1.15.7"></script>
-<script src="net.js?v=1.15.7"></script>
-<script src="app.js?v=1.15.7"></script>
+<script src="three.min.js?v=1.15.8"></script>
+<script src="peerjs.min.js?v=1.15.8"></script>
+<script src="utils.js?v=1.15.8"></script>
+<script src="data.js?v=1.15.8"></script>
+<script src="profile.js?v=1.15.8"></script>
+<script src="scene-setup.js?v=1.15.8"></script>
+<script src="city.js?v=1.15.8"></script>
+<script src="landmarks.js?v=1.15.8"></script>
+<script src="kaiju.js?v=1.15.8"></script>
+<script src="army.js?v=1.15.8"></script>
+<script src="effects.js?v=1.15.8"></script>
+<script src="audio.js?v=1.15.8"></script>
+<script src="world.js?v=1.15.8"></script>
+<script src="world-config.js?v=1.15.8"></script>
+<script src="net.js?v=1.15.8"></script>
+<script src="app.js?v=1.15.8"></script>
 </body>
 </html>

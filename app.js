@@ -1,4 +1,4 @@
-/* Kaiju World v1.15.7 — app.js: title poster, globe, city game
+/* Kaiju World v1.15.8 — app.js: title poster, globe, city game
    (v1.15.7 roamer-only entry fix + no edge banner + entering progress/cancel;
    v1.15.6 random corner city entry for players + CPU roamers;
     v1.15.0 globe pinch/wheel zoom + very slow idle turn;
@@ -8,7 +8,7 @@
 const $=id=>document.getElementById(id);
 const KW={profile:null,screen:'title',cities:loadCityCache(),roster:[],board:[],roamers:[],localRoamers:null,roamerTimer:null,
   selectedCity:'hk',muted:false,selSpecies:'godzilla',selColour:'grey',
-  peerStatus:'',peerOpts:{},deleteTarget:null,createBusy:false,worldTimer:null,
+  peerStatus:'',peerOpts:{},deleteTarget:null,createBusy:false,worldTimer:null,cityDetailOpen:false,
   lastEntryCorners:{}};
 let CS=null; /* city session */
 let enterSeq=0; /* v1.15.7: cancels an in-flight city entry */
@@ -43,8 +43,8 @@ const KAIJU_ICONS={godzilla:1,ghidorah:1,mecha:1,gamera:1,mothra:1,kong:1};
 const CITY_ICONS={nyc:1,tokyo:1,hk:1,paris:1,london:1,sf:1,cairo:1,rio:1,delhi:1,
   seoul:1,beijing:1,moscow:1,rome:1,sydney:1,honolulu:1,dubai:1,buenosaires:1,
   capetown:1,mexicocity:1,singapore:1};
-const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.7':null;
-const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.7':null;
+const kaijuIconSrc=sp=>KAIJU_ICONS[sp]?IMG_BASE+'kaiju-'+sp+'.jpg?v=1.15.8':null;
+const cityIconSrc=key=>CITY_ICONS[key]?IMG_BASE+'city-'+key+'.jpg?v=1.15.8':null;
 function iconImg(src,alt,cls){
   const img=document.createElement('img');
   img.src=src;img.alt=alt||'';img.className=cls||'kw-icon';
@@ -1775,20 +1775,26 @@ function buildPins(){
      transforms) exactly as they are. */
   const existing=[...layer.querySelectorAll('.city-pin')].map(b=>b.dataset.city);
   if(existing.length===CITY_KEYS.length&&
-     existing.every((k,i)=>k===CITY_KEYS[i]))return;
+     existing.every((k,i)=>k===CITY_KEYS[i])&&
+     !layer.querySelector('.pin-bar,.pin-icons,.pin-sel-icon'))return;
   layer.innerHTML='';
   for(const key of CITY_KEYS){
     const btn=document.createElement('button');
     btn.type='button';btn.className='city-pin pin-'+key;btn.dataset.city=key;
-    btn.setAttribute('aria-label','Select '+cityDef(key).name);
-    /* v1.8.1 declutter: pins are just dot + name + % (+ occupant
-       mini kaiju); the landmark icon shows only on the SELECTED pin
-       (and in the selected-city card below the globe) */
-    btn.innerHTML='<span class="pin-icons"></span><span class="pin-name"></span>'+
-      '<span class="pin-bar"><span class="pin-fill"></span></span>'+
-      '<span class="pin-sel-icon"></span>'+
-      '<span class="pin-dot"></span>';
-    btn.querySelector('.pin-sel-icon').appendChild(cityIconEl(key,'pin-city-icon'));
+    btn.setAttribute('aria-label','Show '+cityDef(key).name+' detail');
+    /* v1.15.8 declutter (option A): a pin is ONLY a dot with the
+       city name in plain text above it. No % tag, no recovery bar,
+       no occupant icons/names, no selected landmark picture on
+       the globe — all of that lives in the detail popup. The name
+       is pointer-events:none (style.css) and sits outside the
+       button's hit box, so ONLY the dot can be tapped. The button
+       box is centred on the projected lat/lon (projectPins uses
+       translate(-50%,-50%)), so the dot centre sits exactly on
+       the city — the old bottom-anchored tag stack floated the
+       dot ~8px above its true spot and the sideways label
+       nudges made whole cities look misplaced. */
+    btn.innerHTML='<span class="pin-name" aria-hidden="true"></span>'+
+      '<span class="pin-dot" aria-hidden="true"></span>';
     btn.addEventListener('click',ev=>{ev.stopPropagation();if(globePinchSuppressClick())return;selectCity(key,true);});
     btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
     layer.appendChild(btn);
@@ -1811,21 +1817,18 @@ function refreshPinsAndCities(){
     btn.classList.toggle('sel',key===KW.selectedCity);
     btn.classList.toggle('full',occ.length>=MAX_CITY_PLAYERS);
     btn.classList.toggle('locked',gate.blocked);
+    /* occupied = gold ring round the dot only; names/counts stay
+       in the detail popup + Players tab, never on the globe */
+    btn.classList.toggle('occupied',occ.length>0);
     const cdMs=cityCooldownMs();
     btn.classList.toggle('cooldown',cdMs>0);
-    /* v1.15.5: only write label/fill when they actually change.
-       This runs every second + every heartbeat; rewriting the
-       same text reflows the pin and its centred label jitters. */
-    const fillEl=btn.querySelector('.pin-fill');
-    if(fillEl.style.width!==rec+'%')fillEl.style.width=rec+'%';
-    const pinLabel=cdMs>0
-      ?(CITY_SHORT[key]||cityDef(key).name)+' ⏳'+fmtCountdown(cdMs)
-      :(gate.blocked?'🔒 ':'')+
-      (CITY_SHORT[key]||cityDef(key).name)+' '+rec+'%'+
-      (occ.length?' · '+occ.length+'/'+MAX_CITY_PLAYERS:'');
+    /* v1.15.8: plain city name above the dot, nothing else (a
+       lock glyph only while the rebuilding gate blocks entry).
+       v1.15.5: write it only when it changes — this runs every
+       second + every heartbeat and rewriting reflows the pin. */
+    const pinLabel=(gate.blocked?'🔒 ':'')+(CITY_SHORT[key]||cityDef(key).name);
     const nameEl=btn.querySelector('.pin-name');
-    if(nameEl.textContent!==pinLabel)nameEl.textContent=pinLabel;
-    fillOccupantIcons(btn.querySelector('.pin-icons'),occ);
+    if(nameEl&&nameEl.textContent!==pinLabel)nameEl.textContent=pinLabel;
   });
   const page=$('tab-cities');page.innerHTML='';
   for(const key of CITY_KEYS){
@@ -1901,9 +1904,26 @@ function refreshCityCard(){
   else if(cdMs>0)$('city-card-sub').textContent=cityCooldownText(cdMs);
   else if(gate.blocked)$('city-card-sub').textContent=gateText(gate)+' — let it rebuild!';
 }
+/* v1.15.8 city detail popup: tapping a city DOT (or its Cities
+   list row) pops the detail up over the globe bottom; tapping
+   anywhere else minimises it (document click handler in init).
+   Minimised = slid down + faded + untappable, globe fully clear. */
+function setCityDetail(open){
+  KW.cityDetailOpen=!!open;
+  const card=$('city-card');if(!card)return;
+  card.classList.toggle('minimized',!open);
+  card.setAttribute('aria-hidden',String(!open));
+  for(const id of['btn-enter','btn-city-min']){
+    const b=$(id);if(b)b.tabIndex=open?0:-1;
+  }
+  const box=$('map-box');
+  if(box)box.classList.toggle('detail-open',!!open);
+}
+function minimizeCityDetail(){if(KW.cityDetailOpen)setCityDetail(false);}
 function selectCity(key,face){
   KW.selectedCity=key;
   if(face)globeFaceCity(key,false); /* globe eases round to the city */
+  setCityDetail(true);
   refreshPinsAndCities();
   try{SFX.tick();}catch(e){}
 }
@@ -1932,8 +1952,9 @@ function projectPins(){
     btn.style.opacity=String(clamp((p.facing-.06)*3.2,0,1));
     btn.style.pointerEvents=p.facing>.22?'auto':'none';
     const scale=(.8+.2*clamp(p.facing,0,1))*(key===KW.selectedCity?1.14:1)*zoomScale;
+    /* dot centre exactly on the projected lat/lon */
     btn.style.transform='translate('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+
-      'px) translate(-50%,-100%) scale('+scale.toFixed(3)+')';
+      'px) translate(-50%,-50%) scale('+scale.toFixed(3)+')';
     btn.style.zIndex=String(10+Math.round(p.facing*20));
   });
   projectRoamers(box,w,h);
@@ -1953,16 +1974,13 @@ function projectRoamers(box,w,h){
   if(layer.dataset.sig!==sig){
     layer.dataset.sig=sig;layer.innerHTML='';
     for(const r of travelling){
-      const btn=document.createElement('button');
-      btn.type='button';btn.className='roamer-pin';btn.dataset.roamer=r.id;
-      btn.title=travelEmoji(r.species)+' 🤖 '+r.name+' travelling to '+cityDef(r.toSlug).name;
-      btn.setAttribute('aria-label',btn.title);
+      /* v1.15.8: travelling roamer = small icon only. No name tag
+         on the globe (Players tab has the full name) and not
+         tappable — only city dots open detail. */
+      const btn=document.createElement('div');
+      btn.className='roamer-pin';btn.dataset.roamer=r.id;
+      btn.setAttribute('aria-hidden','true');
       btn.appendChild(miniKaijuIcon(r.species,r.colour,r.name,true));
-      const nm=document.createElement('span');nm.className='roamer-pin-name';
-      nm.textContent=travelEmoji(r.species)+' '+r.name;
-      btn.appendChild(nm);
-      btn.addEventListener('click',ev=>{ev.stopPropagation();if(globePinchSuppressClick())return;selectCity(r.toSlug,true);});
-      btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
       layer.appendChild(btn);
     }
   }
@@ -1983,7 +2001,7 @@ function projectRoamers(box,w,h){
       btn.style.visibility='hidden';return;}
     btn.style.visibility='visible';
     btn.style.opacity=String(clamp((p.facing-.06)*3.2,0,1));
-    btn.style.pointerEvents=p.facing>.22?'auto':'none';
+    btn.style.pointerEvents='none';
     btn.style.transform='translate('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+
       'px) translate(-50%,-50%) scale('+clamp(Math.sqrt(Globe.zoom),.84,1.25).toFixed(3)+')';
     btn.style.zIndex=String(8+Math.round(p.facing*20));
@@ -2227,6 +2245,7 @@ async function enterWorld(profile){
   $('screen-city').hidden=true;$('screen-world').hidden=false;
   KW.screen='world';
   initGlobeScene();
+  setCityDetail(false);
   refreshMyCard();buildPins();
   globeFaceCity(KW.selectedCity,true);
   KW.roster=[];refreshRoster();refreshPinsAndCities();
@@ -2267,6 +2286,7 @@ function backToWorld(fromCityKey){
   const dtEl=$('destroyed-timer');if(dtEl)dtEl.hidden=true;
   KW.screen='world';
   initGlobeScene();
+  setCityDetail(false);
   if(!$('pin-layer').children.length)buildPins();
   /* v1.9.1: clear own presence LOCALLY first (pin/card/Players show
      World map + 0/4 at once), tell the server, THEN refetch — the
@@ -4970,7 +4990,7 @@ function bindInput(){
       hideSpinHint();initAudio();e.preventDefault();
       return;
     }
-    if(e.target.closest&&e.target.closest('.city-pin,.roamer-pin,#btn-net-retry'))
+    if(e.target.closest&&e.target.closest('.city-pin,#city-card,#btn-net-retry'))
       return; /* tap target: let its click work */
     globeDrag={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};
     Globe.dragging=true;Globe.targetYaw=null;Globe.targetPitch=null;
@@ -5056,6 +5076,31 @@ function bindInput(){
     initAudio();
     if(KW.selectedCity)enterCity(KW.selectedCity);
   });
+  const cityMin=$('btn-city-min');
+  if(cityMin)cityMin.addEventListener('click',ev=>{
+    ev.stopPropagation();minimizeCityDetail();try{SFX.tick();}catch(e){}
+  });
+  /* v1.15.8: while the city detail popup is showing, a tap/click
+     ANYWHERE else minimises it — globe, tabs, my-kaiju card, list
+     background, anywhere. The tap still does its normal job
+     (tab switch, mute, …); only the popup folds away. Exceptions:
+     the popup itself (ENTER / ⌄), a city dot and a Cities row
+     (those OPEN detail). A globe drag/pinch is not a tap, so
+     spinning/zooming with the popup up keeps it up: movement
+     from pointerdown to click over 12px, or a just-ended pinch,
+     does not minimise. */
+  let detailTapStart=null;
+  document.addEventListener('pointerdown',e=>{
+    detailTapStart={x:e.clientX,y:e.clientY};
+  },true);
+  document.addEventListener('click',e=>{
+    if(KW.screen!=='world'||!KW.cityDetailOpen)return;
+    if(e.target.closest&&e.target.closest('#city-card,.city-pin,.city-row'))return;
+    if(globePinchSuppressClick())return;
+    if(detailTapStart&&Math.hypot(e.clientX-detailTapStart.x,
+        e.clientY-detailTapStart.y)>12)return;
+    minimizeCityDetail();
+  });
   $('btn-leave').addEventListener('click',()=>leaveCity(false));
   const migHome=$('btn-migration-home');
   if(migHome)migHome.addEventListener('click',()=>{
@@ -5081,6 +5126,7 @@ function bindInput(){
       e.preventDefault();
     keys[e.key.toLowerCase()]=true;
     if(KW.screen==='title'&&(e.key==='Enter'||e.key===' ')){continueFromTitle();return;}
+    if(KW.screen==='world'&&e.key==='Escape'){minimizeCityDetail();return;}
     if(KW.screen!=='city'||e.repeat)return;
     if(e.key===' ')doAction({k:'stomp'});
     if(e.key==='h'||e.key==='H'||e.key==='f'||e.key==='F')doAction({k:'hit'});
@@ -5223,7 +5269,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   get HIT_BUILD_DMG(){return WORLD_CONFIG.combat.hit.buildingDamage;},
   KW_VERSION,
   get MAX_CITY_PLAYERS(){return MAX_CITY_PLAYERS;},
-  Globe,globeFaceCity,globeZoomTo,GLOBE_ZOOM_MIN,GLOBE_ZOOM_MAX,GLOBE_IDLE_SPEED,GLOBE_IDLE_DELAY,cityOccupants,projectPins,selectCity,
+  Globe,globeFaceCity,globeZoomTo,GLOBE_ZOOM_MIN,GLOBE_ZOOM_MAX,GLOBE_IDLE_SPEED,GLOBE_IDLE_DELAY,cityOccupants,projectPins,selectCity,setCityDetail,minimizeCityDetail,
   continueFromTitle,miniKaijuIcon,refreshPinsAndCities,refreshRoster,hostAddGuest,
   alertCityFull,CITY_LATLON,CITY_SCALE,standbyState,becomeCityHost,guestRejoined,hostRemovePlayer,mergeStandbyState,
   setRosterForTest:r=>{KW.roster=r;refreshRoster();refreshPinsAndCities();},

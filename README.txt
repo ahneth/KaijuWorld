@@ -1,4 +1,4 @@
-KAIJU WORLD v1.15.7 — ROAMER-CITY ENTRY FIX + NO EDGE BANNER
+KAIJU WORLD v1.15.8 — CLEAN GLOBE: DOT + PLAIN NAME, DETAIL POPUP
 ==================================================================
 DEPLOY (game): upload the WHOLE ROOT code files in this zip
 (index.html, style.css, app.js, world.js, profile.js, audio.js,
@@ -8,35 +8,56 @@ peerjs.min.js, manifest.webmanifest, sw.js, README.txt).
 images/, bgm/ and sfx/ are UNCHANGED — skip those folders.
 No Worker change, no SQL. Do NOT touch any kaiju-*-api worker.
 
-CHANGE
-- Bug: a city with only CPU roamers (no player) could freeze on
-  the entering screen 15-20s, then drop back to the globe.
-  Roamers counted as "occupants", so entry tried to join a host
-  that does not exist; a stale/ghost peer holding the city id
-  made it retry 3x with 5s timeouts.
-- Fix: only real players count as a host to join. Roamer-only
-  (or empty) city: you claim it and become host immediately,
-  then claim the roamers at once. Ghost id: one quick 2.5s
-  probe, then you host locally and grab the city id in the
-  background when it frees — no more freeze, no drop to globe.
-- Entering screen: progress text per step + Cancel button.
-  Cancel stops entry at once and destroys pending peers, so no
-  ghost host is left holding the city id.
-- Edge-distance banner removed entirely (it blocked other
-  kaiju HP bars and the view). Leaving still happens only at
-  the glowing green edge; Leave button lights up there, and
-  tapping Leave elsewhere explains in a toast.
-- Version 1.15.7 everywhere (?v=, sw.js, KW_VERSION, help).
-  Same file list as v1.15.6, nothing to delete.
+CHANGE (option A declutter, as picked)
+- Globe pins are now ONLY a dot with the city name in plain
+  text above it. No tag/pill, no % , no recovery bar, no
+  occupant icons or names, no selected-city picture on the
+  globe. Occupied city = gold ring round the dot; locked =
+  grey dot + lock glyph; full = red; cooldown = purple.
+  Travelling roamers = small icon only, no name tag.
+- The name is NOT clickable (pointer-events none, outside the
+  tap box). Only tapping the DOT shows detail: the city card
+  is now a popup over the globe bottom (% standing, who is
+  inside, ENTER). Tapping ANYWHERE else minimises it — globe,
+  tabs, my-kaiju card, anywhere (the tap still does its job).
+  Dragging/pinching the globe does not minimise. Cities-list
+  row tap also opens the popup; it starts minimised.
+- Dot placement checked: all 20 city lat/lon match the real
+  city centres (within 0.01 deg, Tokyo lon 0.04) and the
+  projection matches the globe texture. What looked off
+  (e.g. London) was the old tag stack floating the dot above
+  its spot + sideways label nudges + coarse coastlines that
+  put coastal cities in the painted sea. Dot centre is now
+  exactly on the city, labels centred above their own dot,
+  and coastlines refined (Britain, Italy, Arabia/Dubai,
+  Malay/Singapore, HK, Cairo, Cape Town, Rio, Buenos Aires,
+  SF, NYC, Tokyo, Sydney, Hawaii) — all 20 dots on land.
+  NOTE: live D1 config can override lat/lon; if a dot ever
+  moves, check the config document first.
+- Globe is a bit taller (detail card no longer takes a row).
+- Version 1.15.8 everywhere (?v=, sw.js, KW_VERSION, help;
+  stale v1.15.6 title/selection labels fixed too).
+  Same file list as v1.15.7, nothing to delete.
 
-RETEST: version reads v1.15.7; enter a roamer-only city — you
-are host in ~1s (ghost case ~3s max) with roamers inside.
-Cancel on the entering screen returns to the globe at once.
-In city: no edge banner over HP bars; Leave lights at edge.
+RETEST: version reads v1.15.8; globe shows dots + plain names
+only, no % tags hiding cities. Tap a name = nothing; tap the
+dot = detail popup; tap anywhere else = popup minimises.
+Spin/pinch with popup up = stays. London dot sits in SE
+England, Paris just south-east of it.
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.15.7 — ROAMER-CITY ENTRY FIX + NO EDGE BANNER
+- Roamer-only city could freeze entering 15-20s then drop to
+  globe: roamers counted as a host to join. Now only real
+  players are a host; roamer-only/empty = you host at once
+  and claim the roamers; ghost id = one 2.5s probe, then host
+  locally. Entering screen: progress + Cancel.
+- Edge-distance banner removed (blocked HP bars/view); leave
+  only at the glowing green edge, Leave lights up there.
+
 
 v1.15.6 — RANDOM CORNER CITY ENTRY
 - Every entry (host, guest, CPU roamer) starts in a random map
