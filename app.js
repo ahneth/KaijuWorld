@@ -1,6 +1,8 @@
-/* Kaiju World v1.16.2 — app.js: title poster, globe, city game
-   (v1.16.2 roamer birth = level-spread tiers over ALL player
-   kaiju, online + offline; existing roamers unchanged;
+/* Kaiju World v1.16.3 — app.js: title poster, globe, city game
+   (v1.16.3 roamer birth = level-spread tiers, Min from kaiju
+   active in the last 3 days, Max from ALL player kaiju,
+   1 weak / 3 medium / 2 medium-high / 1 high; existing
+   roamers unchanged;
    v1.16.0 presence lease + one-instance lock + fail-closed ALONE
    sandbox + diagnostics + TURN-relay join retry;
    v1.15.10 wading kaiju (max 25% submerged) + wakes + land-only tanks;
@@ -1340,10 +1342,11 @@ function miniKaijuIcon(species,colourId,name,cpu){
    6-8 wild CPU kaiju roam the world (config roamers.count,
    default 7), max 2 per city, city cap 4 kaiju TOTAL. Permanent
    world: the server owns them (lazy tick, birth/rebirth by
-   slot level-spread tier over ALL player kaiju, online +
-   offline, DP +/-spread% — config roamers.birthDpSpreadPct,
-   default 30; roamers and deleted kaiju never count, and
-   existing roamers are never rescaled; v1.16.2), empty-city
+   slot level-spread tier — Min from kaiju active in the last
+   3 days, Max from ALL player kaiju — DP +/-spread%, config
+   roamers.birthDpSpreadPct, default 30; roamers and deleted
+   kaiju never count, and existing roamers are never
+   rescaled; v1.16.3), empty-city
    damage to a per-visit randomized floor (v1.15.0: rolled
    50-70% on entry/claim, kept for that whole visit, roamer
    leaves when the city reaches its rolled floor),
@@ -1467,28 +1470,34 @@ function localTravelMs(fromSlug,toSlug){
 }
 const localStayMs=()=>Math.round((roamerCfg().stayMinMinutes+
   Math.random()*(roamerCfg().stayMaxMinutes-roamerCfg().stayMinMinutes))*60000);
-/* Birth/rebirth DP (v1.16.2 level-spread tiers, replacing the
-   v1.16.1 median): Min level = the birthTierMinPercentile
-   (default 20th) percentile level of ALL player kaiju, online
-   + offline — the roamers worker reads every non-deleted kaiju
-   row in D1 — and Max level = the highest player level. Each
-   slot sits at Min + fraction x (Max-Min) LEVELS, fractions
-   from config roamers.birthTierSpreadFractions (default
-   [0,0,.2,.2,.4,.4,.6]: 2 weak, 2 medium, 2 medium-high,
+/* Birth/rebirth DP (v1.16.3 level-spread tiers, active Min):
+   Min level = the birthTierMinPercentile (default 20th)
+   percentile level of kaiju ACTIVE in the last
+   birthTierActiveDays (default 3 days) — the roamers worker
+   reads kaiju.last_active_at (presence login/heartbeat,
+   backfilled from updated_at/hp_updated_at/session last_seen)
+   in D1, so quitters age out of the weak tier and returning
+   or new players re-aim it at once. Max level = the highest
+   level of ALL player kaiju, active or not. Each slot sits
+   at Min + fraction x (Max-Min) LEVELS, fractions from config
+   roamers.birthTierSpreadFractions (default
+   [0,.2,.2,.2,.4,.4,.6]: 1 weak, 3 medium, 2 medium-high,
    1 high; slots past the list cycle it). Levels, not raw DP:
-   DP is quadratic, so a DP spread would leave no roamers where
-   most players actually are. The target level converts back
-   to DP on the progression curve, then rolls
+   DP is quadratic, so a DP spread would leave no roamers
+   where most players actually are. The target level converts
+   back to DP on the progression curve, then rolls
    +/-roamers.birthDpSpreadPct (default 30). Roamers are
    excluded entirely and existing roamers are never rescaled;
-   only a birth/rebirth rolls, in its own slot's tier. Locally
-   (ALONE sandbox / roamers worker down) the same tiers are
-   taken over every player kaiju this phone knows: its own
-   kaiju list, the all-time leaderboard (online + offline
-   players) and the online roster, de-duplicated by name
-   (names are unique in the permanent world), freshest copy
-   winning, my current local DP last. Percentile = linear
-   interpolation between the nearest ranks. */
+   only a birth/rebirth rolls, in its own slot's tier.
+   Locally (ALONE sandbox / roamers worker down) the phone
+   has no last_active_at for other players, so the same rule
+   is approximated with what it knows: Min over the kaiju it
+   knows are active (online roster + my current kaiju), Max
+   over every player kaiju it knows (own list + all-time
+   leaderboard + roster, de-duplicated by name, freshest copy
+   winning, my current local DP last). Nobody known active =
+   Min falls back to all known, like the worker. Percentile
+   = linear interpolation between the nearest ranks. */
 function percentileLevelOf(levels,pct){
   if(!levels.length)return null;
   const s=levels.slice().sort((a,b)=>a-b);
@@ -1496,28 +1505,39 @@ function percentileLevelOf(levels,pct){
   const lo=Math.floor(rank),hi=Math.ceil(rank);
   return s[lo]+(s[hi]-s[lo])*(rank-lo);
 }
-function localAllPlayerLevels(){
-  const byKey=new Map();
-  const add=(k,dp)=>{
+function localPlayerLevelSets(){
+  const allByKey=new Map(),activeByKey=new Map();
+  const addTo=(map,k,dp)=>{
     if(!k||k.cpu||isCpuId(k.id)||k.deletedAt||k.deleted)return;
     const key=k.name?'name:'+nameKeyOf(k.name):(k.id?'id:'+k.id:null);
-    if(key)byKey.set(key,Math.max(0,dp==null?k.dp||0:dp));
+    if(key)map.set(key,Math.max(0,dp==null?k.dp||0:dp));
   };
-  for(const k of loadKaijuList())add(k);
-  for(const r of KW.board||[])add(r);   /* all players, on+off */
-  for(const r of KW.roster||[])add(r);  /* online, fresher */
-  if(KW.profile)add(KW.profile,KW.profile.dp||0); /* freshest */
-  return [...byKey.values()].map(dp=>levelFromDP(dp));
+  for(const k of loadKaijuList())addTo(allByKey,k);
+  for(const r of KW.board||[])addTo(allByKey,r);   /* all, on+off */
+  for(const r of KW.roster||[]){addTo(allByKey,r);addTo(activeByKey,r);}
+  if(KW.profile){addTo(allByKey,KW.profile,KW.profile.dp||0);
+    addTo(activeByKey,KW.profile,KW.profile.dp||0);} /* freshest */
+  const levels=map=>[...map.values()].map(dp=>levelFromDP(dp));
+  return{allLevels:levels(allByKey),activeLevels:levels(activeByKey)};
 }
+function localAllPlayerLevels(){return localPlayerLevelSets().allLevels;}
+function localActivePlayerLevels(){
+  return localPlayerLevelSets().activeLevels;}
 function roamerBirthTier(slot,levels){
-  if(!levels||!levels.length)return null;
+  /* levels: {activeLevels,allLevels} (a plain array = both) */
+  const allLevels=Array.isArray(levels)?levels
+    :(levels&&levels.allLevels)||[];
+  const activeLevels=Array.isArray(levels)?levels
+    :(levels&&levels.activeLevels)||[];
+  if(!allLevels.length)return null;
   const cfg=roamerCfg();
-  const minLevel=percentileLevelOf(levels,
+  const minLevels=activeLevels.length?activeLevels:allLevels;
+  const minLevel=percentileLevelOf(minLevels,
     cfg.birthTierMinPercentile==null?20:cfg.birthTierMinPercentile);
-  const maxLevel=Math.max.apply(null,levels);
+  const maxLevel=Math.max.apply(null,allLevels);
   const fractions=(cfg.birthTierSpreadFractions&&
     cfg.birthTierSpreadFractions.length)
-    ?cfg.birthTierSpreadFractions:[0,0,.2,.2,.4,.4,.6];
+    ?cfg.birthTierSpreadFractions:[0,.2,.2,.2,.4,.4,.6];
   const slotIndex=Math.abs(Math.trunc(slot||0))%fractions.length;
   const fraction=clamp(fractions[slotIndex],0,1);
   const targetLevel=clamp(minLevel+fraction*(maxLevel-minLevel),
@@ -1525,11 +1545,12 @@ function roamerBirthTier(slot,levels){
   const curve=WORLD_CONFIG.progression.levelCurve;
   const baseDp=curve.coefficient*
     Math.pow(Math.max(0,targetLevel-1),curve.exponent);
-  return{minLevel,maxLevel,fraction,targetLevel,baseDp};
+  return{minLevel,maxLevel,fraction,targetLevel,baseDp,
+    activeCount:activeLevels.length,count:allLevels.length};
 }
 function localBirthDp(slot){
   const cfg=roamerCfg();
-  const tier=roamerBirthTier(slot,localAllPlayerLevels());
+  const tier=roamerBirthTier(slot,localPlayerLevelSets());
   const base=tier?tier.baseDp:cfg.fallbackDp; /* none known */
   const spread=cfg.birthDpSpreadPct/100;
   return Math.max(0,Math.round(base*(1+(Math.random()*2-1)*spread)));
@@ -2781,7 +2802,8 @@ async function syncWorld(){
    roamers worker (v1.10.0), so the roster/city occupants the
    tick sees already include me. Roamer birth DP itself no
    longer depends on who is online: since v1.16.2 it follows
-   the slot level-spread tiers over ALL player kaiju. */
+   the slot level-spread tiers (Min = kaiju active in the
+   last 3 days, Max = highest of all player kaiju). */
 async function presenceThenSync(){
   /* Lease heartbeat first (registers presence before the roamer
      tick, v1.10.0), then the world/roster sync. No main-worker
@@ -6398,7 +6420,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   applyWorldConfig,loadWorldConfig,refreshConfigUI,refreshLiveopsBanner,
   localRoamerTick,claimCityRoamers,reportCityRoamers,roamerAI,aliveRoamers,cityRoamers,normalizeRoamer,spawnCityRoamer,rollEmptyCityFloor,ensureRoamerFloor,pruneStaleRoamers,resumePresence,reloadAuthoritativeState,setReconnectBanner,
   pickCityEntrySpawn,cityEntryAnchors,welcomePlayerStates,guestWelcome,
-  localAllPlayerLevels,percentileLevelOf,roamerBirthTier,localBirthDp,presenceThenSync,
+  localAllPlayerLevels,localActivePlayerLevels,localPlayerLevelSets,percentileLevelOf,roamerBirthTier,localBirthDp,presenceThenSync,
   speciesDef,cityDef,colourById,getConfig:()=>WORLD_CONFIG,
   getConfigMeta:()=>CONFIG_META,featureEnabled,liveopsBlockReason,
   get SPECIES_ORDER(){return SPECIES_ORDER;},

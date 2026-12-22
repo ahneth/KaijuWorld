@@ -1,68 +1,94 @@
-KAIJU WORLD v1.16.2 — ROAMER LEVEL-SPREAD TIERS
+KAIJU WORLD v1.16.3 — ACTIVE-PLAYER ROAMER TIERS (1/3/2/1)
 ==================================================================
 
-DEPLOY (in this order):
-1. ROAMERS WORKER (separate auto-deploy package
-   KaijuRoamersAutoDeploy_*.zip): upload ONLY
-   workers/roamers/worker.js to GitHub, commit. The
-   deploy-roamers workflow auto-deploys it (green tick).
-   Verify: https://kaiju-roamers-api.kneth-vpn.workers.dev/api/health
-   returns version 1.4.0 + feature "level-spread-birth-tiers".
+DEPLOY (in this order — each worker is its own auto-deploy
+package; SQL: NONE, both workers self-migrate):
+1. PRESENCE WORKER (KaijuWorldPresenceAutoDeploy_*.zip):
+   upload ONLY workers/presence/worker.js to GitHub, commit.
+   The existing deploy-presence workflow auto-deploys it
+   (green tick). Verify:
+   https://kaiju-presence-api.kneth-vpn.workers.dev/api/health
+   returns version 1.1.0 + feature "kaiju-last-active".
    wrangler.toml + workflow in the package are UNCHANGED
    reference copies — do not re-upload them.
-2. GAME: upload the WHOLE ROOT code files in this zip
+2. ROAMERS WORKER (KaijuRoamersAutoDeploy_*.zip): upload ONLY
+   workers/roamers/worker.js to GitHub, commit; deploy-roamers
+   auto-deploys it (green tick). Verify:
+   https://kaiju-roamers-api.kneth-vpn.workers.dev/api/health
+   returns version 1.5.0 + feature "active-player-tier-min".
+   wrangler.toml + workflow UNCHANGED — do not re-upload.
+3. GAME: upload the WHOLE ROOT code files in this zip
    (index.html, style.css, app.js, world.js, profile.js, audio.js,
    data.js, city.js, landmarks.js, kaiju.js, army.js, effects.js,
    scene-setup.js, utils.js, net.js, world-config.js, three.min.js,
    peerjs.min.js, manifest.webmanifest, sw.js, README.txt).
    images/, bgm/ and sfx/ are UNCHANGED — skip those folders.
-   (Game first also works: old worker keeps the v1.16.1 median
-   rule until step 1 lands; help text describes the new rule.)
-3. Main kaiju-world-api (v1.2.0), kaiju-names-api and
-   kaiju-presence-api are UNTOUCHED — do not upload them.
-   SQL: NONE for defaults. Optional D1 tuning only:
+4. Main kaiju-world-api (v1.2.0) and kaiju-names-api are
+   UNTOUCHED — do not upload them. Optional D1 tuning only:
+   roamers.birthTierActiveDays = 3,
    roamers.birthTierMinPercentile = 20,
    roamers.birthTierSpreadFractions =
-   [0, 0, 0.2, 0.2, 0.4, 0.4, 0.6],
+   [0, 0.2, 0.2, 0.2, 0.4, 0.4, 0.6],
    roamers.birthDpSpreadPct = 30.
+   (A document still carrying the old v1.16.2 fractions
+   [0,0,0.2,0.2,0.4,0.4,0.6] is auto-migrated to the new
+   mix; any other fractions are honoured as tuned.)
+5. OPTIONAL one-time wipe: existing roamers keep their DP
+   until death. To re-spawn all 7 in the new tiers at once,
+   run roamers-wipe-respawn.sql (in the roamers package,
+   pure SQL, copy-all-and-run in D1) AFTER step 2 is live,
+   then refresh the game.
 
 CHANGE
-- Roamer birth/rebirth (worker v1.4.0 + local sandbox) now
-  uses LEVEL-SPREAD TIERS, replacing the v1.16.1 median:
-  Min = 20th-percentile LEVEL of ALL player kaiju (online +
-  offline; quick ditchers below it ignored), Max = highest
-  player level. Slots ladder over the level spread:
-  2 weak at Min, 2 medium at Min + 20% of spread,
-  2 medium-high at +40%, 1 high at +60%.
-- Target level converts back to DP on the quadratic curve
-  (50 x (level-1)^2 by default; progression config honoured),
-  then DP rolls +/-roamers.birthDpSpreadPct (default 30%).
-  Example Min Lv 9 / Max Lv 150: tiers near Lv 9 / 37 / 65 /
-  94 before the roll — not raw-DP tiers, so the middle levels
-  where most players are actually get roamers.
-- Percentile = linear interpolation between nearest ranks.
-  Roamers (separate table) and deleted kaiju never count;
-  every living player kaiju counts once; births do not wait
-  for somebody to log in. Slots past the fraction list cycle
-  it if roamers.count is raised.
-- Existing living roamers are NEVER rescaled — they keep
-  their DP until death; rebirth rolls in the same slot's tier.
-- ALONE sandbox / roamers-worker-down local roamers use the
-  same tiers over the player kaiju the phone knows (own
-  kaiju + leaderboard + roster, de-duplicated by name).
-- Help text updated; version 1.16.2 everywhere (?v=, sw.js,
+- Too many created-then-quit kaiju dragged the weak tier to
+  Lv 9. Roamer birth/rebirth Min is now the 20th-percentile
+  LEVEL of kaiju ACTIVE in the last 3 days
+  (roamers.birthTierActiveDays); Max stays the highest level
+  of ALL player kaiju. Quitters age out after 3 days;
+  returning or new players are active at once and the tiers
+  re-aim on the next birth/rebirth automatically.
+- Slot mix changed to 1 weak at Min, 3 medium at Min + 20%
+  of the level spread, 2 medium-high at +40%, 1 high at
+  +60%. Target level converts to DP on the quadratic curve,
+  then rolls +/-roamers.birthDpSpreadPct (default 30%).
+- New kaiju.last_active_at (presence worker v1.1.0): stamped
+  on login/logout, throttled to once per 5 minutes on the
+  10s heartbeat, backfilled once from the max of updated_at /
+  hp_updated_at / presence session + legacy presence
+  last_seen. No SQL to run — self-migrating, and the roamers
+  worker repairs/backfills it too, so deploy order is safe.
+- "Active" also counts updated_at / hp_updated_at / session
+  last_seen, so the window is right even before the next
+  presence stamp. Nobody active in the window (world dormant
+  >3 days) = Min falls back to the percentile over all
+  kaiju; births never freeze.
+- Roamers (separate table) and deleted kaiju never count;
+  existing living roamers are NEVER rescaled — rebirth rolls
+  in the same slot's new tier.
+- ALONE sandbox local roamers mirror the rule with what the
+  phone knows: Min over online roster + my kaiju, Max over
+  own list + leaderboard + roster.
+- Help text updated; version 1.16.3 everywhere (?v=, sw.js,
   KW_VERSION, help). Same root file list, nothing to delete.
 
 RETEST (phone):
-1. Upload workers/roamers/worker.js only; health = v1.4.0.
-2. Upload game root; title/selection shows v1.16.2.
-3. Players tab: existing roamers keep their DP. As roamers
-   die and rebirth (~10 min), the 7 slots should settle into
-   2 weak / 2 medium / 2 medium-high / 1 high by level.
+1. Upload presence worker.js only; health = v1.1.0.
+2. Upload roamers worker.js only; health = v1.5.0.
+3. Upload game root; title/selection shows v1.16.3.
+4. Optional wipe SQL, refresh: Players tab roamers should
+   read roughly 1 weak / 3 medium / 2 medium-high / 1 high
+   by level, weak no longer stuck at quitter level.
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.16.2 — ROAMER LEVEL-SPREAD TIERS (Min over ALL, superseded)
+- Min = 20th-percentile level of ALL player kaiju, Max =
+  highest level; slots 2 weak / 2 medium / 2 medium-high /
+  1 high at Min/+20%/+40%/+60% of the level spread, DP
+  +/-30% (roamers worker v1.4.0). Replaced in v1.16.3:
+  inactive quitters dragged Min (weak Lv 9) too low.
 
 v1.16.1 — ROAMER DP = MEDIAN OF ALL PLAYERS (superseded)
 - Birth/rebirth DP was +/-30% of the median DP of ALL player
