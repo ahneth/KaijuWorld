@@ -1,5 +1,5 @@
 /* ============================================================
-   kaiju-presence-api v1.0.0 — presence lease + one-instance lock
+   kaiju-presence-api v1.1.0 — presence lease + one-instance lock
    ------------------------------------------------------------
    NEW small Worker beside kaiju-world-api v1.2.0 (untouched),
    kaiju-names-api and kaiju-roamers-api. All share ONE D1
@@ -10,6 +10,10 @@
        explicit takeover that kicks the old session
      - the authoritative roster (online / inactive)
      - city host claims tied to the session, ghost expiry 20s
+     - kaiju.last_active_at (v1.1.0): stamped on login/logout,
+       throttled on heartbeat; backfilled once from the max of
+       updated_at / hp_updated_at / session + legacy presence
+       last_seen, so roamer tiers can tell who played lately
    It mirrors the lease into the legacy `presence` table and the
    `cities` host columns so the untouched main/roamers Workers
    keep seeing the same truth. Legacy presence/host rows with
@@ -23,7 +27,7 @@
    that on its write endpoints. No secrets live in this file.
    ============================================================ */
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const GAME_ORIGIN = 'https://ahneth.github.io';
 const MIN_GAME_VERSION = '1.16.0';
 const HEARTBEAT_SEC = 10;
@@ -31,6 +35,10 @@ const INACTIVE_SEC = 30;
 const OFFLINE_SEC = 90;
 const HOST_LEASE_SEC = 20;
 const EJECT_COOLDOWN_SEC = 30;
+/* last_active_at heartbeat stamp throttle: the roamer tier
+   window is days, so 5-minute precision is plenty and the
+   10s heartbeat does not write the kaiju row every time. */
+const LAST_ACTIVE_THROTTLE_MS = 5 * 60 * 1000;
 const MAX_BODY_BYTES = 16384;
 const MAX_ATTRS_BYTES = 4096;
 
@@ -199,8 +207,12 @@ async function ensureSchema(env) {
       ['attrs', "TEXT NOT NULL DEFAULT '{}'"]]);
     await ensureColumns(env, 'presence_city_hosts', [
       ['peer_id', 'TEXT'], ['epoch', 'INTEGER NOT NULL DEFAULT 1']]);
-    await ensureColumns(env, 'kaiju',
-      [['attrs', "TEXT NOT NULL DEFAULT '{}'"]]);
+    await ensureColumns(env, 'kaiju', [
+      ['attrs', "TEXT NOT NULL DEFAULT '{}'"],
+      ['hp_updated_at', 'INTEGER NOT NULL DEFAULT 0'],
+      ['updated_at', 'INTEGER NOT NULL DEFAULT 0'],
+      ['deleted_at', 'INTEGER'],
+      ['last_active_at', 'INTEGER']]);
     await ensureColumns(env, 'cities',
       [['attrs', "TEXT NOT NULL DEFAULT '{}'"]]);
     await env.DB.prepare(`CREATE INDEX IF NOT EXISTS
@@ -209,6 +221,22 @@ async function ensureSchema(env) {
       idx_presence_sessions_loc ON presence_sessions(location, status)`).run();
     await env.DB.prepare(`CREATE INDEX IF NOT EXISTS
       idx_presence_hosts_kaiju ON presence_city_hosts(kaiju_id)`).run();
+    await env.DB.prepare(`CREATE INDEX IF NOT EXISTS
+      idx_kaiju_last_active ON kaiju(last_active_at)`).run();
+    /* One-time backfill (NULL rows only, so re-runs and cold
+       isolates are no-ops): a kaiju was last active at the
+       newest timestamp it already has — progress/HP writes or
+       a presence session/legacy presence sighting. Quitters
+       keep their old stamp, so they age out of the roamer
+       tier window exactly as they should. */
+    await env.DB.prepare(
+      `UPDATE kaiju SET last_active_at = MAX(
+         COALESCE(updated_at, 0), COALESCE(hp_updated_at, 0),
+         COALESCE((SELECT MAX(last_seen) FROM presence_sessions
+           WHERE presence_sessions.kaiju_id = kaiju.id), 0),
+         COALESCE((SELECT MAX(last_seen) FROM presence
+           WHERE presence.kaiju_id = kaiju.id), 0))
+       WHERE last_active_at IS NULL`).run();
   })();
   try {
     await schemaPromise;
@@ -255,6 +283,25 @@ async function myKaiju(env, deviceId, kaijuId) {
   return env.DB.prepare(
     'SELECT * FROM kaiju WHERE id = ? AND device_id = ? ' +
     'AND deleted_at IS NULL').bind(kaijuId, deviceId).first();
+}
+
+/* Stamp kaiju.last_active_at. Login/logout force it; the 10s
+   heartbeat (and host heartbeat/claim) only writes when the
+   stamp is older than LAST_ACTIVE_THROTTLE_MS. The kaiju row
+   the caller already fetched decides, so a throttled heartbeat
+   costs no extra query or write. Never blocks presence. */
+async function markKaijuActive(env, kaiju, now, force) {
+  if (!kaiju || !kaiju.id) return;
+  const last = Number(kaiju.last_active_at) || 0;
+  if (last >= now) return;
+  if (!force && now - last < LAST_ACTIVE_THROTTLE_MS) return;
+  try {
+    await env.DB.prepare(
+      'UPDATE kaiju SET last_active_at = ? WHERE id = ? ' +
+      'AND (last_active_at IS NULL OR last_active_at < ?)')
+      .bind(now, kaiju.id, now).run();
+    kaiju.last_active_at = now;
+  } catch (e) { /* activity stamp must never block presence */ }
 }
 
 /* ---------- lease state machine ----------
@@ -550,7 +597,8 @@ export default {
         if (method !== 'GET') return fail(request, 405, 'method not allowed');
         return ok(request, {
           features: ['presence-lease', 'one-instance-lock', 'takeover',
-            'authoritative-roster', 'session-city-host'],
+            'authoritative-roster', 'session-city-host',
+            'kaiju-last-active'],
           timings: { heartbeatSec: HEARTBEAT_SEC,
             inactiveSec: INACTIVE_SEC, offlineSec: OFFLINE_SEC,
             hostLeaseSec: HOST_LEASE_SEC },
@@ -611,6 +659,7 @@ export default {
           const next = await touchSession(env, mine, {
             location: resumeLoc, peerId: cleanPeer(body.peerId),
             gameVersion: cleanVersion(body.gameVersion) }, now);
+          await markKaijuActive(env, kaiju, now, true);
           return ok(request, { session: publicSession(next, now),
             resumed: true, ejected: resumeLoc !== location,
             ...(await rosterSnapshot(env, now)) });
@@ -666,6 +715,7 @@ export default {
             takeoverCount + (live.length ? 1 : 0)).run();
         const row = await sessionRow(env, kaiju.id);
         await mirrorLegacyPresence(env, row, now);
+        await markKaijuActive(env, kaiju, now, true);
         return ok(request, { session: publicSession(row, now),
           resumed: false, tookOver: live.length > 0,
           ...(await rosterSnapshot(env, now)) });
@@ -717,6 +767,7 @@ export default {
           peerId: body.peerId !== undefined
             ? cleanPeer(body.peerId) : undefined,
           gameVersion: cleanVersion(body.gameVersion) }, now);
+        await markKaijuActive(env, auth.kaiju, now, false);
         /* Piggybacked host renewal: only the session that owns
            the claim can renew it; a stale host is told plainly. */
         let host = null;
@@ -768,6 +819,7 @@ export default {
             auth.session.session_id).run();
         await env.DB.prepare('DELETE FROM presence WHERE kaiju_id = ?')
           .bind(auth.session.kaiju_id).run();
+        await markKaijuActive(env, auth.kaiju, now, true);
         return ok(request, { loggedOut: true });
       }
 
@@ -829,6 +881,7 @@ export default {
           await touchSession(env, auth.session,
             { location: slug,
               peerId: cleanPeer(body.peerId) || undefined }, now);
+          await markKaijuActive(env, auth.kaiju, now, false);
           await mirrorCityHost(env,
             { city_slug: slug, kaiju_id: existing.kaiju_id,
               peer_id: cleanPeer(body.peerId) || existing.peer_id }, now);
@@ -879,6 +932,7 @@ export default {
         await touchSession(env, auth.session,
           { location: slug,
             peerId: cleanPeer(body.peerId) || undefined }, now);
+        await markKaijuActive(env, auth.kaiju, now, false);
         await mirrorCityHost(env,
           { city_slug: slug, kaiju_id: auth.kaiju.id,
             peer_id: cleanPeer(body.peerId) }, now);
