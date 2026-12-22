@@ -1,4 +1,4 @@
-KAIJU WORLD v1.15.8 — CLEAN GLOBE: DOT + PLAIN NAME, DETAIL POPUP
+KAIJU WORLD v1.15.9 — 3D BUTTONS + CITY CAMERA ZOOM/TILT
 ==================================================================
 DEPLOY (game): upload the WHOLE ROOT code files in this zip
 (index.html, style.css, app.js, world.js, profile.js, audio.js,
@@ -8,46 +8,39 @@ peerjs.min.js, manifest.webmanifest, sw.js, README.txt).
 images/, bgm/ and sfx/ are UNCHANGED — skip those folders.
 No Worker change, no SQL. Do NOT touch any kaiju-*-api worker.
 
-CHANGE (option A declutter, as picked)
-- Globe pins are now ONLY a dot with the city name in plain
-  text above it. No tag/pill, no % , no recovery bar, no
-  occupant icons or names, no selected-city picture on the
-  globe. Occupied city = gold ring round the dot; locked =
-  grey dot + lock glyph; full = red; cooldown = purple.
-  Travelling roamers = small icon only, no name tag.
-- The name is NOT clickable (pointer-events none, outside the
-  tap box). Only tapping the DOT shows detail: the city card
-  is now a popup over the globe bottom (% standing, who is
-  inside, ENTER). Tapping ANYWHERE else minimises it — globe,
-  tabs, my-kaiju card, anywhere (the tap still does its job).
-  Dragging/pinching the globe does not minimise. Cities-list
-  row tap also opens the popup; it starts minimised.
-- Dot placement checked: all 20 city lat/lon match the real
-  city centres (within 0.01 deg, Tokyo lon 0.04) and the
-  projection matches the globe texture. What looked off
-  (e.g. London) was the old tag stack floating the dot above
-  its spot + sideways label nudges + coarse coastlines that
-  put coastal cities in the painted sea. Dot centre is now
-  exactly on the city, labels centred above their own dot,
-  and coastlines refined (Britain, Italy, Arabia/Dubai,
-  Malay/Singapore, HK, Cairo, Cape Town, Rio, Buenos Aires,
-  SF, NYC, Tokyo, Sydney, Hawaii) — all 20 dots on land.
-  NOTE: live D1 config can override lat/lon; if a dot ever
-  moves, check the config document first.
-- Globe is a bit taller (detail card no longer takes a row).
-- Version 1.15.8 everywhere (?v=, sw.js, KW_VERSION, help;
-  stale v1.15.6 title/selection labels fixed too).
-  Same file list as v1.15.7, nothing to delete.
+CHANGE
+- Every button is 3D raised: thick bottom edge, top highlight,
+  big soft shadow. Press and hold: it sinks in, edge collapses,
+  inner shadow — ENTER, BEAM/HIT/ROAR/STOMP diamond, tabs,
+  selection and popup buttons. Cards/panels stay flat; disabled
+  or cooling-down buttons sit flat. Joystick unchanged.
+- City camera: pinch/spread two fingers on the empty city view
+  to zoom in/out (mouse wheel or +/- keys on desktop).
+- Swipe up/down on the empty city view to tilt viewing angle:
+  drag down = higher top-down, drag up = flatter. Joystick and
+  buttons never join the gestures. Zoom + angle remembered for
+  the session, city to city. Press 0 to reset camera.
+- Version 1.15.9 everywhere (?v=, sw.js, KW_VERSION, help).
+  Same file list as v1.15.8, nothing to delete.
 
-RETEST: version reads v1.15.8; globe shows dots + plain names
-only, no % tags hiding cities. Tap a name = nothing; tap the
-dot = detail popup; tap anywhere else = popup minimises.
-Spin/pinch with popup up = stays. London dot sits in SE
-England, Paris just south-east of it.
+RETEST: version reads v1.15.9. Hold ENTER and diamond buttons:
+raised -> pressed-in. In a city, pinch zoom + swipe tilt work
+without moving the joystick; buttons still fire while zoomed.
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.15.8 — CLEAN GLOBE: DOT + PLAIN NAME, DETAIL POPUP
+- Globe pins: dot + plain city name above only. No tag/%/bars/
+  occupant names/selected picture. Occupied = gold ring,
+  locked = grey + lock, full = red, cooldown = purple.
+  Travelling roamers = icon only.
+- Name not clickable; tap DOT for detail popup (% standing,
+  who is inside, ENTER); tap anywhere else minimises;
+  drag/pinch does not. Cities-list row opens it; starts shut.
+- All 20 dot lat/lon checked vs real centres; coastlines
+  refined so dots sit on land (London was tag-stack offset).
 
 v1.15.7 — ROAMER-CITY ENTRY FIX + NO EDGE BANNER
 - Roamer-only city could freeze entering 15-20s then drop to

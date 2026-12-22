@@ -1308,3 +1308,172 @@ button.kc-play:active{transform:scale(.92)}
 @media(max-width:420px){.map-box.detail-open .cooldown-pill{bottom:98px}}
 @media(prefers-reduced-motion:reduce){
   #city-card,#city-card.minimized{transition:none}}
+
+/* ===== v1.15.9 chunky 3D buttons (material press) =====
+   Every real button gets a thick darker bottom edge + a top
+   highlight, so it sits raised off the surface. Press/hold sinks
+   it 5-6px: the edge collapses to 1px and an inner shadow takes
+   over, like a real button pressed into its housing. Transform +
+   shadow only — no size, padding or margin changes, so the HUD
+   and every layout stay exactly put while a button is held.
+   Cards/panels stay flat (kaiju/my/city cards, modal box, HUD
+   boxes, tab tray); the joystick keeps its own nub; globe city
+   pins are excluded (per-frame projected, transition:none). */
+.big-btn,.ghost-btn,.enter-btn,.tab,.switch-btn,.icon-btn,.iconbtn,
+.help-btn,.help-close,.city-min-btn,.net-retry,.loading-cancel,
+.kc-play,.kc-delete,.species-card,.colour-dot,.city-row,.abtn{
+  --btn-edge:rgba(5,2,20,.62);--btn-lift:6px;--btn-sink:5px;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.34),
+    inset 0 -4px 8px rgba(0,0,0,.20),
+    0 var(--btn-lift) 0 var(--btn-edge),
+    0 calc(var(--btn-lift) + 7px) 18px rgba(2,0,14,.38);
+  transition:transform .07s ease,box-shadow .07s ease,
+    filter .12s ease,background-color .15s ease,opacity .15s ease}
+.big-btn:active:not(:disabled),.ghost-btn:active:not(:disabled),
+.enter-btn:active:not(:disabled),.tab:active:not(:disabled),
+.switch-btn:active:not(:disabled),.icon-btn:active:not(:disabled),
+.iconbtn:active:not(:disabled),.help-btn:active:not(:disabled),
+.help-close:active:not(:disabled),.city-min-btn:active:not(:disabled),
+.net-retry:active:not(:disabled),.loading-cancel:active:not(:disabled),
+.kc-play:active:not(:disabled),.kc-delete:active:not(:disabled),
+.species-card:active:not(:disabled),.colour-dot:active:not(:disabled),
+.city-row:active:not(:disabled),.abtn:active:not(:disabled){
+  transform:translateY(var(--btn-sink));
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.16),
+    inset 0 5px 11px rgba(0,0,0,.34),
+    inset 0 -1px 3px rgba(0,0,0,.22),
+    0 1px 0 var(--btn-edge),0 4px 9px rgba(2,0,14,.34)}
+/* disabled = already pressed flat into the surface: thin edge,
+   inner shadow, no sink left to give */
+.big-btn:disabled,.ghost-btn:disabled,.enter-btn:disabled,
+.tab:disabled,.switch-btn:disabled,.icon-btn:disabled,
+.iconbtn:disabled,.help-btn:disabled,.help-close:disabled,
+.city-min-btn:disabled,.net-retry:disabled,.loading-cancel:disabled,
+.kc-play:disabled,.kc-delete:disabled,.species-card:disabled,
+.colour-dot:disabled,.city-row:disabled,.abtn:disabled{
+  transform:none;cursor:not-allowed;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.12),
+    inset 0 3px 8px rgba(0,0,0,.28),
+    0 2px 0 var(--btn-edge),0 4px 8px rgba(2,0,14,.3)}
+
+/* edge colour = a darker shade of each button's own face */
+.big-btn{--btn-lift:7px;--btn-sink:6px;text-shadow:0 1px 2px rgba(0,0,0,.28)}
+.big-btn.create{--btn-edge:#3b1470}
+.big-btn.primary{--btn-edge:#06402e}
+.big-btn.danger{--btn-edge:#6d0f0f}
+.ghost-btn{--btn-edge:rgba(8,4,28,.72)}
+.enter-btn{--btn-edge:#8f2608;--btn-lift:7px;--btn-sink:6px;
+  text-shadow:0 1px 2px rgba(0,0,0,.28)}
+/* ENTER on cooldown / locked / full: flat purple slab, countdown
+   text stays readable, clearly not pressable */
+.enter-btn.cooldown:disabled{--btn-edge:#2a1650;transform:none;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.14),
+    inset 0 3px 8px rgba(0,0,0,.3),
+    0 2px 0 var(--btn-edge),0 4px 8px rgba(2,0,14,.3)}
+.tab{--btn-edge:rgba(4,2,16,.66)}
+.tabs{padding-bottom:7px} /* room for the tabs' bottom edge */
+.tab.active{--btn-edge:#8a3d00;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.45),
+    inset 0 -4px 8px rgba(146,64,0,.28),
+    0 var(--btn-lift) 0 var(--btn-edge),
+    0 calc(var(--btn-lift) + 7px) 18px rgba(255,140,50,.3)}
+.switch-btn{--btn-edge:rgba(122,72,0,.72)}
+.icon-btn,.iconbtn,.help-close,.city-min-btn,.loading-cancel{
+  --btn-edge:rgba(3,1,14,.72)}
+.help-btn{--btn-edge:rgba(90,48,0,.8);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.3),
+    inset 0 0 0 1.5px rgba(255,179,64,.55),
+    inset 0 -4px 8px rgba(0,0,0,.24),
+    0 var(--btn-lift) 0 var(--btn-edge),
+    0 calc(var(--btn-lift) + 7px) 18px rgba(0,0,0,.42)}
+.net-retry{--btn-edge:#8a3d00}
+.kc-play{--btn-edge:#075c3a}
+.kc-delete{--btn-edge:rgba(96,12,12,.78)}
+.species-card{--btn-edge:rgba(4,2,16,.6)}
+.species-card.sel{--btn-edge:#8a3d00;--btn-lift:7px;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.4),
+    inset 0 -4px 8px rgba(146,64,0,.3),
+    0 var(--btn-lift) 0 var(--btn-edge),
+    0 calc(var(--btn-lift) + 7px) 18px rgba(255,120,40,.28)}
+.colour-dot{--btn-edge:rgba(20,10,40,.55)}
+.colour-dot.sel{--btn-edge:#8a3d00;
+  box-shadow:0 0 0 3px #22124f,0 0 0 5px var(--kw-amber),
+    inset 0 2px 0 rgba(255,255,255,.4),
+    inset 0 -4px 8px rgba(0,0,0,.26),
+    0 var(--btn-lift) 0 var(--btn-edge),
+    0 calc(var(--btn-lift) + 7px) 18px rgba(0,0,0,.4)}
+.colour-dot.sel:active:not(:disabled){
+  transform:translateY(var(--btn-sink)) scale(1.08);
+  box-shadow:0 0 0 3px #22124f,0 0 0 5px var(--kw-amber),
+    inset 0 2px 0 rgba(255,255,255,.16),
+    inset 0 5px 11px rgba(0,0,0,.34),
+    0 1px 0 var(--btn-edge),0 4px 9px rgba(2,0,14,.34)}
+.city-row{--btn-edge:rgba(4,2,16,.58)}
+.city-row.sel{--btn-edge:rgba(122,58,0,.68);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.36),
+    inset 0 -4px 8px rgba(146,64,0,.26),
+    0 var(--btn-lift) 0 var(--btn-edge),
+    0 calc(var(--btn-lift) + 7px) 18px rgba(255,120,40,.22)}
+/* kaiju card itself stays a flat panel; its ▶ button does the
+   sinking when the card body (icon/name) is pressed */
+.kaiju-card:active{transform:none}
+.kaiju-card:active:not(:has(.kc-delete:active)) .kc-play{
+  transform:translateY(var(--btn-sink,5px));
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.16),
+    inset 0 5px 11px rgba(0,0,0,.34),
+    inset 0 -1px 3px rgba(0,0,0,.22),
+    0 1px 0 var(--btn-edge,#075c3a),0 4px 9px rgba(2,0,14,.34)}
+
+/* city HUD: Leave + mute + action diamond */
+.leave-btn{--btn-edge:rgba(3,1,14,.74)}
+.leave-btn.locked{--btn-lift:3px;--btn-sink:3px}
+.leave-btn.ready{--btn-edge:#0a5c3a;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.34),
+    inset 0 -4px 8px rgba(0,0,0,.2),
+    0 var(--btn-lift) 0 var(--btn-edge),
+    0 0 0 2px rgba(105,240,174,.55),
+    0 0 22px rgba(75,227,165,.55),0 12px 20px rgba(2,0,14,.38)}
+.leave-btn.ready:active:not(:disabled){
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.16),
+    inset 0 5px 11px rgba(0,0,0,.34),
+    inset 0 -1px 3px rgba(0,0,0,.22),
+    0 1px 0 var(--btn-edge),
+    0 0 0 2px rgba(105,240,174,.5),
+    0 0 14px rgba(75,227,165,.45),0 4px 9px rgba(2,0,14,.34)}
+#screen-city .city-sound-btn{--btn-edge:rgba(3,1,14,.74);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.34),
+    inset 0 -4px 8px rgba(0,0,0,.2),
+    0 var(--btn-lift,6px) 0 var(--btn-edge),
+    0 calc(var(--btn-lift,6px) + 7px) 18px rgba(2,0,14,.38)}
+#screen-city .city-sound-btn:active{transform:translateY(5px);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.16),
+    inset 0 5px 11px rgba(0,0,0,.34),
+    inset 0 -1px 3px rgba(0,0,0,.22),
+    0 1px 0 var(--btn-edge),0 4px 9px rgba(2,0,14,.34)}
+/* muted = latched down a little, dimmer (icon already flips) */
+#screen-city .city-sound-btn[aria-pressed="true"]{
+  --btn-lift:3px}
+.abtn{--btn-lift:7px;--btn-sink:6px;
+  text-shadow:0 1px 2px rgba(0,0,0,.3)}
+#btnStomp{--btn-edge:#7c2408}
+#btnBeam{--btn-edge:#0b3d7a}
+#btnHit{--btn-edge:#04594a}
+#btnRoar{--btn-edge:#47136e}
+/* beam held to charge = button held down: sunk, edge collapsed,
+   gold charge glow on top; cooldown sweep (.cd) still shows */
+#btnBeam.charging{transform:translateY(6px) scale(1.04);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.2),
+    inset 0 5px 11px rgba(0,0,0,.32),
+    0 1px 0 var(--btn-edge),
+    0 0 0 3px rgba(255,196,94,.95),
+    0 0 36px rgba(255,150,40,.9)}
+/* beam energy empty: flatter + greyed (existing), less to press */
+#btnBeam.empty{--btn-lift:3px;--btn-sink:4px}
+
+/* globe pins + joystick: deliberately not chunky buttons */
+.city-pin,.roamer-pin{box-shadow:none}
+@media(prefers-reduced-motion:reduce){
+  .big-btn,.ghost-btn,.enter-btn,.tab,.switch-btn,.icon-btn,.iconbtn,
+  .help-btn,.help-close,.city-min-btn,.net-retry,.loading-cancel,
+  .kc-play,.kc-delete,.species-card,.colour-dot,.city-row,.abtn{
+    transition:none}}

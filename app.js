@@ -1,5 +1,6 @@
-/* Kaiju World v1.15.8 — app.js: title poster, globe, city game
-   (v1.15.7 roamer-only entry fix + no edge banner + entering progress/cancel;
+/* Kaiju World v1.15.9 — app.js: title poster, globe, city game
+   (v1.15.9 chunky 3D buttons + city pinch/wheel zoom + swipe pitch;
+   v1.15.7 roamer-only entry fix + no edge banner + entering progress/cancel;
    v1.15.6 random corner city entry for players + CPU roamers;
     v1.15.0 globe pinch/wheel zoom + very slow idle turn;
     v1.14.0 distance mixing: opponent/world SFX mixed by distance)
@@ -16,6 +17,21 @@ let enterSeq=0; /* v1.15.7: cancels an in-flight city entry */
    select that city when the fingers lift */
 let globePinchEndedAt=0;
 const globePinchSuppressClick=()=>performance.now()-globePinchEndedAt<450;
+/* v1.15.9 city camera: pinch/spread or wheel zooms, one-finger
+   swipe up/down on the empty city view tilts the viewing angle
+   (pitch). Zoom + pitch targets ease smoothly in renderCity and
+   live at module level, so they persist for the whole session —
+   leaving and re-entering a city keeps your camera. */
+const CITY_CAM_ZOOM_MIN=.55,CITY_CAM_ZOOM_MAX=2;
+const CITY_CAM_PITCH_MIN=.32,CITY_CAM_PITCH_MAX=1,CITY_CAM_PITCH_DEF=.63;
+let cityCamZoom=1,cityCamZoomTarget=1;
+let cityCamPitch=CITY_CAM_PITCH_DEF,cityCamPitchTarget=CITY_CAM_PITCH_DEF;
+const cityCamZoomTo=z=>{
+  cityCamZoomTarget=clamp(z,CITY_CAM_ZOOM_MIN,CITY_CAM_ZOOM_MAX);
+  return cityCamZoomTarget;};
+const cityCamPitchTo=p=>{
+  cityCamPitchTarget=clamp(p,CITY_CAM_PITCH_MIN,CITY_CAM_PITCH_MAX);
+  return cityCamPitchTarget;};
 /* MAX_CITY_PLAYERS, HIT_*, STOMP_CD, CHARGE_TIME and BEAM_MIN_COST are
    config-driven globals defined in profile.js and refreshed whenever
    /api/config is applied. Defaults match v1.1.1 balance exactly. */
@@ -4747,9 +4763,25 @@ function renderCity(dt,t){
       }
     }
   }
-  /* camera follow, exactly as Rampage */
+  /* camera follow, exactly as Rampage, scaled by the v1.15.9
+     pinch/wheel zoom and tilted by the swipe pitch. Zoom and
+     pitch ease toward their targets so pinch, wheel and swipe
+     all glide instead of jumping; the camPos lerp below adds
+     the final smoothing. */
   const portrait=camera.aspect<.85;
-  const dist=portrait?820:640,height=portrait?600:452;
+  const camEase=Math.min(1,dt*(REDUCED?20:12));
+  cityCamZoom+=(cityCamZoomTarget-cityCamZoom)*camEase;
+  if(Math.abs(cityCamZoomTarget-cityCamZoom)<.0005)
+    cityCamZoom=cityCamZoomTarget;
+  cityCamPitch+=(cityCamPitchTarget-cityCamPitch)*camEase;
+  if(Math.abs(cityCamPitchTarget-cityCamPitch)<.0005)
+    cityCamPitch=cityCamPitchTarget;
+  const camLen=Math.hypot(portrait?820:640,portrait?600:452)/cityCamZoom;
+  const dist=camLen*Math.cos(cityCamPitch);
+  const height=camLen*Math.sin(cityCamPitch);
+  /* fog rides with the camera distance, so zooming out does not
+     fog the kaiju itself and zooming in keeps the same depth */
+  if(scene.fog){scene.fog.near=camLen+1080;scene.fog.far=camLen+4580;}
   const fx=Math.sin(CS.camYaw),fz=Math.cos(CS.camYaw);
   if(!CS.camPos)CS.camPos=new THREE.Vector3(
     me.x-WORLD.w/2-fx*dist,height,me.y-WORLD.h/2-fz*dist);
@@ -4762,7 +4794,9 @@ function renderCity(dt,t){
     camera.position.y+=rnd(-CS.shake,CS.shake)*.4;
     camera.position.z+=rnd(-CS.shake,CS.shake)*.55;
   }
-  camera.lookAt(me.x-WORLD.w/2+fx*96,86+(me.liftH||0)*.6,me.y-WORLD.h/2+fz*96);
+  const lookAhead=96/Math.sqrt(cityCamZoom);
+  camera.lookAt(me.x-WORLD.w/2+fx*lookAhead,86+(me.liftH||0)*.6,
+    me.y-WORLD.h/2+fz*lookAhead);
   sun.position.set(me.x-WORLD.w/2+820,1250,me.y-WORLD.h/2+430);
   sun.target.position.set(me.x-WORLD.w/2,0,me.y-WORLD.h/2);
   for(const fn of sceneAnims)fn(t,dt);
@@ -4940,21 +4974,79 @@ function bindInput(){
   stick.addEventListener('pointerup',stickEnd);
   stick.addEventListener('pointercancel',stickEnd);
   stick.addEventListener('contextmenu',e=>e.preventDefault());
-  /* drag to orbit camera (Rampage) */
+  /* City camera gestures (v1.15.9), on the canvas only — the
+     empty city view. The joystick and every button sit above the
+     canvas and capture their own pointers, so a finger on a
+     control never joins the pinch and never tilts the camera;
+     you can even pinch-zoom with two spare fingers while the
+     joystick thumb keeps moving. One finger: drag sideways to
+     orbit (Rampage), swipe up/down to tilt the viewing angle
+     (drag down = camera rises, more top-down; drag up = camera
+     lowers, flatter view — same direction as the globe drag).
+     Two fingers: pinch/spread to zoom, 1:1 with finger distance.
+     Lifting one pinch finger hands over to orbit/tilt from where
+     the remaining finger is, with no jump. */
   const el=renderer.domElement;
-  let dragId=null,lastX=0;
+  const cityPointers=new Map(); /* pointerId -> {x,y}, canvas only */
+  let cityDrag=null,cityPinch=null;
+  const cityPinchDist=()=>{
+    const pts=[...cityPointers.values()];
+    if(pts.length<2)return 1;
+    return Math.max(1,Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y));};
   el.addEventListener('pointerdown',e=>{
-    if(KW.screen!=='city')return;
-    dragId=e.pointerId;lastX=e.clientX;initAudio();
+    if(KW.screen!=='city'||!CS)return;
+    if(cityPointers.size>=2)return; /* third finger: leave it alone */
+    cityPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    initAudio();
+    if(cityPointers.size===2){
+      cityPinch={dist:cityPinchDist(),zoom:cityCamZoomTarget};
+      cityDrag=null; /* orbit/tilt pauses while pinching */
+    }else{
+      cityDrag={id:e.pointerId,x:e.clientX,y:e.clientY};
+    }
+    try{el.setPointerCapture(e.pointerId);}catch(err){}
+    e.preventDefault();
   });
   el.addEventListener('pointermove',e=>{
-    if(e.pointerId!==dragId||!CS)return;
-    CS.camYaw-=(e.clientX-lastX)*.0052;
-    lastX=e.clientX;
+    if(!cityPointers.has(e.pointerId))return;
+    cityPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(cityPinch&&cityPointers.size>=2){
+      cityCamZoomTo(cityPinch.zoom*cityPinchDist()/cityPinch.dist);
+      e.preventDefault();return;
+    }
+    if(!cityDrag||e.pointerId!==cityDrag.id||!CS)return;
+    const dx=e.clientX-cityDrag.x,dy=e.clientY-cityDrag.y;
+    CS.camYaw-=dx*.0052;
+    cityCamPitchTo(cityCamPitchTarget+
+      dy*.0032/Math.sqrt(cityCamZoomTarget));
+    cityDrag.x=e.clientX;cityDrag.y=e.clientY;
+    e.preventDefault();
   });
-  const dragEnd=e=>{if(e.pointerId===dragId)dragId=null;};
-  el.addEventListener('pointerup',dragEnd);
-  el.addEventListener('pointercancel',dragEnd);
+  const cityPointerEnd=e=>{
+    if(!cityPointers.has(e.pointerId))return;
+    cityPointers.delete(e.pointerId);
+    if(cityPinch&&cityPointers.size<2){
+      cityPinch=null;
+      const rest=[...cityPointers.entries()][0];
+      cityDrag=rest?{id:rest[0],x:rest[1].x,y:rest[1].y}:null;
+    }else if(cityDrag&&e.pointerId===cityDrag.id){
+      cityDrag=null;
+    }
+    if(!cityPointers.size){cityDrag=null;cityPinch=null;}
+  };
+  el.addEventListener('pointerup',cityPointerEnd);
+  el.addEventListener('pointercancel',cityPointerEnd);
+  /* desktop / trackpad: wheel zooms the city camera
+     (ctrl+wheel is the trackpad pinch gesture) */
+  el.addEventListener('wheel',e=>{
+    if(KW.screen!=='city')return;
+    e.preventDefault();
+    const step=e.ctrlKey?.01:.0016;
+    const dy=e.deltaMode===1?e.deltaY*33:e.deltaY;
+    cityCamZoomTo(cityCamZoomTarget*Math.exp(-dy*step));
+  },{passive:false});
+  el.addEventListener('contextmenu',e=>{
+    if(KW.screen==='city')e.preventDefault();});
   /* Globe touch (v1.15.0): one finger drags to spin (yaw +
      inertia, slight tilt, unchanged), two fingers pinch/spread
      to zoom in/out around the point between them, mouse wheel
@@ -5198,6 +5290,10 @@ function loop(now){
     else if(CS.kbMove){localInput.x=localInput.y=0;CS.kbMove=false;}
     if(keys['q'])CS.camYaw+=dt*1.9;
     if(keys['e'])CS.camYaw-=dt*1.9;
+    if(keys['+']||keys['=']||keys['-']||keys['_']) /* +/- city zoom */
+      cityCamZoomTo(cityCamZoomTarget*
+        Math.exp(dt*((keys['+']||keys['='])?.9:-.9)));
+    if(keys['0']){cityCamZoomTo(1);cityCamPitchTo(CITY_CAM_PITCH_DEF);}
     if(keys['j'])beamHeld=true;
     else if(CS.kbBeam){beamHeld=false;CS.kbBeam=false;}
     if(keys['j'])CS.kbBeam=true;
@@ -5269,7 +5365,13 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   get HIT_BUILD_DMG(){return WORLD_CONFIG.combat.hit.buildingDamage;},
   KW_VERSION,
   get MAX_CITY_PLAYERS(){return MAX_CITY_PLAYERS;},
-  Globe,globeFaceCity,globeZoomTo,GLOBE_ZOOM_MIN,GLOBE_ZOOM_MAX,GLOBE_IDLE_SPEED,GLOBE_IDLE_DELAY,cityOccupants,projectPins,selectCity,setCityDetail,minimizeCityDetail,
+  Globe,globeFaceCity,globeZoomTo,GLOBE_ZOOM_MIN,GLOBE_ZOOM_MAX,GLOBE_IDLE_SPEED,GLOBE_IDLE_DELAY,
+  cityCamZoomTo,cityCamPitchTo,CITY_CAM_ZOOM_MIN,CITY_CAM_ZOOM_MAX,
+  CITY_CAM_PITCH_MIN,CITY_CAM_PITCH_MAX,
+  get cityCamZoom(){return cityCamZoom;},
+  get cityCamZoomTarget(){return cityCamZoomTarget;},
+  get cityCamPitch(){return cityCamPitch;},
+  get cityCamPitchTarget(){return cityCamPitchTarget;},cityOccupants,projectPins,selectCity,setCityDetail,minimizeCityDetail,
   continueFromTitle,miniKaijuIcon,refreshPinsAndCities,refreshRoster,hostAddGuest,
   alertCityFull,CITY_LATLON,CITY_SCALE,standbyState,becomeCityHost,guestRejoined,hostRemovePlayer,mergeStandbyState,
   setRosterForTest:r=>{KW.roster=r;refreshRoster();refreshPinsAndCities();},
