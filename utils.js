@@ -20,4 +20,26 @@ function fmtDP(n){
   if(a<999950)return trim((n/1000).toFixed(1))+'K';
   return trim((n/1000000).toFixed(2))+'M';
 }
+/* v1.18.2 safe disposal: a mesh material can be an ARRAY (the
+   city land plate uses [landMat,shoreMat]) — then material.map
+   is Array.prototype.map, a function with no .dispose, and
+   o.material.map.dispose() threw "is not a function" on city
+   entry (reported for Mecha/Gamera). Always go through these. */
+function disposeMapSafe(mat,keep){
+  const mats=Array.isArray(mat)?mat:[mat];
+  for(const m of mats)
+    if(m&&m.map&&m.map!==keep&&typeof m.map.dispose==='function')
+      m.map.dispose();
+}
+function disposeSafe(obj,opts){
+  if(!obj)return;
+  if(obj.geometry&&typeof obj.geometry.dispose==='function')
+    obj.geometry.dispose();
+  const mats=Array.isArray(obj.material)?obj.material:[obj.material];
+  for(const m of mats){
+    if(!m)continue;
+    if(!opts||opts.map!==false)disposeMapSafe(m,opts&&opts.keepMap);
+    if(typeof m.dispose==='function')m.dispose();
+  }
+}
 const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;

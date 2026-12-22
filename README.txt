@@ -1,4 +1,4 @@
-KAIJU WORLD v1.18.1 — CITY-ENTRY FIX (MECHA/GAMERA/MOTHRA/KONG)
+KAIJU WORLD v1.18.2 — ENTRY-CRASH FIX + KONG REDESIGN
 ==================================================================
 
 SINGLE PACKAGE: everything for this release is in this ONE zip
@@ -12,47 +12,60 @@ DEPLOY:
    three.min.js, peerjs.min.js, manifest.webmanifest, sw.js,
    README.txt). images/, bgm/ and sfx/ are UNCHANGED — skip
    those folders.
-2. DELETE ONE ORPHAN on the server/GitHub: godzilla3d.js
-   (renamed to kaiju3d.js in this release — it holds ALL SIX
-   models, not just Godzilla). Nothing else to delete.
+2. If you have not yet: DELETE the godzilla3d.js orphan on the
+   server/GitHub (renamed to kaiju3d.js in v1.18.1 — it holds
+   ALL SIX models). Nothing else to delete.
 3. ALL workers UNTOUCHED (main kaiju-world-api v1.2.0, names,
    presence v1.1.0, roamers v1.5.0) — upload nothing for them.
    No SQL to run.
 
-CHANGE (city entry bulletproof for every kaiju)
-- FIX: Mecha Godzilla, Gamera, Mothra and King Kong could fail
-  to enter a city (only Godzilla/Ghidorah got in). Every entry
-  step is now guarded end to end:
-  * Model build NEVER throws: 3D model -> classic model ->
-    empty model, per species. A half-built 3D model is
-    rejected by validation before it can reach the city.
-  * Model animation NEVER throws: a broken pose rebuilds that
-    kaiju classic once, then empty if needed — the city loop
-    cannot freeze on one kaiju.
-  * Ring/label/HP-bar/scene attach are each guarded; host and
-    guest entry (city build, spawn, model, HUD finish) either
-    complete or report the reason and return to the globe —
-    never a stuck Entering screen.
-  * A city-loop snag is shown once in the error bar and the
-    loop keeps running. The last model/entry snag (if any) is
-    shown in diagnostics (tap the globe status pill).
-- RENAMED: godzilla3d.js -> kaiju3d.js (all six models inside).
-  Delete the old godzilla3d.js orphan once (step 2 above).
-- Version 1.18.1 everywhere (?v=, sw.js, KW_VERSION, help).
-  Same 22 root files as v1.18.0, one renamed.
+CHANGES
+- FIX "Join failed: o.material.map.dispose is not a function"
+  (hit Mecha Godzilla and Gamera on city entry): when a new
+  city is built, the old city scenery is cleaned up — but the
+  land plate uses an ARRAY of two materials, and an array's
+  ".map" is a built-in function, not a texture, so calling
+  .dispose() on it crashed entry. All disposal (city teardown,
+  floating text, flashes, rings, cracks) now goes through
+  guarded helpers in utils.js that handle single materials,
+  material arrays and shared textures safely.
+- KING KONG REDESIGNED: still hunched forward walking on
+  4 limbs, but his head is now held HIGH and proud above the
+  shoulders and his back is much SMALLER (the old back hump
+  towered over a low-slung head). Longer arms keep his
+  knuckles planted. Bigger chest pieces, white eyes, no
+  fangs, brows over half the eyes and the fist chest-beat
+  are kept.
+- KONG HIT REDONE: no more double-fist slam. HIT is now
+  SWINGING PUNCHES, one after the other — left fist, then
+  right fist, alternating every tap. The punching arm cocks
+  back wide and swings across the front with the elbow
+  snapping straight, the other fist guards his chin, and his
+  whole upper body twists into each blow.
+- Version 1.18.2 everywhere (?v=, sw.js, KW_VERSION, help).
+  Same 22 root files as v1.18.1.
 
 RETEST (phone):
-1. Upload game root + delete godzilla3d.js; title and
-   selection show v1.18.1.
-2. Enter a city with EACH kaiju — especially Mecha, Gamera,
-   Mothra and Kong. Check look + BEAM/HIT/ROAR/STOMP/special.
-3. If any kaiju ever falls back to its classic model, a toast
-   says so and diagnostics (globe status pill) shows the snag
-   — screenshot that row and send it over.
+1. Upload game root (delete godzilla3d.js if still there);
+   title and selection show v1.18.2.
+2. Enter a city with Mecha, leave, enter again with Gamera
+   (and the others) — no "map.dispose" join error.
+3. Kong: head held high, smaller back, hunched knuckle-walk;
+   tap HIT repeatedly — punches alternate left/right swings.
+   Check ROAR chest-beat and chunk throw still look right.
+
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.18.1 — CITY-ENTRY FIX (MECHA/GAMERA/MOTHRA/KONG)
+- Entry guarded end to end: model build 3D -> classic -> empty
+  per species with validation, animation never throws (classic
+  rebuild once), ring/label/HP/scene attach guarded, host+guest
+  entry completes or reports and returns to globe, city-loop
+  snag shown once, diagnostics shows last snag. Renamed
+  godzilla3d.js -> kaiju3d.js (all six models); delete orphan.
 
 v1.18.0 — ALL SIX KAIJU IN TRUE 3D (APPROVED SHEETS)
 - All six approved 3D models in game, every move animated:

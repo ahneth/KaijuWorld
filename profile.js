@@ -5,7 +5,7 @@
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.18.1';
+const KW_VERSION='1.18.2';
 const DEFAULT_WORLD_CONFIG={
   "cities": [
     {

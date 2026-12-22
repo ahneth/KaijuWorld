@@ -23,8 +23,11 @@ function buildScene(cityKey,kaijuKey,seed,opts){
   if(worldGroup){
     scene.remove(worldGroup);
     worldGroup.traverse(o=>{
-      if(o.geometry&&o.geometry!==SPH&&o.geometry!==BOX)o.geometry.dispose();
-      if(o.material&&o.material.map&&o.material.map!==SOFT)o.material.map.dispose();
+      if(o.geometry&&o.geometry!==SPH&&o.geometry!==BOX
+        &&typeof o.geometry.dispose==='function')o.geometry.dispose();
+      /* v1.18.2: material may be an array (land plate) — its
+         .map is Array.prototype.map, not a texture */
+      disposeMapSafe(o.material,SOFT);
     });
   }
   facadeCache={};facadeMatCache={};sceneAnims=[];sceneCityKey=cityKey;

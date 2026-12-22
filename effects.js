@@ -109,7 +109,7 @@ function updateFloaters(dt){
     const f=floaters[i];f.t+=dt;
     f.sp.position.y+=58*dt;
     f.sp.material.opacity=clamp(1.5-f.t/f.life,0,1);
-    if(f.t>=f.life){scene.remove(f.sp);f.sp.material.map.dispose();f.sp.material.dispose();floaters.splice(i,1);}
+    if(f.t>=f.life){scene.remove(f.sp);disposeSafe(f.sp);floaters.splice(i,1);}
   }
 }
 /* beams: pooled cylinders */
@@ -230,7 +230,7 @@ function updateRings(dt){
     const u=f.t/f.life,sc=f.max*(.35+u*1.15);
     f.sp.scale.set(sc,sc,1);
     f.sp.material.opacity=.95*(1-u);
-    if(u>=1){scene.remove(f.sp);f.sp.material.dispose();flashes.splice(i,1);}
+    if(u>=1){scene.remove(f.sp);disposeSafe(f.sp,{map:false}); /* SOFT map is shared */flashes.splice(i,1);}
   }
   for(let i=rings.length-1;i>=0;i--){
     const r=rings[i];r.t+=dt;
@@ -238,7 +238,7 @@ function updateRings(dt){
     r.r=lerp(r.r,r.max,dt*(r.rate||6.5));
     r.mesh.scale.set(r.r,r.sphere?r.r*.82:r.r,r.r);
     r.mesh.material.opacity=clamp(1-r.r/r.max,0,1)*(r.sphere?.38:.95)*(r.opMul||1);
-    if(r.r>r.max-5){scene.remove(r.mesh);r.mesh.geometry.dispose();r.mesh.material.dispose();rings.splice(i,1);}
+    if(r.r>r.max-5){scene.remove(r.mesh);disposeSafe(r.mesh,{map:false});rings.splice(i,1);}
   }
 }
 
@@ -276,7 +276,7 @@ function makeCrackTex(){
 }
 function spawnCrack(x,z,radius){
   if(!crackTex)crackTex=makeCrackTex();
-  while(cracks.length>=10){const old=cracks.shift();scene.remove(old.mesh);old.mesh.material.dispose();}
+  while(cracks.length>=10){const old=cracks.shift();scene.remove(old.mesh);disposeSafe(old.mesh,{map:false}); /* crackTex shared */}
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1,1),
     new THREE.MeshBasicMaterial({map:crackTex,transparent:true,opacity:.9,depthWrite:false,
       polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
@@ -323,12 +323,12 @@ function updateStompFx(dt){
   for(let i=cracks.length-1;i>=0;i--){
     const c=cracks[i];c.t+=dt;
     c.mesh.material.opacity=.9*clamp(1-c.t/c.life,0,1);
-    if(c.t>=c.life){scene.remove(c.mesh);c.mesh.geometry.dispose();c.mesh.material.dispose();cracks.splice(i,1);}
+    if(c.t>=c.life){scene.remove(c.mesh);disposeSafe(c.mesh,{map:false});cracks.splice(i,1);}
   }
 }
 function clearStompFx(){
   for(const d of debris)scene.remove(d.mesh);debris.length=0;
-  for(const c of cracks){scene.remove(c.mesh);c.mesh.geometry.dispose();c.mesh.material.dispose();}
+  for(const c of cracks){scene.remove(c.mesh);disposeSafe(c.mesh,{map:false});}
   cracks.length=0;
 }
 /* One shared stomp impact for gameplay, cinematic, startup and remote

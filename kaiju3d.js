@@ -1,4 +1,4 @@
-/* Kaiju World v1.18.1 — kaiju3d.js: approved true-3D models
+/* Kaiju World v1.18.2 — kaiju3d.js: approved true-3D models
    for ALL SIX kaiju (Godzilla, Ghidorah, Mecha Godzilla, Gamera,
    Mothra, King Kong), implemented from the approved model sheets.
    Renamed from godzilla3d.js in v1.18.1 (it was never Godzilla-
@@ -1436,22 +1436,24 @@ function buildKong3D(colourHex){
   const eyeMat=k3EyeMat('#ffffff','#dfe8ff',.25); /* white eyes */
   const group=new THREE.Group(),body=new THREE.Group();group.add(body);
   const R={group,body,kind:'kong',model3d:true,proto3d:true,
-    heads:[],wings:[],eyeMat,mouthY:128,stompSide:1,_prevStomp:0,
-    basePitch:0,upperPitch:.8};
-  /* hunched forward walking on 4 limbs: upper body pitched
-     around the hips, huge arms knuckle-walking in front.
+    heads:[],wings:[],eyeMat,mouthY:132,stompSide:1,_prevStomp:0,
+    basePitch:0,upperPitch:.66};
+  /* v1.18.2 redesign: still hunched forward walking on 4 limbs,
+     but the head is held HIGH and proud above a much SMALLER
+     back (the old back hump towered over a low-slung head).
      ROAR / CHEST BEAT rise upright (animate eases upperPitch). */
   const upper=new THREE.Group();upper.position.set(0,82,-12);
   upper.rotation.x=R.upperPitch;body.add(upper);R.upper=upper;
   const inner=new THREE.Group();inner.position.y=-82;upper.add(inner);
   const bp=k3Parts();
-  bp.add(furMat,k3Blob(58,62,52,0,112,-2,0,0,0,1)); /* torso */
-  bp.add(furMat,k3Blob(56,46,36,0,132,-26,0,0,0,1)); /* back hump */
-  bp.add(darkMat,k3Blob(46,32,28,0,146,-32,0,0,0,1));
+  bp.add(furMat,k3Blob(56,58,48,0,110,-2,0,0,0,1)); /* torso */
+  bp.add(furMat,k3Blob(46,30,28,0,124,-24,0,0,0,1)); /* smaller back */
+  bp.add(darkMat,k3Blob(37,19,22,0,134,-30,0,0,0,1));
+  bp.add(furMat,k3Blob(33,25,25,0,146,6,0,0,0,1)); /* neck/traps */
   for(let i=0;i<10;i++){ /* fur tufts down the back */
     const a=(i/9-.5)*1.6;
-    bp.add(darkMat,k3Blob(13,16,10,Math.sin(a)*44,
-      138-Math.abs(i-4.5)*7,-52+Math.cos(a)*8,-.5,0,-a));
+    bp.add(darkMat,k3Blob(10,12,8,Math.sin(a)*38,
+      126-Math.abs(i-4.5)*6,-44+Math.cos(a)*7,-.5,0,-a));
   }
   /* BIGGER chest pieces: two large pecs on a big tan chest
      plate with centre groove, pale belly, battle scars */
@@ -1473,11 +1475,11 @@ function buildKong3D(colourHex){
     sp.build(shoulder);
   };
   const armL=k3Arm(inner,-1,{x:56,y:132,z:18,upperR:25,foreR:21,
-    upperLen:46,foreLen:44,skinMat:furMat,handMat:darkMat,
+    upperLen:50,foreLen:48,skinMat:furMat,handMat:darkMat,
     clawMat:tanMat,handStyle:'knuckle',ridge:.05,
     decorate:armDecorate});
   const armR=k3Arm(inner,1,{x:56,y:132,z:18,upperR:25,foreR:21,
-    upperLen:46,foreLen:44,skinMat:furMat,handMat:darkMat,
+    upperLen:50,foreLen:48,skinMat:furMat,handMat:darkMat,
     clawMat:tanMat,handStyle:'knuckle',ridge:.05,
     decorate:armDecorate});
   R.armL=armL.shoulder;R.armR=armR.shoulder;
@@ -1491,9 +1493,9 @@ function buildKong3D(colourHex){
     clawMat:tanMat,footStyle:'toes',clawN:4,ridge:.05});
   R.legL=legL.hip;R.legR=legR.hip;R.kneeL=legL.knee;R.kneeR=legR.knee;
   R.footL=legL.foot;R.footR=legR.foot;
-  /* head thrust forward low between the shoulders */
-  const head=new THREE.Group();head.position.set(0,152,34);
-  inner.add(head);R.heads.push(head);R.head=head;R.headBaseY=152;
+  /* head held HIGH above the shoulders, chin up */
+  const head=new THREE.Group();head.position.set(0,166,30);
+  inner.add(head);R.heads.push(head);R.head=head;R.headBaseY=166;
   const hp=k3Parts();
   hp.add(furMat,k3Blob(50,48,46,0,4,-4,0,0,0,1));
   hp.add(furMat,k3Blob(42,30,34,0,30,-14,0,0,0,1)); /* crown */
@@ -1990,21 +1992,32 @@ function animateKong3D(R,t,moving,walk,opts){
     R.upper.rotation.x=lerp(.62,.86,u);
   }
   if(P.hitU>=0&&P.collapse<=0){
-    /* double fist slam: wind up overhead, slam down together */
-    for(const[arm,elbow,side]of[[R.armL,R.elbowL,-1],
+    /* v1.18.2 HIT: swinging punches, one after the other —
+       hitSide flips on every HIT (app.js), so left and right
+       fists take turns. The punching arm cocks back wide,
+       then swings across the front with the elbow snapping
+       straight; the other fist guards the chin and the whole
+       upper body twists into the blow. */
+    const side=P.hitSide||1,a=P.hitA,env=P.hitEnv;
+    for(const[arm,elbow,armSide]of[[R.armL,R.elbowL,-1],
         [R.armR,R.elbowR,1]]){
       if(!arm)continue;
-      arm.rotation.x=lerp(arm.rotation.x,
-        P.hitA<0?lerp(-.38,2.2,-P.hitA):lerp(2.2,-.5,P.hitA),
-        P.hitEnv);
-      arm.rotation.z=lerp(arm.rotation.z,
-        side*(P.hitA<0?.1:.22),P.hitEnv);
-      if(elbow)elbow.rotation.x=lerp(elbow.rotation.x,
-        P.hitA<0?-.7:-.1,P.hitEnv);
+      let tx,tz,te;
+      if(armSide===side){ /* punching arm: haymaker swing */
+        tx=a<0?lerp(-.32,.6,-a):lerp(.6,-2.35,a);
+        tz=armSide*(a<0?lerp(.18,1.05,-a):lerp(1.05,.1,a));
+        te=a<0?lerp(-.18,-1.35,-a):lerp(-1.35,-.05,a);
+      }else{ /* guard arm: fist up at the chin, pulled in */
+        tx=-1.2;tz=armSide*.3;te=-2.5;
+      }
+      arm.rotation.x=lerp(arm.rotation.x,tx,env);
+      arm.rotation.z=lerp(arm.rotation.z,tz,env);
+      if(elbow)elbow.rotation.x=lerp(elbow.rotation.x,te,env);
     }
-    R.body.position.y+=(P.hitA<0?14*(-P.hitA):-10*P.hitA)*P.hitEnv;
-  }
-  k3HeadJaw(R,P,R.head,{jawBase:.16,baseX:upright?0:-.62});
+    R.upper.rotation.y=-side*.45*a*env; /* twist into the punch */
+    R.body.position.y+=(a<0?8*(-a):-6*a)*env;
+  }else if(R.upper)R.upper.rotation.y=0;
+  k3HeadJaw(R,P,R.head,{jawBase:.16,baseX:upright?0:-.8});
   k3EyesGlow(R,P,.3);k3GlowOrb(R.chargeGlow,P,.7);
   /* chest-beat red glow, fading out over the last 0.6s */
   if(R.buffAura){
