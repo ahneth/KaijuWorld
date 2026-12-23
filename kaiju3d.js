@@ -316,7 +316,7 @@ function k3Palette(colourHex,kind){
   l=Math.max(.17,Math.min(.92,l));    /* white stays white, black stays black */
   const godzilla=kind==='godzilla';
   if(godzilla){
-    if(s<=.16&&l>.4&&l<.7)l=.22;      /* base grey -> near-black grey */
+    if(s<=.16&&l>.4&&l<.7)l=.30;      /* base grey -> slate charcoal so facets read */
     else if(s<=.16)l*=.9;              /* white/silver light, black darkest */
     else l=Math.max(.14,l*.72);        /* deeper version of the colour */
   }
@@ -756,21 +756,21 @@ function k3KongPlate(pts,depth,x,y,z,rx,ry,rz){
   return k3Xform(k3Paint(geo,1,.07),x||0,y||0,z||0,rx||0,ry||0,rz||0);
 }
 
-/* ---------- GODZILLA (v1.18.6 restored sheet) ---------- */
+/* ---------- GODZILLA (revised sheet) ---------- */
 function buildGodzilla3D(colourHex){
   const pal=k3Palette(colourHex,'godzilla');
-  const skinMat=k3Mat(pal.main,.85),
-    darkMat=k3Mat(pal.dark,.9),
-    bellyMat=k3Mat('#c9c2b2',.92), /* cream belly accent, fixed */
+  const skinMat=k3Mat(pal.main,.82),
+    darkMat=k3Mat(pal.dark,.88),
+    bellyMat=k3Mat('#c9c2b2',.9),
+    bellyDarkMat=k3Mat('#a69f90',.92),
     teethMat=k3Mat('#fff6e0',.35),clawMat=k3Mat('#efe3c2',.45),
     mouthMat=k3Mat('#6e1420',.95,
       {emissive:new THREE.Color('#38060e'),emissiveIntensity:.7}),
     tongueMat=k3Mat('#c94a63',.6);
-  /* whitish-blue fins; 3 mats so the glow pulses head->tail */
-  const crystalMats=[0,1,2].map(()=>k3DynMat('#a8ecf6',.24,{
-    metalness:.05,emissive:new THREE.Color('#2fc8e8'),
-    emissiveIntensity:.34}));
-  const eyeMat=k3EyeMat('#fff3a6','#ffe97a',.35); /* light yellow */
+  const crystalMats=[0,1,2].map(()=>k3DynMat('#a8ecf6',.22,{
+    metalness:.06,emissive:new THREE.Color('#2fc8e8'),
+    emissiveIntensity:.38}));
+  const eyeMat=k3EyeMat('#fff3a6','#ffe97a',.38);
   const group=new THREE.Group(),body=new THREE.Group();
   const scaleWrap=k3ScaleWrap('godzilla');
   group.add(scaleWrap);scaleWrap.add(body);
@@ -779,8 +779,7 @@ function buildGodzilla3D(colourHex){
     mouthY:146,stompSide:1,_prevStomp:0,basePitch:0,
     targetHeight:K3_TARGET_HEIGHT.godzilla,
     rawHeight:K3_RAW_HEIGHT.godzilla};
-  /* torso hunched a little forward: spine leans, back slopes
-     in one line into the tail */
+
   const bp=k3Parts();
   bp.add(skinMat,k3Loft([
     [0,28,-3,30,27],[0,44,-2,50,42],[0,62,3,59,49],[0,82,9,60,50],
@@ -789,7 +788,18 @@ function buildGodzilla3D(colourHex){
   ],14,{ridge:.03,ridgeN:12,ripple:.012,rippleN:26,
     shape:(th)=>{const si=Math.sin(th);
       return[1,si<0?1+si*.05:1+si*.07];}}));
-  bp.add(bellyMat,k3Blob(38,47,22,0,82,40,-.18,0,0,1));
+
+  /* Segmented horizontal belly scale strips tapering down */
+  const bellyRows=[
+    [126,34,30,11,14],[111,41,36,12,15],[95,46,40,13,16],
+    [79,47,39,13,16],[63,45,35,12,15],[48,40,28,11,13],
+    [35,32,20,9,10]
+  ];
+  bellyRows.forEach((r,i)=>{
+    bp.add(i%2?bellyDarkMat:bellyMat,
+      k3Box(r[2]*1.35,r[3],r[4],0,r[0],r[1],-.16+i*.03,0,0));
+  });
+
   for(const sx of[-1,1]){
     bp.add(skinMat,k3Blob(21,24,22,sx*48,102,12,0,0,sx*.25,1));
     bp.add(skinMat,k3Blob(30,32,30,sx*44,54,-3,0,0,sx*.2,1));
@@ -797,111 +807,123 @@ function buildGodzilla3D(colourHex){
       .forEach((c,i)=>bp.add(darkMat,k3Blob(11,13,9,
         sx*(17+(i%2)*7),c[0],c[1],-.5,sx*.4,sx*.5)));
   }
-  /* fin row BEGINS BEHIND THE HEAD, low on the neck */
-  k3PlateRow(bp,crystalMats[1],
-    [[140,-14,24,36],[120,-26,34,54],[100,-33,40,63],
-     [79,-36,42,64],[58,-36,37,54],[40,-30,30,42]],13,-.22);
+
+  /* Main center dorsal row + 2 smaller flanking rows */
+  const mainPlates=[
+    [140,-14,26,38],[120,-26,38,58],[100,-33,44,68],
+    [79,-36,46,68],[58,-36,40,58],[40,-30,32,44]
+  ];
+  k3PlateRow(bp,crystalMats[1],mainPlates,14,-.22);
+  for(const sx of[-1,1]){
+    const sidePlates=[
+      [124,-22,20,30],[104,-29,24,38],[84,-33,26,42],
+      [64,-33,22,34],[46,-28,18,26]
+    ];
+    sidePlates.forEach((c,i)=>{
+      bp.add(crystalMats[0],k3Xform(k3Plate(c[2],c[3],10),
+        sx*18,c[0],c[1],-.26,sx*.18,sx*-.28));
+    });
+  }
   bp.build(body);
+
+  /* Tail with 3-row dorsal spines near the base */
   const tail=k3Tail(body,{y:54,z:-34,skinMat,
     segs:[[62,37,29,-3,0],[56,28,20,2,16],[50,19,9,20,48]],
     decorate:(g,i,len,r0,r1,rise)=>{
-      const sizes=[[[30,46],[27,41]],[[22,33],[19,28]],[[14,20],[11,15]]][i];
+      const sizes=[[[32,48],[28,42]],[[24,35],[20,29]],[[15,21],[12,16]]][i];
       const parts=k3Parts();
       sizes.forEach((s,j)=>{
         const u=(j+.5)/sizes.length;
         const y=2+(rise-2)*u+(r0+(r1-r0)*u)*.82;
         parts.add(crystalMats[2],k3Xform(k3Plate(s[0],s[1],11),
-          0,y-13,-len*u,-.42,(j%2?1:-1)*.12,0));
+          0,y-13,-len*u,-.42,(j%2?1:-1)*.1,0));
+        if(i<2){
+          for(const sx of[-1,1]){
+            parts.add(crystalMats[0],k3Xform(k3Plate(s[0]*.62,s[1]*.62,8),
+              sx*12,y-16,-len*u,-.46,sx*.15,sx*-.32));
+          }
+        }
       });
       parts.build(g);
     }});
   R.tail=tail.root;R.tailGroups=tail.groups;R._tails=[tail];
+
   const legL=k3Leg(body,-1,{x:36,y:60,z:2,thighR:36,shinR:24,
     skinMat,footMat:darkMat,clawMat});
   const legR=k3Leg(body,1,{x:36,y:60,z:2,thighR:36,shinR:24,
     skinMat,footMat:darkMat,clawMat});
   R.legL=legL.hip;R.legR=legR.hip;R.kneeL=legL.knee;R.kneeR=legR.knee;
   R.footL=legL.foot;R.footR=legR.foot;
-  /* short low arms, clenched fists beside the belly */
-  const armL=k3Arm(body,-1,{x:50,y:98,z:20,upperR:16,foreR:11.5,
-    upperLen:15,foreLen:13,skinMat,handMat:darkMat,clawMat});
-  const armR=k3Arm(body,1,{x:50,y:98,z:20,upperR:16,foreR:11.5,
-    upperLen:15,foreLen:13,skinMat,handMat:darkMat,clawMat});
+
+  /* Arms pulled slightly outward so shoulders/claws read clearly */
+  const armL=k3Arm(body,-1,{x:56,y:100,z:22,upperR:16,foreR:12,
+    upperLen:16,foreLen:14,skinMat,handMat:darkMat,clawMat});
+  const armR=k3Arm(body,1,{x:56,y:100,z:22,upperR:16,foreR:12,
+    upperLen:16,foreLen:14,skinMat,handMat:darkMat,clawMat});
   R.armL=armL.shoulder;R.armR=armR.shoulder;
   R.elbowL=armL.elbow;R.elbowR=armR.elbow;
-  /* RESTORED head (v1.18.6): a bit SMALLER and NARROWER,
-     forehead FLATTER, nose and jaw sticking out MORE, cheeks
-     PUFFIER — exactly the fallback sheet ch approved. The
-     extra sculpt below is added in the chosen body colour
-     (skinMat/darkMat), so all 16 creation colours carry over;
-     cream oval belly, single whitish-blue fin row, light-
-     yellow eyes and low brows above are unchanged. */
-  const head=new THREE.Group();head.position.set(0,159,38);
-  head.scale.set(.8,.88,1.05);body.add(head);
+
+  /* Revised head: compact length, firmer V-brow, trimmed cheeks */
+  const head=new THREE.Group();head.position.set(0,159,36);
+  head.scale.set(.82,.88,.94);body.add(head);
   R.heads.push(head);R.head=head;R.headBaseY=159;
   const hp=k3Parts();
   hp.add(skinMat,k3Loft([
-    [0,6,-34,30,30],[0,10,-20,47,44],[0,9,-4,54,47],[0,4,12,53,42],
-    [0,-1,25,47,36],[0,-3,36,40,29],[0,-4,45,32,23]
+    [0,6,-34,30,30],[0,10,-20,46,43],[0,9,-4,52,46],[0,4,12,50,41],
+    [0,-1,25,44,35],[0,-3,35,38,28],[0,-4,43,30,22]
   ],14,{ridge:.024,ridgeN:12,
     shape:(th,i)=>{const si=Math.sin(th),co=Math.cos(th);
       let ma=1,mb=1;
       if(si>0)mb=1-si*.12;
-      if(i>=2&&i<=4)ma=1+Math.abs(co)*.08;
+      if(i>=2&&i<=4)ma=1+Math.abs(co)*.06;
       if(si<0&&i>=4)mb=1+si*.22;
       return[ma,mb];}}));
   for(const sx of[-1,1]){
-    hp.add(skinMat,k3Blob(25,23,25,sx*37,-4,20,0,sx*-.35,sx*.15,1));
-    hp.add(skinMat,k3Blob(22,17,21,sx*36,-17,16,.15,sx*-.3,sx*.2,1));
-    hp.add(skinMat,k3Blob(10,6,10,sx*13,7,47,.35,sx*-.2,0,1));
-    hp.add(k3BasicMat('#14171c'),k3Blob(4,2.6,3.2,sx*11,9,55,.7,0,0));
+    hp.add(skinMat,k3Blob(22,20,22,sx*35,-4,18,0,sx*-.35,sx*.15,1));
+    hp.add(skinMat,k3Blob(19,15,19,sx*34,-16,15,.15,sx*-.3,sx*.2,1));
+    hp.add(skinMat,k3Blob(10,6,10,sx*13,7,45,.35,sx*-.2,0,1));
+    hp.add(k3BasicMat('#14171c'),k3Blob(4,2.6,3.2,sx*11,9,52,.7,0,0));
   }
-  hp.add(skinMat,k3Blob(38,25,25,0,-6,38,-.06,0,0,1));
-  hp.add(skinMat,k3Blob(21,13,19,0,10,33,.3,0,0,1));
-  hp.add(darkMat,k3Blob(13,6.5,10,0,23,27,.45,0,0,1));
+  hp.add(skinMat,k3Blob(35,23,23,0,-6,36,-.06,0,0,1));
+  hp.add(skinMat,k3Blob(20,12,18,0,10,32,.3,0,0,1));
+  hp.add(darkMat,k3Blob(13,6.5,10,0,23,26,.45,0,0,1));
   for(const dx of[-17,0,17])
     hp.add(darkMat,k3Blob(4.5,8,11,dx,29,13,-.5,0,dx*-.012));
-  k3Eyes(head,R,{x:30,y:9,z:32,r:12.5,eyeMat,pupil:true,
-    socketMat:darkMat,parts:hp,browMat:darkMat,browY:.95,
+  k3Eyes(head,R,{x:29,y:9,z:31,r:12.5,eyeMat,pupil:true,
+    socketMat:darkMat,parts:hp,browMat:darkMat,browY:.92,
     halo:'#fff2a8'});
-  /* mouth line + cavity + teeth (2 corner fangs show at idle) */
   const ml=k3BasicMat('#1c2129');
-  hp.add(ml,k3Blob(28,1.9,6,0,-28,49,.35,0,0,1));
+  hp.add(ml,k3Blob(27,1.9,6,0,-27,46,.35,0,0,1));
   for(const sx of[-1,1])
-    hp.add(ml,k3Blob(17,1.8,4.5,sx*35,-25,32,.2,sx*.65,sx*-.12,1));
-  hp.add(mouthMat,k3Blob(29,9,27,0,-19,24,.15,0,0,1));
-  k3UpperTeeth(hp,teethMat,25,-26,45,14,
-    [[16,40,8],[21,31,8],[24,21,7],[25,12,6]]);
+    hp.add(ml,k3Blob(16,1.8,4.5,sx*33,-24,30,.2,sx*.65,sx*-.12,1));
+  hp.add(mouthMat,k3Blob(28,9,25,0,-19,23,.15,0,0,1));
+  k3UpperTeeth(hp,teethMat,24,-25,42,14,
+    [[15,38,8],[20,30,8],[23,20,7],[24,11,6]]);
   for(const dx of[-9,0,9])
-    hp.add(teethMat,k3Claw(2.5,7,dx,-25,52,Math.PI+.15,0,0));
+    hp.add(teethMat,k3Claw(2.5,7,dx,-25,49,Math.PI+.15,0,0));
   hp.build(head,false);
+
   const rp=k3Parts();
-  /* flat forehead slab across the top-front of the skull */
-  rp.add(skinMat,k3Blob(36,13,28,0,36,16,.22,0,0,1));
-  rp.add(skinMat,k3Blob(30,10,20,0,31,32,.4,0,0,1));
+  rp.add(skinMat,k3Blob(35,12,26,0,35,15,.22,0,0,1));
+  rp.add(skinMat,k3Blob(29,9,18,0,30,30,.4,0,0,1));
   for(const sx of[-1,1]){
-    /* PUFFIER cheeks, low and round, wider than the skull */
-    rp.add(skinMat,k3Blob(29,26,28,sx*43,-7,18,0,sx*-.35,sx*.15,1));
-    rp.add(skinMat,k3Blob(25,20,24,sx*42,-24,14,.15,sx*-.3,sx*.2,1));
-    /* low brow slabs over the light-yellow eyes */
-    rp.add(darkMat,k3Blob(19,7.5,15,sx*24,21,38,.35,sx*-.2,sx*.42,1));
-    /* nose bridge sides running out to the protruding nose */
-    rp.add(skinMat,k3Blob(11,9,20,sx*13,9,46,.3,sx*-.15,0,1));
-    rp.add(k3BasicMat('#101216'),k3Blob(4.2,2.8,3.4,sx*10,11,68,.7,0,0));
+    /* Sharper V-brow slabs angling down over the inner eye */
+    rp.add(darkMat,k3Box(24,7,14,sx*21,21,36,.32,sx*-.22,sx*.48));
+    rp.add(skinMat,k3Blob(10,8,16,sx*13,9,43,.3,sx*-.15,0,1));
+    rp.add(k3BasicMat('#101216'),k3Blob(4,2.6,3.2,sx*10,11,60,.7,0,0));
   }
-  /* nose sticking out MORE: long blunt snout tip */
-  rp.add(skinMat,k3Blob(21,15,24,0,1,54,-.05,0,0,1));
-  rp.add(skinMat,k3Blob(16,11,14,0,-4,66,-.1,0,0,1));
+  rp.add(skinMat,k3Blob(20,14,18,0,1,49,-.05,0,0,1));
+  rp.add(skinMat,k3Blob(15,10,12,0,-4,58,-.1,0,0,1));
   rp.build(head,false);
-  R.jaw=k3Jaw(head,{y:-15,z:-8,w:36,len:60,skinMat,
+
+  R.jaw=k3Jaw(head,{y:-15,z:-8,w:34,len:54,skinMat,
     tongueMat,teethMat});
-  /* jaw sticking out MORE: heavy chin thrust forward */
   const jp=k3Parts();
-  jp.add(skinMat,k3Blob(22,13,20,0,-15,62,-.1,0,0,1));
-  jp.add(darkMat,k3Blob(16,8,13,0,-21,68,-.08,0,0,1));
+  jp.add(skinMat,k3Blob(21,12,16,0,-15,54,-.1,0,0,1));
+  jp.add(darkMat,k3Blob(15,7,11,0,-20,60,-.08,0,0,1));
   jp.build(R.jaw,false);
-  R.jaw.rotation.x=.22; /* idle gape so the jaw reads in profile */
-  R.chargeGlow=k3ChargeGlow(head,0,-16,72,'#7fe3ff');
+  R.jaw.rotation.x=.22;
+  R.chargeGlow=k3ChargeGlow(head,0,-16,66,'#7fe3ff');
   R.mouth={open:R.jaw,smile:R.jaw};
   return k3Finish(R);
 }
@@ -1800,56 +1822,62 @@ function buildKong3D(colourHex){
   R.heads.push(head);R.head=head;
   const hp=k3Parts();
   const earMat=k3Mat('#c79a6f',.82),
-    whiteEyeMat=k3EyeMat('#ffffff','#ffffff',.12);
+    whiteEyeMat=k3EyeMat('#ffffff','#ffffff',.18),
+    teethMat=k3Mat('#fff6e0',.35),
+    mouthDarkMat=k3Mat('#2a1210',.95);
   R.eyeMat=whiteEyeMat;
-  /* cranium: dark cap dome + back skull + side fur framing
-     the tan muzzle */
-  hp.add(furMat,k3Blob(30,22,28,0,18,-4,.1,0,0,1));
-  hp.add(darkMat,k3Blob(27,26,24,0,2,-16,.15,0,0,1));
-  hp.add(darkMat,k3Blob(24,15,19,0,26,-10,.25,0,0,1));
+
+  /* Peaked gorilla cranium + spiked side cheek fur */
+  hp.add(furMat,k3Blob(31,24,29,0,18,-4,.1,0,0,1));
+  hp.add(darkMat,k3Blob(28,26,25,0,2,-16,.15,0,0,1));
+  hp.add(facetMat,k3Claw(16,24,0,30,-8,-.15,0,0,1.0,1,1.35));
+  hp.add(darkMat,k3Claw(12,18,0,34,-14,-.35,0,0,.9,1,1.2));
   for(const sx of[-1,1]){
-    hp.add(furMat,k3Blob(13,19,19,sx*24,10,-8,0,sx*.25,0,1));
-    hp.add(darkMat,k3Blob(11,20,17,sx*26,-8,-6,0,sx*.2,sx*-.05,1));
-    /* small round ear at brow level, tan inner ear */
+    /* Spiked cheek ruffs framing the tan jaw */
+    hp.add(furMat,k3Claw(14,22,sx*28,2,2,0,sx*.2,sx*-1.1,1,1,1.2));
+    hp.add(darkMat,k3Claw(12,18,sx*27,-12,4,.15,sx*.25,sx*-1.25,1,1,1.1));
+    /* Small ears tucked at brow level */
     hp.add(darkMat,k3Blob(6,8,4,sx*31,12,-2,0,sx*.4,sx*-.08,1));
     hp.add(earMat,k3Blob(4.5,6,3,sx*34,12,1,0,sx*.4,sx*-.08,1));
   }
-  /* brow ridge sticking out across the forehead, straight
-     lower edge over the eyes */
-  hp.add(darkMat,k3Blob(29,6.5,11,0,15,17,.2,0,0,1));
-  hp.add(furMat,k3Blob(25,5,9,0,19,16,.25,0,0,1));
-  /* ONE narrow bump on top: sagittal fin, thin side-to-side,
-     long front-to-back, small rounded peak */
-  hp.add(darkMat,k3Blob(5,7,15,0,36,-4,-.1,0,0,1));
-  hp.add(darkMat,k3Claw(5.5,14,0,34,-3,-.18,0,0,.5,1,1.7));
-  /* ONE integrated tan muzzle: single loft, front surface
-     sloping down and out to the frontmost lower lip / chin */
+
+  /* Heavy overhanging brow ridge */
+  hp.add(darkMat,k3Box(58,10,18,0,16,17,.22,0,0));
+  hp.add(facetMat,k3Box(50,7,14,0,21,14,.28,0,0));
+
+  /* Integrated tan muzzle (slightly tucked in) */
   hp.add(faceMat,k3KongFaceLoft([
-    [16,20,23,24],[10,23,26,27],[2,25,27,29],
-    [-6,28,27,31],[-14,31,26,33],[-20,33,25,34],
-    [-25,34,25,35],[-30,36,24,36],[-37,36,22,35],
-    [-44,32,18,31],[-50,24,13,26]
+    [16,19,23,23],[10,22,26,26],[2,24,27,28],
+    [-6,26,27,30],[-14,28,26,31],[-20,30,25,32],
+    [-25,31,25,33],[-30,32,24,33],[-37,32,22,32],
+    [-44,29,18,29],[-50,22,13,24]
   ]));
-  /* dark throat behind the chin: separates tan chin from
-     the tan chest plates below it */
   hp.add(furMat,k3Blob(22,18,20,0,-42,-6,.2,0,0,1));
-  /* angry brow slants on the tan, inner ends dragged down */
+
+  /* Fierce angled brows + deep-set white eyes */
   for(const sx of[-1,1])
-    hp.add(deepMat,k3Box(15,2.6,3,sx*11.5,10.5,25.5,.12,sx*-.15,sx*.38));
-  /* SMALL white eyes, black pupils */
-  k3Eyes(head,R,{x:11,y:5,z:23,r:3.6,eyeMat:whiteEyeMat,pupil:true,
-    parts:hp,halo:null,xColor:'#2b1a12',yaw:.18,tall:.9});
-  /* two small nostril dots — no sculpted nose piece */
+    hp.add(deepMat,k3Box(17,4,5,sx*11.5,11,24,.15,sx*-.18,sx*.45));
+  k3Eyes(head,R,{x:11,y:5.5,z:21.5,r:4.4,eyeMat:whiteEyeMat,pupil:true,
+    socketMat:deepMat,parts:hp,halo:null,xColor:'#2b1a12',yaw:.18,tall:.85});
+
+  /* Sculpted broad gorilla nose */
+  hp.add(tanDMat,k3Blob(11,7,8,0,-6,27.5,-.2,0,0,1));
+  hp.add(tanMat,k3Blob(6,9,7,0,0,25.5,-.3,0,0,1));
   for(const sx of[-1,1])
-    hp.add(deepMat,k3Blob(2.6,1.8,1.6,sx*6,-8,29.5,-.3,0,sx*-.2,1));
-  /* wide straight angry mouth, downturned ends, NO fangs,
-     NO teeth — one dark line across the muzzle */
-  hp.add(lipMat,k3Box(34,3,3,0,-24,34.5,-.18,0,0));
-  for(const sx of[-1,1])
-    hp.add(lipMat,k3Box(14,2.8,3,sx*21,-25.5,32.5,-.15,sx*-.35,sx*-.28));
-  /* rounded chin creases below the mouth */
-  hp.add(grooveMat,k3Box(28,1.8,2.5,0,-33,36.5,-.2,0,0));
-  hp.add(grooveMat,k3Box(20,1.8,2.5,0,-40,34.5,-.25,0,0));
+    hp.add(deepMat,k3Blob(3.2,2.2,2,sx*6.5,-9,31,-.3,0,sx*-.2,1));
+
+  /* Snarling open mouth with teeth and lower fangs */
+  hp.add(mouthDarkMat,k3Box(32,11,6,0,-25,30,-.12,0,0));
+  hp.add(lipMat,k3Box(36,3.2,4,0,-19,32.5,-.15,0,0));
+  hp.add(lipMat,k3Box(34,3.4,4,0,-31,32,-.15,0,0));
+  for(const dx of[-10,-5,0,5,10]){
+    hp.add(teethMat,k3Box(3.6,3.8,2.5,dx,-21.5,32.5,0,0,0));
+    hp.add(teethMat,k3Box(3.4,3.4,2.5,dx,-28.5,32.5,0,0,0));
+  }
+  for(const sx of[-1,1]){
+    hp.add(teethMat,k3Claw(2.6,8,sx*13.5,-30,32.5,-.1,0,sx*-.1));
+    hp.add(teethMat,k3Claw(2.2,6,sx*13,-20,32.5,Math.PI+.1,0,sx*.1));
+  }
   hp.build(head,false);
   R.headBaseY=112; /* relative to the upper pivot */
   R.chargeGlow=k3ChargeGlow(head,0,-24,43,'#ffb74d');
