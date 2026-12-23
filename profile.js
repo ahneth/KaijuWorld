@@ -5,7 +5,7 @@
    partial documents work, species/cities/colours merge by id/slug,
    and unknown sections/fields are preserved for future features. */
 "use strict";
-const KW_VERSION='1.18.5';
+const KW_VERSION='1.18.6';
 /* v1.18.3: every kaiju's BASE size is 25% smaller. This factor
    multiplies the species sizeScale (config, relative proportions
    between species unchanged) AND sits under the per-level growth

@@ -3041,12 +3041,16 @@ function ensurePlayerModel(p){
        (children of the scaled group) but counter-scale so the
        text stays the same readable size as before */
     p.label.scale.multiplyScalar(1/KAIJU_BASE_SCALE);
-    p.label.position.y=292;p.model.group.add(p.label);
+    /* v1.18.6: hunched Kong (149) is shorter than Godzilla
+       (170), so his name/HP sit lower instead of floating */
+    p.label.position.y=p.profile.species==='kong'?248:292;
+    p.model.group.add(p.label);
   }catch(_){p.label=null;}
   try{
     p.hpBar=makeHpBar(122,13,116,8,.78);
     p.hpBar.scale.setScalar(1/KAIJU_BASE_SCALE);
-    p.hpBar.position.y=258;p.model.group.add(p.hpBar);
+    p.hpBar.position.y=p.profile.species==='kong'?216:258;
+    p.model.group.add(p.hpBar);
   }catch(_){p.hpBar=null;}
   try{if(worldGroup)worldGroup.add(p.model.group);}catch(_){}
 }
@@ -4410,7 +4414,7 @@ function releaseCharge(p,id){
     const chunkSpeed=WORLD_CONFIG.combat.beam.chunkSpeedBase+
       WORLD_CONFIG.combat.beam.chunkSpeedCharge*pow;
     CS.projs.push({kind:'chunk',friendly:true,owner:id,
-      x:p.x+fx*66*KAIJU_BASE_SCALE,y:p.y+fy*66*KAIJU_BASE_SCALE,h:175*KAIJU_BASE_SCALE,
+      x:p.x+fx*88*KAIJU_BASE_SCALE,y:p.y+fy*88*KAIJU_BASE_SCALE,h:136*KAIJU_BASE_SCALE,
       vx:fx*chunkSpeed,vy:fy*chunkSpeed,
       vh:WORLD_CONFIG.combat.beam.chunkLiftBase+
         WORLD_CONFIG.combat.beam.chunkLiftCharge*pow,
@@ -5506,8 +5510,9 @@ function renderCity(dt,t){
      host AND guest, so no wire change: both phones sink and
      wake every kaiju identically. Mothra never submerges —
      she flies above the water, wing ripples only. */
-  const BODY_H={godzilla:205,ghidorah:200,mecha:215,gamera:185,
-    mothra:190,kong:180}; /* v1.18.0 approved-model silhouettes */
+  const BODY_H={godzilla:202,ghidorah:200,mecha:215,gamera:185,
+    mothra:190,kong:174}; /* v1.18.6: Godzilla 170 / Kong 149
+    world units at Lv1 (BODY_H x model scale), restored sheets */
   const waterCity=sessionCity();
   for(const p of CS.players.values()){
     ensurePlayerModel(p);

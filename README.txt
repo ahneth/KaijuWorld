@@ -1,69 +1,87 @@
-KAIJU WORLD v1.18.5 — YOUR COLOUR IS BACK + DARKER GODZILLA
+KAIJU WORLD v1.18.6 — RESTORED GODZILLA + KONG IN GAME
 ==================================================================
 
 SINGLE PACKAGE: everything for this release is in this ONE zip
 (game root code only — no worker change, no SQL). Deploy this
-zip straight over v1.18.4 (or any v1.18.x).
+zip straight over v1.18.5 (or any v1.18.x).
 
-DEPLOY:
-1. GAME: upload the WHOLE ROOT code files in this zip
-   (index.html, style.css, app.js, world.js, profile.js, audio.js,
-   data.js, city.js, landmarks.js, kaiju.js, kaiju3d.js, army.js,
-   effects.js, scene-setup.js, utils.js, net.js, world-config.js,
-   three.min.js, peerjs.min.js, manifest.webmanifest, sw.js,
-   README.txt). images/, bgm/ and sfx/ are UNCHANGED — skip
-   those folders.
-2. If you have not yet: DELETE the godzilla3d.js orphan on the
-   server/GitHub (renamed to kaiju3d.js in v1.18.1 — it holds
-   ALL SIX models). Nothing else to delete.
-3. ALL workers UNTOUCHED (main kaiju-world-api v1.2.0, names,
-   presence v1.1.0, roamers v1.5.0) — upload nothing for them.
-   No SQL to run.
+DEPLOY LIST
+1. GAME ROOT: upload the WHOLE ROOT code files in this zip
+   (22 files: index.html, style.css, app.js, world.js,
+   profile.js, audio.js, data.js, city.js, landmarks.js,
+   kaiju.js, kaiju3d.js, army.js, effects.js, scene-setup.js,
+   utils.js, net.js, world-config.js, three.min.js,
+   peerjs.min.js, manifest.webmanifest, sw.js, README.txt).
+2. images/: UNCHANGED — skip the folder.
+3. bgm/: UNCHANGED — skip the folder.
+4. sfx/: UNCHANGED — skip the folder.
+5. DELETE if present: proto-models.js (prototype sheets viewer,
+   removed now the models are integrated) and the old
+   godzilla3d.js orphan (renamed kaiju3d.js in v1.18.1).
+   Nothing else to delete.
+6. WORKERS: all UNTOUCHED (main kaiju-world-api v1.2.0, names,
+   presence v1.1.0, roamers v1.5.0) — upload nothing.
+   No SQL to run. No config change.
 
 CHANGES
-- CHOSEN COLOUR IS THE BODY COLOUR AGAIN: the 3D models only
-  mixed 7-22% of a washed-out tint into each species' signature
-  colour, so the colour picked at creation barely showed (and
-  white/black both collapsed to mid grey). Now main/dark/light
-  body materials are derived from the chosen colour at full
-  hue, like the classic models — all 16 colours, all six
-  species, for you, rivals/opponents and CPU roamers in the
-  city and the entry preview (one shared model builder).
-- ACCENTS NEVER RECOLOUR: eyes (Godzilla light-yellow, Mecha
-  red, Mothra blue, Kong white, Ghidorah/Gamera amber),
-  Godzilla's whitish-blue fins + cream belly, Ghidorah's
-  pale-yellow wings (lighter than the body) + cream belly,
-  Mecha's red chest core + silver dorsal plates, Gamera's
-  cream plastron + ivory tusks, Mothra's orange/yellow wings
-  with brown spots + orange stripes + black face, Kong's tan
-  chest/face. Classic fallback models match (incl. Mothra's
-  fixed orange/yellow wings).
-- GODZILLA BASE SKIN DARKER: grey Godzilla is now a near-black
-  charcoal grey (#34383c, dark parts #1d1e20) with cream belly,
-  whitish-blue fins and light-yellow eyes keeping him readable.
-  Other Godzilla colours run deeper than the same colour on
-  other species (deep red/blue/green...); explicit white/silver
-  stay light and black stays darkest.
-- UNCHANGED: models/moves, size, HP, damage, speed, DP/levels,
-  cities, audio, workers, SQL.
-- Version 1.18.5 everywhere (?v=, sw.js, KW_VERSION, help).
-  Same 22 root files as v1.18.4.
+- GODZILLA = RESTORED FALLBACK SHEET, IN GAME: head a bit
+  smaller and narrower, forehead flatter, nose and jaw
+  sticking out more, cheeks puffier. Near-black base grey,
+  round cream oval belly, SINGLE whitish-blue fin row behind
+  the head, short low arms, light-yellow eyes, low brows.
+- KONG = RESTORED FALLBACK SHEET, IN GAME: inverted-trapezoid
+  muscular torso, concave back / stretched shoulders, smaller
+  upper arms with BIG forearms, big thighs, short legs pushing
+  back, angular tan pec/ab plates, dark cap cranium, brow
+  ridge, ONE narrow top bump, ONE integrated tan muzzle
+  sloping down/out (lower lip/chin frontmost), small white
+  eyes, nostril dots, wide straight angry mouth, NO fangs or
+  teeth, rounded chin, small ears.
+- EXACT SHARED SCALE: Godzilla stands 170 units, hunched Kong
+  149 units at Lv1 (same world units as the sheets). Inner
+  normalization keeps that ratio exact under the species
+  scales; level growth (+0.5%/level) stacks on top. Wading
+  body heights, Kong name/HP label height and Kong chunk
+  launch point follow the new models.
+- ALL MOVES RIGGED: walk/knuckle-walk, STOMP, HIT (Godzilla
+  arm swipe; Kong alternating swinging punches), BEAM charge
+  + atomic breath, Kong chunk throw, ROAR, Kong chest beat
+  (rises upright, fists pump chest, red glow), collapse/down.
+  Kong's integrated muzzle has no separate jaw, so his face
+  stays exactly as the sheet while his head pitches.
+- ALL COLOURS KEPT: creation colour is the body colour on
+  both new models (all 16 colours); Godzilla fins/belly/eyes
+  and Kong tan face/chest/knuckles/toes + white eyes fixed.
+- PROTOTYPE VIEWER REMOVED: title button, sheets dialog,
+  proto-models.js and its CSS are gone.
+- UNCHANGED: other four kaiju, HP/damage/speed/DP/levels,
+  cities, audio, workers, SQL, config.
+- Version 1.18.6 everywhere (?v=, sw.js, KW_VERSION, help).
+  Same 22 root files as v1.18.5.
 
 RETEST (phone):
-1. Upload game root (delete godzilla3d.js if still there);
-   title and selection show v1.18.5.
-2. Enter a city as your existing kaiju: body clearly wears the
-   colour you picked at creation; accents unchanged (fins/
-   wings/eyes/core/chest as above). Grey Godzilla near-black
-   grey but still readable against buildings/street.
-3. Check a rival/roamer in the city: their body wears their
-   own colour too. Spot-check another species/colour if you
-   have one (e.g. red Kong = red fur, tan chest, white eyes).
+1. Upload game root (delete proto-models.js / godzilla3d.js
+   if present); title and selection show v1.18.6 and there is
+   NO prototype sheets button.
+2. Enter a city as Godzilla, leave, re-enter: restored head
+   (flat forehead, puffy cheeks, nose/jaw out), oval belly,
+   single blue fin row; walk, STOMP, HIT, hold BEAM, ROAR.
+3. Enter a city as Kong, leave, re-enter: hunched restored
+   body/face, clearly shorter than Godzilla; knuckle-walk,
+   STOMP, HIT twice (L/R punches), tap/hold BEAM (chunk),
+   ROAR/chest beat with red glow.
+4. Spot-check colours: e.g. red Kong = red fur + tan chest;
+   grey Godzilla = near-black grey + cream belly/blue fins.
 
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.18.5 — YOUR COLOUR IS BACK + DARKER GODZILLA
+- Creation colour is the 3D body colour again (all 16 colours,
+  all six species); signature accents fixed. Grey Godzilla
+  near-black charcoal #34383c.
 
 v1.18.4 — GHIDORAH YELLOW WINGS (+ v1.18.3 SMALLER KAIJU)
 - Ghidorah wings all yellow, lighter than the body (membrane
