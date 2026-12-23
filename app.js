@@ -6542,7 +6542,7 @@ window.KW_TEST={levelFromDP,dpStep,dpForLevel,levelProgress,deathLoss,recoveryNo
   localAllPlayerLevels,localActivePlayerLevels,localPlayerLevelSets,percentileLevelOf,roamerBirthTier,localBirthDp,presenceThenSync,
   speciesDef,cityDef,colourById,getConfig:()=>WORLD_CONFIG,
   buildKaiju,animateKaiju,godzilla3dEnabled,setGodzilla3d,
-  kaiju3dEnabled,disableKaiju3D,kaiju3dDiagnostics,buildKaiju3D,animateKaiju3D,
+  kaiju3dEnabled,disableKaiju3D,kaiju3dDiagnostics,buildKaiju3D,animateKaiju3D,k3Palette,
   getConfigMeta:()=>CONFIG_META,featureEnabled,liveopsBlockReason,
   get SPECIES_ORDER(){return SPECIES_ORDER;},
   get CITY_KEYS_LIVE(){return CITY_KEYS;},

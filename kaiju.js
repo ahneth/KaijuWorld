@@ -80,19 +80,23 @@ function buildKaijuInner(kind,colourHex){
   const group=new THREE.Group(),body=new THREE.Group();group.add(body);
   const R={group,body,kind,heads:[],wings:[]};
   if(kind==='godzilla'){
-    const skin=sh('#4a4f55',1),dark=sh('#34383e',.72),light=sh('#5d646c',1.25);
+    /* v1.18.5: same palette as the 3D model — chosen colour is
+       the skin, Godzilla deeper, base grey near-black */
+    const pal=(C&&typeof k3Palette==='function')?k3Palette(C,'godzilla'):null;
+    const skin=pal?pal.main:sh('#2e3238',1),dark=pal?pal.dark:sh('#1e2126',.72),
+      light=pal?pal.light:sh('#454b53',1.25);
     R.tail=tailChain(body,dark,5,25,150,26);R.tail.position.set(0,52,-38);
     R.legL=limb(body,dark,-27,54,4,54,21,'#2b2f34');
     R.legR=limb(body,dark,27,54,4,54,21,'#2b2f34');
     sph(body,skin,0,86,0,54,60,50,.58);
-    sph(body,'#8b9299',0,72,30,34,44,26,.65);
+    sph(body,'#c9c2b2',0,72,30,34,44,26,.65); /* cream belly, as 3D */
     for(let i=0;i<3;i++){
       const ring=add(body,new THREE.TorusGeometry(25-i*2,2.2,8,24,Math.PI*.85),mat('#6e757c',.7),
         0,92-i*19,52,0,0,Math.PI*1.08);
       ring.castShadow=false;
     }
-    R.armL=limb(body,'#40454c',-48,112,10,44,14);
-    R.armR=limb(body,'#40454c',48,112,10,44,14);
+    R.armL=limb(body,dark,-48,112,10,44,14);
+    R.armR=limb(body,dark,48,112,10,44,14);
     R.armL.rotation.z=.5;R.armR.rotation.z=-.5;
     // bluish spikes all down the back spine
     R.finMat=new THREE.MeshStandardMaterial({color:new THREE.Color('#6db3e8'),roughness:.38,
@@ -109,7 +113,7 @@ function buildKaijuInner(kind,colourHex){
     sph(head,skin,0,0,0,50,45,46,.58);
     sph(head,light,0,-13,32,35,27,30,.58);
     sph(head,'#22262b',-13,2,58,4.6,3.6,3);sph(head,'#22262b',13,2,58,4.6,3.6,3);
-    sph(head,'#3a3f45',-19,22,34,16,9,12);sph(head,'#3a3f45',19,22,34,16,9,12);
+    sph(head,dark,-19,22,34,16,9,12);sph(head,dark,19,22,34,16,9,12);
     for(let i=0;i<3;i++){const fin=add(head,new THREE.ConeGeometry(8-i,19-i*2.5,4),R.finMat,0,42-i*3,-14-i*13,-.4,Math.PI/4,0);fin.scale.z=.42;}
     addEyes(head,6,42,19,1.05);
     R.mouth=addMouth(head,0,-24,54,1.05);
@@ -327,13 +331,13 @@ function buildKaijuInner(kind,colourHex){
       upper.quadraticCurveTo(sx*176,18,sx*128,-16);
       upper.quadraticCurveTo(sx*70,-30,0,-22);upper.closePath();
       const mem=add(wing,new THREE.ExtrudeGeometry(upper,{depth:3.5,bevelEnabled:false}),
-        mat(C?shadeHex(C,1.12):'#f6c453',.6,0,{side:THREE.DoubleSide,transparent:true,opacity:.96}),0,0,-2);
+        mat('#f6c453',.6,0,{side:THREE.DoubleSide,transparent:true,opacity:.96}),0,0,-2); /* wings fixed orange/yellow (v1.18.5, as 3D) */
       const lower=new THREE.Shape();
       lower.moveTo(0,-14);lower.quadraticCurveTo(sx*84,-6,sx*116,-52);
       lower.quadraticCurveTo(sx*92,-102,sx*40,-88);
       lower.quadraticCurveTo(sx*8,-60,0,-14);lower.closePath();
       add(wing,new THREE.ExtrudeGeometry(lower,{depth:3.5,bevelEnabled:false}),
-        mat(C?shadeHex(C,.92):'#fb8c00',.6,0,{side:THREE.DoubleSide,transparent:true,opacity:.96}),0,0,-4);
+        mat('#fb8c00',.6,0,{side:THREE.DoubleSide,transparent:true,opacity:.96}),0,0,-4);
       /* signature eye-spots + bands (stay orange/black/white in any colour) */
       const spot=(x,y,r)=>{
         sph(wing,'#263238',x,y,3,r,r*.82,3,.6);

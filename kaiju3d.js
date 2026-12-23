@@ -1,4 +1,4 @@
-/* Kaiju World v1.18.4 — kaiju3d.js: approved true-3D models
+/* Kaiju World v1.18.5 — kaiju3d.js: approved true-3D models
    for ALL SIX kaiju (Godzilla, Ghidorah, Mecha Godzilla, Gamera,
    Mothra, King Kong), implemented from the approved model sheets.
    Renamed from godzilla3d.js in v1.18.1 (it was never Godzilla-
@@ -23,6 +23,14 @@
    - Kong: big ape hunched forward walking on 4 limbs, huge strong
      arms, bigger tan chest pieces, white eyes, brows covering
      half the eyes, NO fangs, clenched fists pumping his chest.
+   - Colour (v1.18.5): the colour chosen at creation IS the body
+     colour (main/dark/light shades), like the classic models.
+     Signature accents never recolour: eyes, Godzilla's whitish-
+     blue fins, Ghidorah's pale-yellow wings, Mecha's red eyes/
+     core and silver dorsal plates, Gamera's cream plastron,
+     Mothra's orange/yellow/brown wings + black face + blue eyes,
+     Kong's tan chest/face. Godzilla runs deeper than the other
+     species and his base (grey) skin is a near-black grey.
 
    Performance: parts are merged per material per articulated
    group (few draw calls), radial segments and blob detail are
@@ -268,14 +276,51 @@ function k3MixHex(hexA,hexB,t){
   const c=new THREE.Color(hexA).lerp(new THREE.Color(hexB),t);
   return '#'+c.getHexString();
 }
-/* chosen colour only TINTS the species' signature colour:
-   lightness floored clear of black, saturation capped */
-function k3TintHex(colourHex){
-  const c=new THREE.Color(colourHex||'#8d949c'),hsl={};
-  c.getHSL(hsl);
-  c.setHSL(hsl.h,Math.min(hsl.s,.38),
-    Math.max(.42,Math.min(.54,hsl.l)));
-  return '#'+c.getHexString();
+/* v1.18.5 CHOSEN COLOUR IS THE BODY COLOUR. The classic models
+   always used the creation colour as the skin (shaded dark/light
+   for limbs, cheeks and shells); the 3D models only mixed 7-22%
+   of a desaturated, lightness-clamped tint into each species'
+   signature colour, so a red kaiju still looked grey/gold/olive
+   and white/black both collapsed to mid grey. Now every species'
+   main/dark/light/deep materials are derived from the chosen
+   colour at full hue and near-full lightness, so all 16 creation
+   colours read clearly and stay distinct on all six species.
+   Signature accents are fixed hexes in each builder and never
+   pass through here (eyes, fins, wings, cores, bellies, tan
+   chest/face, black Mothra face).
+   GODZILLA runs deeper: chromatic colours at 72% lightness (a
+   deep red/blue/green, still unmistakably that colour), explicit
+   white/silver stay light, black stays darkest, and the base
+   mid-grey (sat<=.16, .4<L<.7) becomes a near-black charcoal
+   grey (L=.22) — dark, but with the cream belly, whitish-blue
+   fins and light-yellow eyes it stays readable in a city. */
+function k3Palette(colourHex,kind){
+  let c;
+  try{c=new THREE.Color(colourHex||'#8d949c');}
+  catch(_){c=new THREE.Color('#8d949c');}
+  /* HSL in sRGB space (THREE.ColorManagement would otherwise
+     hand back linear-space lightness, turning near-black into
+     mid grey and lifting black/white off their chosen values) */
+  const hsl={};c.getHSL(hsl,THREE.SRGBColorSpace);
+  let h=hsl.h,s=hsl.s,l=hsl.l;
+  if(s>.16)s=Math.min(1,s*1.06+.015); /* keep the hue unmistakable */
+  l=Math.max(.17,Math.min(.92,l));    /* white stays white, black stays black */
+  const godzilla=kind==='godzilla';
+  if(godzilla){
+    if(s<=.16&&l>.4&&l<.7)l=.22;      /* base grey -> near-black grey */
+    else if(s<=.16)l*=.9;              /* white/silver light, black darkest */
+    else l=Math.max(.14,l*.72);        /* deeper version of the colour */
+  }
+  const shade=(dl,ds)=>{
+    const cc=new THREE.Color();
+    cc.setHSL(h,Math.max(0,Math.min(1,s+(ds||0))),
+      Math.max(.06,Math.min(.95,l+dl)),THREE.SRGBColorSpace);
+    return '#'+cc.getHexString();
+  };
+  return{main:shade(0),mid:shade(-.07,-.01),
+    dark:shade(godzilla?-.1:-.14,-.02),
+    deep:shade(godzilla?-.17:-.22,-.03),
+    light:shade(.13,-.03),shade};
 }
 const K3_MATCACHE={};
 function k3Mat(hex,rough,metal,extra){
@@ -611,10 +656,10 @@ function k3PlateRow(parts,mat,plates,thick,tilt){
 
 /* ---------- GODZILLA (approved sheet) ---------- */
 function buildGodzilla3D(colourHex){
-  const tint=k3TintHex(colourHex);
-  const skinMat=k3Mat(k3MixHex('#8a929a',tint,.15),.85),
-    darkMat=k3Mat(k3MixHex('#5f666f',tint,.22),.9),
-    bellyMat=k3Mat(k3MixHex('#c9c2b2',tint,.1),.92),
+  const pal=k3Palette(colourHex,'godzilla');
+  const skinMat=k3Mat(pal.main,.85),
+    darkMat=k3Mat(pal.dark,.9),
+    bellyMat=k3Mat('#c9c2b2',.92), /* cream belly accent, fixed */
     teethMat=k3Mat('#fff6e0',.35),clawMat=k3Mat('#efe3c2',.45),
     mouthMat=k3Mat('#6e1420',.95,
       {emissive:new THREE.Color('#38060e'),emissiveIntensity:.7}),
@@ -726,18 +771,17 @@ function buildGodzilla3D(colourHex){
 
 /* ---------- GHIDORAH (approved sheet: 45-degree lean) ---------- */
 function buildGhidorah3D(colourHex){
-  const tint=k3TintHex(colourHex);
-  const skinMat=k3Mat(k3MixHex('#d9b84a',tint,.22),.78),
-    darkMat=k3Mat(k3MixHex('#b08a2a',tint,.18),.85),
-    lightMat=k3Mat(k3MixHex('#eed27e',tint,.15),.72),
+  const pal=k3Palette(colourHex,'ghidorah');
+  const skinMat=k3Mat(pal.main,.78),
+    darkMat=k3Mat(pal.dark,.85),
+    lightMat=k3Mat(pal.light,.72),
     bellyMat=k3Mat('#efdfae',.85),
-    /* v1.18.4: wings ALL yellow, LIGHTER than the body skin
-       (#d9b84a) — pale-yellow membrane, slightly deeper (still
-       lighter-than-body) yellow bones; only a whisper of the
-       chosen-colour tint so they can never go dark/black */
-    membraneMat=k3Mat(k3MixHex('#f7e184',tint,.08),.62,0,
+    /* v1.18.4/v1.18.5: wings ALL yellow, LIGHTER than the body —
+       pale-yellow membrane, slightly deeper yellow bones, FIXED
+       in every chosen colour so they can never go dark/black */
+    membraneMat=k3Mat('#f7e184',.62,0,
       {emissive:new THREE.Color('#8a6a12'),emissiveIntensity:.18}),
-    wingBoneMat=k3Mat(k3MixHex('#f0d26e',tint,.1),.66,0,
+    wingBoneMat=k3Mat('#f0d26e',.66,0,
       {emissive:new THREE.Color('#7a5c0e'),emissiveIntensity:.14}),
     hornMat=k3Mat('#e8d49c',.5),teethMat=k3Mat('#fff6e0',.35),
     clawMat=k3Mat('#f0e2ba',.45),
@@ -936,12 +980,12 @@ function buildGhidorah3D(colourHex){
 
 /* ---------- MECHA GODZILLA (approved sheet) ---------- */
 function buildMecha3D(colourHex){
-  const tint=k3TintHex(colourHex);
-  const steelMat=k3Mat(k3MixHex('#dde5ea',tint,.14),.38,.28),
-    lightMat=k3Mat(k3MixHex('#eef2f4',tint,.08),.32,.25),
-    midMat=k3Mat(k3MixHex('#aebbc4',tint,.14),.42,.3),
+  const pal=k3Palette(colourHex,'mecha');
+  const steelMat=k3Mat(pal.main,.38,.28),
+    lightMat=k3Mat(pal.light,.32,.25),
+    midMat=k3Mat(pal.mid,.42,.3),
     darkMat=k3Mat('#4a545e',.5,.3),blackMat=k3Mat('#2e353c',.55,.3),
-    tailMatA=k3Mat('#626e78',.46,.32),tailMatB=k3Mat('#48525c',.5,.3),
+    tailMatA=k3Mat(pal.dark,.46,.32),tailMatB=k3Mat(pal.deep,.5,.3),
     teethMat=k3Mat('#f4f7f8',.3,.6),
     mouthMat=k3Mat('#3d0a10',.9,
       {emissive:new THREE.Color('#5c0a12'),emissiveIntensity:.8});
@@ -1121,21 +1165,21 @@ function buildMecha3D(colourHex){
 
 /* ---------- GAMERA (approved sheet: olive, eyelids) ---------- */
 function buildGamera3D(colourHex){
-  const tint=k3TintHex(colourHex);
-  const skinMat=k3Mat(k3MixHex('#7d8c46',tint,.18),.82), /* OLIVE */
-    lightMat=k3Mat(k3MixHex('#9aa95e',tint,.15),.8),
-    darkMat=k3Mat(k3MixHex('#626f36',tint,.15),.85),
-    xdMat=k3Mat('#4c5727',.88),
-    shellMat=k3Mat(k3MixHex('#5a5c33',tint,.12),.86),
-    rimMat=k3Mat('#8b8d52',.8),
+  const pal=k3Palette(colourHex,'gamera');
+  const skinMat=k3Mat(pal.main,.82),
+    lightMat=k3Mat(pal.light,.8),
+    darkMat=k3Mat(pal.dark,.85),
+    xdMat=k3Mat(pal.deep,.88),
+    shellMat=k3Mat(pal.shade(-.09,-.07),.86),
+    rimMat=k3Mat(pal.shade(.02,-.08),.8),
     plastronMat=k3Mat('#ecdcb4',.85),
     plastronDMat=k3Mat('#d3bf92',.85),
     ivoryMat=k3Mat('#fff6dd',.4),
     mouthMat=k3Mat('#6e1a24',.95,
       {emissive:new THREE.Color('#38060e'),emissiveIntensity:.7}),
     tongueMat=k3Mat('#e56b7f',.6);
-  const plateMats=['#6e7040','#7c7e48','#62643a','#747644']
-    .map(h=>k3Mat(k3MixHex(h,tint,.1),.85));
+  const plateMats=[[-.06,-.04],[-.02,-.04],[-.11,-.04],[-.04,-.04]]
+    .map(v=>k3Mat(pal.shade(v[0],v[1]),.85));
   const eyeMat=k3EyeMat('#ffb300','#ff9500',.45);
   const group=new THREE.Group(),body=new THREE.Group();group.add(body);
   body.rotation.order='YXZ'; /* jet spin: yaw spin, then pitch */
@@ -1281,11 +1325,11 @@ function buildGamera3D(colourHex){
 
 /* ---------- MOTHRA (approved sheet: almost flat flight) ---------- */
 function buildMothra3D(colourHex){
-  const tint=k3TintHex(colourHex);
-  const fluffMat=k3Mat(k3MixHex('#fdf3e3',tint,.07),.95),
-    fluffLMat=k3Mat('#ffffff',.95),
-    fluffDMat=k3Mat(k3MixHex('#f0ddc0',tint,.08),.95),
-    fluffShMat=k3Mat('#d9c29a',.95),
+  const pal=k3Palette(colourHex,'mothra');
+  const fluffMat=k3Mat(pal.main,.95),
+    fluffLMat=k3Mat(pal.light,.95),
+    fluffDMat=k3Mat(pal.dark,.95),
+    fluffShMat=k3Mat(pal.shade(-.18,-.05),.95),
     bandMat=k3Mat('#e86a0a',.8),orangeMat=k3Mat('#f07d18',.8),
     faceMat=k3Mat('#1c1712',.9),
     foreMat=k3Mat('#f28c13',.62),hindMat=k3Mat('#e86a0a',.62),
@@ -1438,9 +1482,9 @@ function buildMothra3D(colourHex){
 
 /* ---------- KING KONG (approved sheet: hunched, 4 limbs) ---------- */
 function buildKong3D(colourHex){
-  const tint=k3TintHex(colourHex);
-  const furMat=k3Mat(k3MixHex('#4a3428',tint,.2),.92),
-    darkMat=k3Mat(k3MixHex('#33231c',tint,.16),.94),
+  const pal=k3Palette(colourHex,'kong');
+  const furMat=k3Mat(pal.main,.92),
+    darkMat=k3Mat(pal.dark,.94),
     tanMat=k3Mat('#d7a679',.8),tanDMat=k3Mat('#b97e4e',.8),
     paleMat=k3Mat('#e8c39a',.82),
     teethMat=k3Mat('#fff8e1',.4),
@@ -1565,7 +1609,10 @@ const K3_BUILDERS={godzilla:buildGodzilla3D,ghidorah:buildGhidorah3D,
 function buildKaiju3D(kind,colourHex){
   const fn=K3_BUILDERS[kind];
   if(!fn)throw new Error('no 3D model for '+kind);
-  return fn(colourHex);
+  const R=fn(colourHex);
+  R.colourHex=colourHex||null;
+  R.colourPalette=k3Palette(colourHex,kind); /* QA: body colours used */
+  return R;
 }
 
 /* ---------- animation (same opts as classic animateKaiju) ---------- */

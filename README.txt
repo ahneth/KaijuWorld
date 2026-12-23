@@ -1,10 +1,9 @@
-KAIJU WORLD v1.18.4 — GHIDORAH YELLOW WINGS + SMALLER KAIJU
+KAIJU WORLD v1.18.5 — YOUR COLOUR IS BACK + DARKER GODZILLA
 ==================================================================
 
 SINGLE PACKAGE: everything for this release is in this ONE zip
-(game root code only — no worker change, no SQL). It includes
-BOTH v1.18.3 (smaller kaiju) and v1.18.4 (Ghidorah wings), so
-you can deploy this zip straight over v1.18.2 or v1.18.3.
+(game root code only — no worker change, no SQL). Deploy this
+zip straight over v1.18.4 (or any v1.18.x).
 
 DEPLOY:
 1. GAME: upload the WHOLE ROOT code files in this zip
@@ -22,42 +21,57 @@ DEPLOY:
    No SQL to run.
 
 CHANGES
-- GHIDORAH'S WINGS ALL YELLOW, LIGHTER THAN THE BODY: membrane
-  pale yellow (#f7e184), finger bones/shoulder/wing claw a
-  slightly deeper yellow (#f0d26e) — both still lighter than
-  the body skin (#d9b84a). Both wings, 3D model and classic
-  fallback (#ffe08a) alike; no dark/black side.
-- BLACK-WING ROOT FIX: a material helper sent glow (emissive)
-  options into the metalness slot, which the shader read as
-  NaN and rendered black. Fixed in the helper, so the wing
-  membrane and every kaiju's mouth now render their real
-  colours.
-- SMALLER KAIJU (from v1.18.3, included): every kaiju's base
-  size is 25% smaller — effective scale = species sizeScale
-  x 0.75 x level growth (+0.5%/level, Lv200 cap). Applies in
-  city (you, rivals, roamers) and the entry preview; hitboxes,
-  HIT reach, beam/projectile origins, Mothra hover, labels and
-  camera all follow the smaller body.
-- UNCHANGED: HP, damage, speed, STOMP shockwave radius and
-  building damage (normal building still exactly 2 stomps),
-  DP/levels, cities, audio, workers, SQL.
-- Version 1.18.4 everywhere (?v=, sw.js, KW_VERSION, help).
-  Same 22 root files as v1.18.2/v1.18.3.
+- CHOSEN COLOUR IS THE BODY COLOUR AGAIN: the 3D models only
+  mixed 7-22% of a washed-out tint into each species' signature
+  colour, so the colour picked at creation barely showed (and
+  white/black both collapsed to mid grey). Now main/dark/light
+  body materials are derived from the chosen colour at full
+  hue, like the classic models — all 16 colours, all six
+  species, for you, rivals/opponents and CPU roamers in the
+  city and the entry preview (one shared model builder).
+- ACCENTS NEVER RECOLOUR: eyes (Godzilla light-yellow, Mecha
+  red, Mothra blue, Kong white, Ghidorah/Gamera amber),
+  Godzilla's whitish-blue fins + cream belly, Ghidorah's
+  pale-yellow wings (lighter than the body) + cream belly,
+  Mecha's red chest core + silver dorsal plates, Gamera's
+  cream plastron + ivory tusks, Mothra's orange/yellow wings
+  with brown spots + orange stripes + black face, Kong's tan
+  chest/face. Classic fallback models match (incl. Mothra's
+  fixed orange/yellow wings).
+- GODZILLA BASE SKIN DARKER: grey Godzilla is now a near-black
+  charcoal grey (#34383c, dark parts #1d1e20) with cream belly,
+  whitish-blue fins and light-yellow eyes keeping him readable.
+  Other Godzilla colours run deeper than the same colour on
+  other species (deep red/blue/green...); explicit white/silver
+  stay light and black stays darkest.
+- UNCHANGED: models/moves, size, HP, damage, speed, DP/levels,
+  cities, audio, workers, SQL.
+- Version 1.18.5 everywhere (?v=, sw.js, KW_VERSION, help).
+  Same 22 root files as v1.18.4.
 
 RETEST (phone):
 1. Upload game root (delete godzilla3d.js if still there);
-   title and selection show v1.18.4.
-2. Pick/enter as Ghidorah: both wings all light yellow,
-   lighter than the body, from front/side/back — no black.
-3. Enter a city: kaiju clearly smaller vs buildings; labels
-   readable just above the head; HIT/BEAM/STOMP still connect
-   (building still 2 stomps); fight a roamer, it closes in
-   and lands HITs. High-level kaiju still visibly bigger.
+   title and selection show v1.18.5.
+2. Enter a city as your existing kaiju: body clearly wears the
+   colour you picked at creation; accents unchanged (fins/
+   wings/eyes/core/chest as above). Grey Godzilla near-black
+   grey but still readable against buildings/street.
+3. Check a rival/roamer in the city: their body wears their
+   own colour too. Spot-check another species/colour if you
+   have one (e.g. red Kong = red fur, tan chest, white eyes).
 
 
 ==================================================================
 HISTORY (compressed — same meanings, short bullets)
 ==================================================================
+
+v1.18.4 — GHIDORAH YELLOW WINGS (+ v1.18.3 SMALLER KAIJU)
+- Ghidorah wings all yellow, lighter than the body (membrane
+  #f7e184, bones #f0d26e), 3D + classic; black-wing root fix
+  (glow options sent into metalness slot rendered NaN/black;
+  also affected every kaiju's mouth).
+- Every kaiju base size 25% smaller (scale = species sizeScale
+  x 0.75 x level growth); hitboxes/reach/labels/camera follow.
 
 v1.18.3 — SMALLER KAIJU (BASE SIZE -25%)
 - All six kaiju 25% smaller at base: scale = species sizeScale
